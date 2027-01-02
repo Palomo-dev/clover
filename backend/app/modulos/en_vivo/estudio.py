@@ -115,6 +115,7 @@ class ConfigVideo(BaseSettings):
     video_url: str = ""  # interna
     video_llave: SecretStr = SecretStr("")
     video_principal: Literal["mux", "propio"] = "mux"  # el que se abre primero; el otro queda de respaldo
+    video_cede: bool = False  # la copia de ensayo usa la sala de la de verdad: nunca le quita una mezcla
 
 
 @lru_cache
@@ -774,6 +775,8 @@ class EstudioPropio(EstudioLiveKit):
 
     def _hacer_sitio(self, sala: str) -> bool:
         """Solo se le quita a quien también esté saliendo por Mux: si no, ese se iría del aire."""
+        if config_video().video_cede:
+            return False
         por_sala: dict[str, dict[bool, str]] = {}
         for i in self._salas["propia"].activas():
             # La dirección viene con la clave tapada; el servidor sí se ve.

@@ -1,0 +1,71 @@
+# Construye la API y las tres webs de la copia de ensayo (ensayo.DOMINIO) y las sube con la etiqueta `ensayo-<commit>`. Se
+# corre a mano: Actions → Ensayo → Run workflow. No despliega nada ni toca producción: la copia la aplica una persona
+# (infra/aws/LEEME.md, «La copia de ensayo»).
+name: Ensayo
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit completo (40 letras y números). Vacío: el actual."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ensayo
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  COMMIT: ${{ inputs.commit || github.sha }}
+  DOMINIO: ensayo.${{ vars.DOMINIO }}
+  ECR_REGISTRO: ${{ vars.ECR_REGISTRO }}
+
+jobs:
+  imagenes:
+    # Mismo tipo de procesador que en AWS (ARM): compila sin emular.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    # El permiso para subir imágenes solo vale desde este entorno (infra/aws/plantillas/10-cuenta.yaml).
+    environment: produccion
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        imagen: [api, compradores-web, rifadores-web, panel]
+    env:
+      IMAGEN: ${{ matrix.imagen }}
+    steps:
+      - name: Revisar los datos
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::El commit debe ser completo, de 40 caracteres."; exit 1; }
+          [ "$DOMINIO" != ensayo. ] && [ -n "$ECR_REGISTRO" ] || { echo "::error::Faltan variables del entorno produccion."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROL_DESPLIEGUE }}
+          aws-region: us-east-2
+      - name: Construir y subir
+        run: |
+          set -euo pipefail
+          esta() { aws ecr describe-images --repository-name "clover/$1" --image-ids "imageTag=$2" >/dev/null 2>&1; }
+          # Sin esto, un commit viejo construiría webs de ensayo que le hablan a la API de verdad.
+          grep -q '^ARG API_INTERNA=' infra/aws/web/Dockerfile || { echo "::error::Ese commit es de antes de la copia de ensayo."; exit 1; }
+          # Las etiquetas no se pueden pisar: si un intento anterior ya la subió, sirve esa.
+          destino="$ECR_REGISTRO/clover/$IMAGEN:ensayo-$COMMIT"
+          if esta "$IMAGEN" "ensayo-$COMMIT"; then echo "Ya estaba: $destino"; exit 0; fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRO"
+          if [ "$IMAGEN" = api ]; then
+            docker build --provenance=false -t "$destino" backend
+          else
+            docker build --provenance=false -f infra/aws/web/Dockerfile --build-arg "APP=$IMAGEN" --build-arg "DOMINIO=$DOMINIO" \
+              --build-arg API_INTERNA=http://api-ensayo.clover.interno:8000 -t "$destino" .
+          fi
+          docker push "$destino"

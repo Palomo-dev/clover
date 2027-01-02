@@ -22,6 +22,7 @@ Variables de ambiente:
 - `CLOVER_HORA_CAIDA`: solo para `caida`, el archivo donde se escribe a qué hora paró la tarea. Mientras espera, al lado
   hay otro que termina en `.aviso`.
 - `CLOVER_DOMINIO`: `goclover.app` si no se dice otra cosa. `CLOVER_REGISTROS` y `CLOVER_TURNO`: como en `medir.py`.
+- `CLOVER_SALA`: el nombre de la sala propia, si no es `sala.` y el dominio. En la copia de ensayo, `sala.goclover.app`.
 
 Las sesiones nunca se escriben en pantalla ni van como argumento. No avisa a los seguidores, esconde la grabación al
 terminar y no prende ni apaga nada en Amazon. Cada corrida sale también por Mux, que la cobra.
@@ -52,6 +53,7 @@ from medir import AVISO, INTENTO, LATIDO, RESULTADO, Ensayo, al_dia, anota, di, 
 
 DOMINIO = os.environ.get("CLOVER_DOMINIO", "goclover.app")
 API, ORIGEN = f"https://api.{DOMINIO}", f"https://{DOMINIO}"
+SALA = os.environ.get("CLOVER_SALA") or f"sala.{DOMINIO}"
 # Como la web de compradores (`video-en-vivo.tsx`); lo revisa `test_medir_internet.py`.
 WEB = {"propio": {"maxLiveSyncPlaybackRate": 1.1, "liveSyncDurationCount": 2}, "mux": {"maxLiveSyncPlaybackRate": 1.1}}
 ARRANQUE = 75  # lo que la API espera a una mezcla recién empezada antes de darla por mala (`estudio.py`)
@@ -211,7 +213,7 @@ class PorLaApi:
         return dict(self.mio("POST", "/sala"))
 
     def donde(self, permiso: dict[str, str]) -> str:
-        return "propia" if urlsplit(permiso["url"]).hostname == f"sala.{DOMINIO}" else "repuesto"
+        return "propia" if urlsplit(permiso["url"]).hostname == SALA else "repuesto"
 
     def abrir(self) -> dict[str, Any]:
         self.abierto = True  # aunque se pierda la respuesta: al final se mira y se cierra

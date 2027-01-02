@@ -1,0 +1,708 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Clover 70 - Copia de ensayo, aparte de produccion. APAGADA de fabrica - con Encender=no no corre ninguna tarea. Se puede
+  borrar entera. Lo aplica una persona; GitHub no lo toca. Orden y costos en infra/aws/LEEME.md.
+
+# ensayo.DOMINIO --> CloudFront propio --> el mismo balanceador --> API, trabajos y webs de ensayo
+#
+# Propio: la distribucion, las tareas, los destinos, la base clover_ensayo y la carpeta clover/ensayo/ del balde.
+# Compartido con produccion: el balanceador, el servidor de la base, los secretos, y la sala y el empaque de 60-video.
+# Lo que 30-entrada no exporta entra como parametro: asi esa pila no se toca.
+
+Parameters:
+  Encender:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - prende la API, los trabajos y las tres webs de ensayo, y se empieza a cobrar. Antes, preparar la base con
+      scripts/preparar_ensayo.py. no - los apaga; la base y los archivos quedan.
+  Etiqueta:
+    Type: String
+    AllowedPattern: "[0-9a-f]{40}"
+    Description: Commit construido con el flujo Ensayo de GitHub.
+  Dominio:
+    Type: String
+    AllowedPattern: "ensayo[.][a-z0-9-]+([.][a-z0-9-]+)+"
+    Description: El de la copia - ensayo.DOMINIO.
+  DominioProduccion:
+    Type: String
+    AllowedPattern: "[a-z0-9-]+([.][a-z0-9-]+)+"
+    Description: De ahi salen los correos (hola@) y ahi esta la sala del en vivo (sala.).
+  CertificadoArn:
+    Type: String
+    AllowedPattern: "arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+"
+    Description: Certificado de ACM en us-east-1, ya emitido, para ensayo.DOMINIO y *.ensayo.DOMINIO.
+  CortafuegosArn:
+    Type: String
+    AllowedPattern: "arn:aws:wafv2:us-east-1:[0-9]{12}:global/webacl/.+"
+    Description: El mismo de produccion.
+  EscuchaArn:
+    Type: String
+    AllowedPattern: "arn:aws:elasticloadbalancing:.+:listener/app/clover/.+"
+    Description: La del puerto 80 del balanceador clover.
+  BalanceadorDns:
+    Type: String
+    AllowedPattern: "internal-.+[.]elb[.]amazonaws[.]com"
+    Description: Nombre DNS del balanceador clover.
+  OrigenVpcId:
+    Type: String
+    AllowedPattern: "vo_.+"
+    Description: Origen de CloudFront en la red privada (recurso Origen de clover-entrada).
+  CopiaEstaticosId: { Type: String, AllowedPattern: "[0-9a-f-]{36}", Description: Politica de copia clover-estaticos. }
+  CopiaMediosId: { Type: String, AllowedPattern: "[0-9a-f-]{36}", Description: Politica de copia clover-medios. }
+  CopiaPulsoId: { Type: String, AllowedPattern: "[0-9a-f-]{36}", Description: Politica de copia clover-pulso. }
+  VideoPrincipal:
+    Type: String
+    Default: mux
+    AllowedValues: [mux, propio]
+    Description: Cual abre primero la gente. El otro queda de respaldo.
+  UsaLiveKit:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      LiveKit de repuesto. El mismo valor que en clover-tarea-api - si falta un campo livekit_ en el secreto clover/mux, la
+      API no arranca.
+
+Conditions:
+  Prendida: !Equals [!Ref Encender, "si"]
+  ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
+
+Resources:
+  # Aparte del de produccion: /clover/api alimenta sus alarmas.
+  Registro:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /clover/ensayo, RetentionInDays: 14 }
+
+  # ---- Entrada por el balanceador que ya existe -----------------------------------------------------------------
+  DestinoApi:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: clover-ensayo-api
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 8000
+      HealthCheckPath: /salud
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoCompradores:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: clover-ensayo-compradores
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 3000
+      HealthCheckPath: /
+      Matcher: { HttpCode: "200-399" }
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoRifadores:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: clover-ensayo-rifadores
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 3000
+      HealthCheckPath: /
+      Matcher: { HttpCode: "200-399" }
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  DestinoPanel:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: clover-ensayo-panel
+      TargetType: ip
+      VpcId: !ImportValue clover-red
+      Protocol: HTTP
+      Port: 3000
+      HealthCheckPath: /
+      Matcher: { HttpCode: "200-399" }
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "20" }]
+  # De 100 en adelante: las de produccion usan de 5 a 50.
+  ReglaApi:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EscuchaArn
+      Priority: 100
+      Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Sub "api.${Dominio}"] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoApi }]
+  ReglaRifadores:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EscuchaArn
+      Priority: 110
+      Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Sub "rifadores.${Dominio}"] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoRifadores }]
+  ReglaPanel:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EscuchaArn
+      Priority: 120
+      Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Sub "panel.${Dominio}"] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoPanel }]
+  ReglaCompradores:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EscuchaArn
+      Priority: 130
+      Conditions: [{ Field: host-header, HostHeaderConfig: { Values: [!Ref Dominio] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref DestinoCompradores }]
+
+  # ---- CloudFront -----------------------------------------------------------------------------------------------
+  # Igual que en 30-entrada, mas X-Robots-Tag: los buscadores no la guardan. Lo revisa backend/tests/test_copia_de_ensayo.py.
+  Cabeceras:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: clover-ensayo-seguridad
+        # Override false: si la API manda la suya (mas estricta), esa vale.
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, IncludeSubdomains: true, Override: false }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: false }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: false }
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+            Override: false
+        CustomHeadersConfig:
+          Items:
+            # Camara: cedula, factura y codigo QR. Microfono: videos. Ubicacion: rifas cercanas y registro de la compra.
+            - { Header: Permissions-Policy, Value: "camera=(self), microphone=(self), geolocation=(self), payment=()", Override: false }
+            - { Header: X-Robots-Tag, Value: noindex, Override: true }
+  CookieSoloSiSePide:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: clover-ensayo-cookie-si-se-pide
+      AutoPublish: true
+      FunctionConfig: { Comment: quita la cookie si la web no pidio la sesion, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var r = event.request;
+          if (!r.headers['x-clover-app']) r.cookies = {};
+          return r;
+        }
+  Distribucion:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Clover ensayo
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_All
+        Aliases:
+          - !Ref Dominio
+          - !Sub "rifadores.${Dominio}"
+          - !Sub "panel.${Dominio}"
+          - !Sub "api.${Dominio}"
+        ViewerCertificate: { AcmCertificateArn: !Ref CertificadoArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+        WebACLId: !Ref CortafuegosArn
+        Origins:
+          - Id: balanceador
+            DomainName: !Ref BalanceadorDns
+            # La conexion de los chats manda una senal cada 15 s: 60 s de espera sobran.
+            VpcOriginConfig: { VpcOriginId: !Ref OrigenVpcId, OriginReadTimeout: 60, OriginKeepaliveTimeout: 60 }
+        DefaultCacheBehavior:
+          TargetOriginId: balanceador
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          # CachingDisabled y AllViewerAndCloudFrontHeaders-2022-06, las de AWS: nada se guarda, el nombre pedido llega
+          # al balanceador y tambien la ciudad aproximada de la conexion (GET /municipios/cercano).
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 33f36d7e-f396-46d9-90e0-52428a34d9dc
+          ResponseHeadersPolicyId: !Ref Cabeceras
+        CacheBehaviors:
+          - PathPattern: /_next/static/*
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            CachePolicyId: !Ref CopiaEstaticosId
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          # Solo existen en la API: ninguna pagina de las webs cae aqui (tests/test_entrega.py lo cuida).
+          - PathPattern: /rifas/*/fotos/*
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMediosId
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /rifas/*/portada
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMediosId
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /rifas/*/video
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMediosId
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /videos/*/contenido
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMediosId
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: "*/en-vivo/pulso"
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: true
+            CachePolicyId: !Ref CopiaPulsoId
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          # La pagina para todos: al empezar un en vivo la abren todos a la vez.
+          - PathPattern: "*/en-vivo/publico"
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: true
+            CachePolicyId: !Ref CopiaPulsoId
+            ResponseHeadersPolicyId: !Ref Cabeceras
+          - PathPattern: /videos/*/portada
+            TargetOriginId: balanceador
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            Compress: false
+            CachePolicyId: !Ref CopiaMediosId
+            FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt CookieSoloSiSePide.FunctionMetadata.FunctionARN }]
+            ResponseHeadersPolicyId: !Ref Cabeceras
+
+  # ---- API y trabajos -------------------------------------------------------------------------------------------
+  # Todo va en Fargate Spot: no gasta el tope de procesadores bajo demanda, que ya lo ocupan el en vivo y la API. Amazon la
+  # puede pedir con dos minutos de aviso; ECS enciende otra. Y nunca dos a la vez, para no doblar las conexiones.
+  NombreApi:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: api-ensayo
+      NamespaceId: !ImportValue clover-nombres-internos
+      DnsConfig: { RoutingPolicy: MULTIVALUE, DnsRecords: [{ Type: A, TTL: 10 }] }
+      HealthCheckCustomConfig: { FailureThreshold: 1 }
+  # El mismo tamano de produccion: leer una cedula ocupa unos 700 MB.
+  TareaApi:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-ensayo-api
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 1024
+      Memory: 2048
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-api
+      ContainerDefinitions:
+        - Name: api
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/api:ensayo-${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 8000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          HealthCheck:
+            Command:
+              - CMD
+              - python
+              - -c
+              - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/salud', timeout=4).status==200 else 1)"
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 60
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/ensayo, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: api }
+          Environment:
+            - { Name: CLOVER_ENTORNO, Value: ensayo }
+            - { Name: CLOVER_MODULOS, Value: piloto }
+            - { Name: CLOVER_EN_INTERNET, Value: "true" }
+            - { Name: CLOVER_MODO_OPERADOR, Value: sin_operador }
+            - { Name: CLOVER_BD_SERVIDOR, Value: !ImportValue clover-base-servidor }
+            - { Name: CLOVER_BD_NOMBRE, Value: clover_ensayo }
+            - { Name: CLOVER_BD_SSL, Value: require }
+            # Mismo servidor que produccion, que admite unas 80 conexiones: la copia abre la mitad (core/db.py).
+            - { Name: CLOVER_BD_MITAD, Value: "true" }
+            - { Name: CLOVER_NOTIFICADOR, Value: correo }
+            - { Name: CLOVER_CORREO_PROVEEDOR, Value: ses }
+            - { Name: CLOVER_SES_REGION, Value: !Ref AWS::Region }
+            - { Name: CLOVER_SES_CONJUNTO, Value: clover }
+            - { Name: CLOVER_PUSH, Value: simulado }
+            - { Name: CLOVER_SMS, Value: simulado }
+            - { Name: CLOVER_WEB_PUSH_CONTACTO, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_CORREO_REMITENTE, Value: !Sub "Clover <hola@${DominioProduccion}>" }
+            # Solo los invitados reciben correo: lo inventado de la copia nunca sale a una direccion de otro.
+            - { Name: CLOVER_PILOTO_CERRADO, Value: "true" }
+            - { Name: CLOVER_LECTOR_DOCUMENTO, Value: propio }
+            - { Name: CLOVER_IDENTIDAD, Value: propio }
+            - { Name: CLOVER_ANALISIS, Value: propio }
+            - { Name: CLOVER_ALMACEN, Value: s3 }
+            - { Name: CLOVER_S3_ENDPOINT, Value: !Sub "https://s3.${AWS::Region}.${AWS::URLSuffix}" }
+            - { Name: CLOVER_S3_REGION, Value: !Ref AWS::Region }
+            - { Name: CLOVER_S3_BUCKET, Value: !ImportValue clover-archivos }
+            # El permiso de la tarea es solo sobre esta carpeta.
+            - { Name: CLOVER_S3_PREFIJO, Value: clover/ensayo/ }
+            - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
+            - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
+            - { Name: CLOVER_PASARELA, Value: simulada }
+            - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
+            - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
+            - { Name: CLOVER_TRN_SELLADOR, Value: simulado }
+            - { Name: CLOVER_TRN_GENERADOR, Value: propio }
+            - { Name: CLOVER_TRN_TRANSMISION, Value: simulada }
+            - { Name: CLOVER_VIV_ESTUDIO, Value: propio }
+            - { Name: CLOVER_SALA_URL, Value: !Sub "wss://sala.${DominioProduccion}" }
+            - { Name: CLOVER_SALA_URL_INTERNA, Value: "http://sala.clover.interno:7880" }
+            - { Name: CLOVER_VIDEO_URL, Value: "http://empaque.clover.interno:8090" }
+            - { Name: CLOVER_VIDEO_PRINCIPAL, Value: !Ref VideoPrincipal }
+            # La sala es una sola. Si no hay cupo, la copia no le quita la mezcla a un en vivo de verdad.
+            - { Name: CLOVER_VIDEO_CEDE, Value: "true" }
+            - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: simulado }
+            # No consulta las paginas de las loterias: eso ya lo hace produccion.
+            - { Name: CLOVER_LECTOR_RESULTADOS, Value: apagado }
+            # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
+            - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
+            - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
+            - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
+            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "1000" }
+            - { Name: CLOVER_HILOS_MODELOS, Value: "1" }
+            - { Name: CLOVER_LOG_NIVEL, Value: INFO }
+            - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
+            # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
+            - { Name: CLOVER_TRABAJOS_INTERVALO_SEGUNDOS, Value: "0" }
+          Secrets:
+            - { Name: CLOVER_BD_USUARIO, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":username::"]] }
+            - { Name: CLOVER_BD_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":password::"]] }
+            - { Name: CLOVER_SECRETO_APP, ValueFrom: !ImportValue clover-secreto-app }
+            - { Name: CLOVER_PASARELA_SECRETO, ValueFrom: !ImportValue clover-secreto-pasarela }
+            - { Name: CLOVER_BANCO_SECRETO, ValueFrom: !ImportValue clover-secreto-banco }
+            - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
+            - { Name: CLOVER_MUX_TOKEN_ID, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_id::"]] }
+            - { Name: CLOVER_MUX_TOKEN_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_secreto::"]] }
+            - { Name: CLOVER_SALA_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_llave::"]] }
+            - { Name: CLOVER_SALA_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_secreto::"]] }
+            - { Name: CLOVER_VIDEO_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":video_llave::"]] }
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_url::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_llave::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_secreto::"]] }
+              - !Ref AWS::NoValue
+  ServicioApi:
+    Type: AWS::ECS::Service
+    DependsOn: ReglaApi
+    Properties:
+      ServiceName: ensayo-api
+      Cluster: clover
+      TaskDefinition: !Ref TareaApi
+      DesiredCount: !If [Prendida, 1, 0]
+      CapacityProviderStrategy: [{ CapacityProvider: FARGATE_SPOT, Weight: 1 }]
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 120
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-api]
+      LoadBalancers: [{ ContainerName: api, ContainerPort: 8000, TargetGroupArn: !Ref DestinoApi }]
+      ServiceRegistries: [{ RegistryArn: !GetAtt NombreApi.Arn }]
+  # Los mismos ajustes y secretos de la API, con otra orden.
+  TareaTrabajos:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-ensayo-trabajos
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 1024
+      Memory: 2048
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-api
+      ContainerDefinitions:
+        - Name: trabajos
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/api:ensayo-${Etiqueta}"
+          Essential: true
+          Command: [python, -m, app.modulos.piloto.arranque, trabajos]
+          StopTimeout: 60
+          LinuxParameters: { InitProcessEnabled: true }
+          HealthCheck:
+            Command:
+              - CMD
+              - python
+              - -c
+              - "import os,sys,time; sys.exit(time.time()-os.path.getmtime('/tmp/clover-trabajos')>120)"
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 90
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/ensayo, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: trabajos }
+          Environment:
+            - { Name: CLOVER_ENTORNO, Value: ensayo }
+            - { Name: CLOVER_MODULOS, Value: piloto }
+            - { Name: CLOVER_EN_INTERNET, Value: "true" }
+            - { Name: CLOVER_MODO_OPERADOR, Value: sin_operador }
+            - { Name: CLOVER_BD_SERVIDOR, Value: !ImportValue clover-base-servidor }
+            - { Name: CLOVER_BD_NOMBRE, Value: clover_ensayo }
+            - { Name: CLOVER_BD_SSL, Value: require }
+            # Mismo servidor que produccion, que admite unas 80 conexiones: la copia abre la mitad (core/db.py).
+            - { Name: CLOVER_BD_MITAD, Value: "true" }
+            - { Name: CLOVER_NOTIFICADOR, Value: correo }
+            - { Name: CLOVER_CORREO_PROVEEDOR, Value: ses }
+            - { Name: CLOVER_SES_REGION, Value: !Ref AWS::Region }
+            - { Name: CLOVER_SES_CONJUNTO, Value: clover }
+            - { Name: CLOVER_PUSH, Value: simulado }
+            - { Name: CLOVER_SMS, Value: simulado }
+            - { Name: CLOVER_WEB_PUSH_CONTACTO, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_CORREO_REMITENTE, Value: !Sub "Clover <hola@${DominioProduccion}>" }
+            # Solo los invitados reciben correo: lo inventado de la copia nunca sale a una direccion de otro.
+            - { Name: CLOVER_PILOTO_CERRADO, Value: "true" }
+            - { Name: CLOVER_LECTOR_DOCUMENTO, Value: propio }
+            - { Name: CLOVER_IDENTIDAD, Value: propio }
+            - { Name: CLOVER_ANALISIS, Value: propio }
+            - { Name: CLOVER_ALMACEN, Value: s3 }
+            - { Name: CLOVER_S3_ENDPOINT, Value: !Sub "https://s3.${AWS::Region}.${AWS::URLSuffix}" }
+            - { Name: CLOVER_S3_REGION, Value: !Ref AWS::Region }
+            - { Name: CLOVER_S3_BUCKET, Value: !ImportValue clover-archivos }
+            # El permiso de la tarea es solo sobre esta carpeta.
+            - { Name: CLOVER_S3_PREFIJO, Value: clover/ensayo/ }
+            - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
+            - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
+            - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
+            - { Name: CLOVER_PASARELA, Value: simulada }
+            - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
+            - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
+            - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
+            - { Name: CLOVER_TRN_SELLADOR, Value: simulado }
+            - { Name: CLOVER_TRN_GENERADOR, Value: propio }
+            - { Name: CLOVER_TRN_TRANSMISION, Value: simulada }
+            - { Name: CLOVER_VIV_ESTUDIO, Value: propio }
+            - { Name: CLOVER_SALA_URL, Value: !Sub "wss://sala.${DominioProduccion}" }
+            - { Name: CLOVER_SALA_URL_INTERNA, Value: "http://sala.clover.interno:7880" }
+            - { Name: CLOVER_VIDEO_URL, Value: "http://empaque.clover.interno:8090" }
+            - { Name: CLOVER_VIDEO_PRINCIPAL, Value: !Ref VideoPrincipal }
+            # La sala es una sola. Si no hay cupo, la copia no le quita la mezcla a un en vivo de verdad.
+            - { Name: CLOVER_VIDEO_CEDE, Value: "true" }
+            - { Name: CLOVER_ASISTENTE_PROVEEDOR, Value: simulado }
+            # No consulta las paginas de las loterias: eso ya lo hace produccion.
+            - { Name: CLOVER_LECTOR_RESULTADOS, Value: apagado }
+            # La red privada: CloudFront entra por ella y el balanceador anota la IP de la persona.
+            - { Name: CLOVER_PROXIES_CONFIABLES, Value: 10.20.0.0/16 }
+            - { Name: CLOVER_KEEPALIVE_SEGUNDOS, Value: "130" }
+            - { Name: CLOVER_APAGADO_SEGUNDOS, Value: "20" }
+            - { Name: CLOVER_LIMITE_CONCURRENCIA, Value: "1000" }
+            - { Name: CLOVER_HILOS_MODELOS, Value: "1" }
+            - { Name: CLOVER_LOG_NIVEL, Value: INFO }
+            - { Name: CLOVER_MIGRAR_AL_ARRANCAR, Value: "false" }
+            # 0 - la API no los corre. El proceso de los trabajos no mira este valor si es 0.
+            - { Name: CLOVER_TRABAJOS_INTERVALO_SEGUNDOS, Value: "0" }
+          Secrets:
+            - { Name: CLOVER_BD_USUARIO, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":username::"]] }
+            - { Name: CLOVER_BD_CLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-base, ":password::"]] }
+            - { Name: CLOVER_SECRETO_APP, ValueFrom: !ImportValue clover-secreto-app }
+            - { Name: CLOVER_PASARELA_SECRETO, ValueFrom: !ImportValue clover-secreto-pasarela }
+            - { Name: CLOVER_BANCO_SECRETO, ValueFrom: !ImportValue clover-secreto-banco }
+            - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
+            - { Name: CLOVER_MUX_TOKEN_ID, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_id::"]] }
+            - { Name: CLOVER_MUX_TOKEN_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":token_secreto::"]] }
+            - { Name: CLOVER_SALA_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_llave::"]] }
+            - { Name: CLOVER_SALA_SECRETO, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":sala_secreto::"]] }
+            - { Name: CLOVER_VIDEO_LLAVE, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":video_llave::"]] }
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_URL, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_url::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_KEY, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_llave::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConLiveKit
+              - { Name: CLOVER_LIVEKIT_API_SECRET, ValueFrom: !Join ["", [!ImportValue clover-secreto-mux, ":livekit_secreto::"]] }
+              - !Ref AWS::NoValue
+  ServicioTrabajos:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: ensayo-trabajos
+      Cluster: clover
+      TaskDefinition: !Ref TareaTrabajos
+      DesiredCount: !If [Prendida, 1, 0]
+      CapacityProviderStrategy: [{ CapacityProvider: FARGATE_SPOT, Weight: 1 }]
+      PropagateTags: SERVICE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-api]
+
+  # ---- Las tres webs, construidas (como la API) por .github/workflows/ensayo.yml ------------------------------------------------
+  TareaCompradores:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-ensayo-compradores
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 256
+      Memory: 512
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: web
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/compradores-web:ensayo-${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/ensayo, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: compradores }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+  ServicioCompradores:
+    Type: AWS::ECS::Service
+    DependsOn: ReglaCompradores
+    Properties:
+      ServiceName: ensayo-compradores
+      Cluster: clover
+      TaskDefinition: !Ref TareaCompradores
+      DesiredCount: !If [Prendida, 1, 0]
+      CapacityProviderStrategy: [{ CapacityProvider: FARGATE_SPOT, Weight: 1 }]
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-web]
+      LoadBalancers: [{ ContainerName: web, ContainerPort: 3000, TargetGroupArn: !Ref DestinoCompradores }]
+  TareaRifadores:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-ensayo-rifadores
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 256
+      Memory: 512
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: web
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/rifadores-web:ensayo-${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/ensayo, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: rifadores }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+  ServicioRifadores:
+    Type: AWS::ECS::Service
+    DependsOn: ReglaRifadores
+    Properties:
+      ServiceName: ensayo-rifadores
+      Cluster: clover
+      TaskDefinition: !Ref TareaRifadores
+      DesiredCount: !If [Prendida, 1, 0]
+      CapacityProviderStrategy: [{ CapacityProvider: FARGATE_SPOT, Weight: 1 }]
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-web]
+      LoadBalancers: [{ ContainerName: web, ContainerPort: 3000, TargetGroupArn: !Ref DestinoRifadores }]
+  TareaPanel:
+    Type: AWS::ECS::TaskDefinition
+    DependsOn: Registro
+    Properties:
+      Family: clover-ensayo-panel
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
+      Cpu: 256
+      Memory: 512
+      ExecutionRoleArn: !ImportValue clover-rol-ejecucion
+      TaskRoleArn: !ImportValue clover-rol-tarea-web
+      ContainerDefinitions:
+        - Name: web
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/clover/panel:ensayo-${Etiqueta}"
+          Essential: true
+          StopTimeout: 30
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp }]
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: /clover/ensayo, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: panel }
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: CLOVER_DATOS, Value: api }
+            - { Name: CLOVER_API_URL, Value: "http://api-ensayo.clover.interno:8000" }
+  ServicioPanel:
+    Type: AWS::ECS::Service
+    DependsOn: ReglaPanel
+    Properties:
+      ServiceName: ensayo-panel
+      Cluster: clover
+      TaskDefinition: !Ref TareaPanel
+      DesiredCount: !If [Prendida, 1, 0]
+      CapacityProviderStrategy: [{ CapacityProvider: FARGATE_SPOT, Weight: 1 }]
+      PropagateTags: SERVICE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: !Split [",", !ImportValue clover-subredes-publicas]
+          SecurityGroups: [!ImportValue clover-grupo-web]
+      LoadBalancers: [{ ContainerName: web, ContainerPort: 3000, TargetGroupArn: !Ref DestinoPanel }]
+
+Outputs:
+  DireccionCloudFront: { Description: "A donde apuntan ensayo., api.ensayo., rifadores.ensayo. y panel.ensayo.", Value: !GetAtt Distribucion.DomainName }
+  TareaApiArn: { Description: Con esta se prepara la base, Value: !Ref TareaApi }
