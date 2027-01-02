@@ -87,9 +87,18 @@ export function buscarBanco(bancos: BancoCobro[], texto: string, maximo = 5): Ba
 }
 
 /** Cada pasarela recibe la tarjeta a su manera, y solo en su propia dirección. */
-const PASARELAS: Record<string, { sitio: RegExp; cuerpo: (c: CamposCobro) => unknown; codigo: (r: unknown) => unknown }> = {
+interface ComoRecibe {
+  sitio: RegExp;
+  /** Cómo dice para qué comercio es, con la llave pública. */
+  pedido: (url: string, llave: string) => { url: string; cabeceras?: Record<string, string> };
+  cuerpo: (c: CamposCobro) => unknown;
+  codigo: (r: unknown) => unknown;
+}
+
+const PASARELAS: Record<string, ComoRecibe> = {
   wompi: {
     sitio: /^https:\/\/(sandbox|production)\.wompi\.co\//,
+    pedido: (url, llave) => ({ url, cabeceras: { Authorization: `Bearer ${llave}` } }),
     cuerpo: (c) => ({
       number: cifras(c.numero),
       cvc: cifras(c.cvv),
@@ -99,6 +108,18 @@ const PASARELAS: Record<string, { sitio: RegExp; cuerpo: (c: CamposCobro) => unk
     }),
     codigo: (r) => (r as { data?: { id?: unknown } }).data?.id,
   },
+  mercadopago: {
+    sitio: /^https:\/\/api\.mercadopago\.com\/v1\/card_tokens$/,
+    pedido: (url, llave) => ({ url: `${url}?public_key=${encodeURIComponent(llave)}` }),
+    cuerpo: (c) => ({
+      card_number: cifras(c.numero),
+      security_code: cifras(c.cvv),
+      expiration_month: Number(cifras(c.vence).slice(0, 2)),
+      expiration_year: 2000 + Number(cifras(c.vence).slice(2)),
+      cardholder: { name: c.nombre.trim().toUpperCase() },
+    }),
+    codigo: (r) => (r as { id?: unknown }).id,
+  },
 };
 
 /** Cambia la tarjeta por el código de un solo uso. Si los datos no sirven, `datos_invalidos`: todavía no hay pago. */
@@ -107,11 +128,12 @@ export async function codigoDeTarjeta(f: FormularioCobro, campos: CamposCobro, p
   if (!como || !f.tarjetasUrl || !f.llavePublica || !como.sitio.test(f.tarjetasUrl)) {
     throw new ErrorDatos('no_implementado', 'Aquí no se puede pagar con tarjeta. Prueba con otro medio.');
   }
+  const { url, cabeceras } = como.pedido(f.tarjetasUrl, f.llavePublica);
   let r: Response;
   try {
-    r = await pedir(f.tarjetasUrl, {
+    r = await pedir(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${f.llavePublica}` },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...cabeceras },
       body: JSON.stringify(como.cuerpo(campos)),
     });
   } catch {

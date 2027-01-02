@@ -4,7 +4,7 @@
     ordenar_devolucion(db, dest) -> str             igual, para un destinatario
     resultado(db, referencia, bien)                 el proveedor confirmó cómo terminó
     enviar(db) -> int                               trabajo: manda las que falten
-    preguntar(db) -> int                            trabajo: averigua cómo terminaron las que el banco no avisó
+    preguntar(db) -> int                            trabajo: averigua cómo terminaron las que nadie avisó
 
 La orden se guarda en la misma transacción que la aprobación y sale DESPUÉS, desde un trabajo. Si algo se corta en
 cualquier punto, se repite con la MISMA referencia y el proveedor no paga dos veces. Una referencia nueva solo nace
@@ -12,7 +12,7 @@ cuando el proveedor confirmó que la anterior falló y una persona vuelve a pedi
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -163,13 +163,18 @@ def _preparar(db: Session, orden: OrdenDinero) -> Any:
         )
         return lambda: quien_paga.transferir(transferencia)
     dest = db.get(DestinatarioDevolucion, orden.destinatario_id)
-    pago = db.get(Pago, dest.pago_id) if dest is not None and dest.pago_id else None
+    # Como está ahora: el número con que la pasarela lo conoce pudo llegar en otra sesión.
+    pago = db.get(Pago, dest.pago_id, populate_existing=True) if dest is not None and dest.pago_id else None
     # Solo puede devolverla la pasarela que la cobró, aunque Clover ya use otra.
     quien = pasarela.de(pago.pasarela) if pago else pasarela.exigir_alguna()[0]
-    devolucion = pasarela.OrdenDevolucion(
+    devolucion = _devolucion(orden, pago)
+    return lambda: quien.devolver(devolucion)
+
+
+def _devolucion(orden: OrdenDinero, pago: Pago | None) -> pasarela.OrdenDevolucion:
+    return pasarela.OrdenDevolucion(
         orden.referencia, pago.referencia if pago else None, orden.valor, pago.referencia_pasarela if pago else None
     )
-    return lambda: quien.devolver(devolucion)
 
 
 def _lanzar(error: Exception) -> str:
@@ -241,6 +246,43 @@ def preguntar(db: Session) -> int:
         except Exception as error:
             db.rollback()
             log.warning("consulta_de_transferencia_fallida", referencia=referencia, error=type(error).__name__)
+    return hechas + _preguntar_devoluciones(db, ahora)
+
+
+def _preguntar_devoluciones(db: Session, ahora: datetime) -> int:
+    """Las que recibió una pasarela que no avisa cómo terminan."""
+    from app.modulos.dinero_entrega import avisos
+
+    mudas = [n for n in pasarela.PROVEEDORES if hasattr(pasarela.de(n), "consultar_devolucion")]
+    esperando = db.execute(
+        select(OrdenDinero, Pago)
+        .join(DestinatarioDevolucion, DestinatarioDevolucion.id == OrdenDinero.destinatario_id)
+        .join(Pago, Pago.id == DestinatarioDevolucion.pago_id)
+        .where(
+            OrdenDinero.tipo == TipoOrden.DEVOLUCION,
+            OrdenDinero.estado == EstadoOrden.ENVIADA,
+            OrdenDinero.proximo_intento_en <= ahora,
+            Pago.pasarela.in_(mudas),
+        )
+        .order_by(OrdenDinero.enviada_en)
+        .limit(_POR_VUELTA)
+    ).all()
+    ordenes = [(p.pasarela, o.referencia_externa or "", _devolucion(o, p)) for o, p in esperando]
+    for o, _ in esperando:
+        o.proximo_intento_en = ahora + ESPERA_DEL_AVISO
+    db.commit()
+    hechas = 0
+    for quien, suya, orden in ordenes:
+        try:
+            dice = pasarela.de(quien).consultar_devolucion(orden, suya)
+            if dice not in ("hecha", "fallida"):
+                continue
+            datos = {"referencia": orden.referencia, "resultado": dice, "origen": "consulta"}
+            aviso = Aviso(f"CONSULTA-{orden.referencia}-{dice}", "devolucion", datos)
+            hechas += not avisos.aplicar(db, "pasarela", aviso)["duplicado"]
+        except Exception as error:
+            db.rollback()
+            log.warning("consulta_de_devolucion_fallida", referencia=orden.referencia, error=type(error).__name__)
     return hechas
 
 

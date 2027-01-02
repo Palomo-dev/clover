@@ -282,14 +282,18 @@ def _pagador(db: Session, usuario: Any) -> Pagador:
     from app.modulos.jugadores.modelos import DatosJugador
 
     registro = db.get(DatosJugador, usuario.id)
-    nombre = f"{usuario.nombres or ''} {usuario.apellidos or ''}".strip()
+    nombres, apellidos = usuario.nombres or "", usuario.apellidos or ""
     if registro is None:
         tipo, documento = usuario.tipo_documento, usuario.numero_documento
     else:
         tipo, documento = registro.tipo_documento, registro.numero_documento
-        nombre = nombre or f"{registro.primer_nombre} {registro.primer_apellido}"
+        if not (nombres or apellidos):
+            nombres, apellidos = registro.primer_nombre, registro.primer_apellido
+    # Sin `direccion`: el registro la guarda en una sola línea, y no pregunta el barrio ni el código postal.
     return Pagador(
-        nombre=nombre,
+        nombre=f"{nombres} {apellidos}".strip(),
+        nombres=nombres,
+        apellidos=apellidos,
         correo=usuario.correo or (registro.correo if registro else None),
         celular=usuario.celular or (registro.celular if registro else None),
         tipo_documento=tipo,
@@ -298,16 +302,22 @@ def _pagador(db: Session, usuario: Any) -> Pagador:
 
 
 def formulario(db: Session, medio: str, usuario: Any, reserva_id: uuid.UUID) -> tuple[str, Formulario] | None:
-    """Con qué pasarela se le cobra y lo que necesita la pantalla. None: se paga en la página de la pasarela."""
-    quien = pasarela.para_cobrar(medio, _las_que_fallaron(db, TipoPago.COMPRA_BOLETOS, None, reserva_id))
+    """Con qué pasarela se le cobra y lo que necesita la pantalla. Si a la que le tocó le falta algo para cobrarle
+    aquí, se prueba con las demás. None: ninguna puede, y se paga en la página de la pasarela."""
+    fallaron = _las_que_fallaron(db, TipoPago.COMPRA_BOLETOS, None, reserva_id)
     pagador = _pagador(db, usuario)
     db.commit()  # no se le habla a nadie por red con una transacción abierta
-    try:
-        hoja = quien.formulario(medio, pagador)
-    except Exception as e:  # su página puede estar bien aunque esto falle
-        structlog.get_logger("clover.pagos").warning("sin_formulario", pasarela=quien.nombre, error=type(e).__name__)
-        return None
-    return (quien.nombre, hoja) if hoja else None
+    for quien in pasarela.en_turno(medio, fallaron):
+        try:
+            hoja = quien.formulario(medio, pagador)
+        except Exception as e:  # su página puede estar bien aunque esto falle
+            structlog.get_logger("clover.pagos").warning(
+                "sin_formulario", pasarela=quien.nombre, error=type(e).__name__
+            )
+            continue
+        if hoja:
+            return quien.nombre, hoja
+    return None
 
 
 def exigir_datos(medio: str, datos: DatosDeCobro) -> None:

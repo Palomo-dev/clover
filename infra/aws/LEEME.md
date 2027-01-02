@@ -505,6 +505,13 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `wompi_secreto_integridad`, con las llaves de pruebas; luego `UsaWompi=si` en `clover-tarea-api`. Si falta una, la tarea
   no arranca. En Wompi, ambiente de pruebas, la URL de eventos es `https://<la API>/pasarela/notificaciones`. Mientras
   `Entorno=ensayo`, el servidor no acepta las llaves de producción.
+- **Para pagar con Mercado Pago en pruebas (no cobra):** en el mismo secreto, agregar sin borrar las demás
+  `mercadopago_llave_publica` (Public Key), `mercadopago_llave_privada` (Access Token) y `mercadopago_secreto_avisos` (la
+  clave secreta de los Webhooks), con las credenciales de prueba; luego `UsaMercadoPago=si` en `clover-tarea-api`. Si falta
+  una, la tarea no arranca. En Mercado Pago → Tus integraciones → la aplicación → Webhooks, la URL es
+  `https://<la API>/pasarela/notificaciones`, con los eventos «Pagos» y «Contracargos». Con Wompi también encendido, de
+  cada cuatro pagos nuevos tres van a Mercado Pago. Mientras `Entorno=ensayo`, el servidor no cobra con la llave de una
+  cuenta de verdad: responde 503.
 - **Para transmitir los sorteos con Mux:** `UsaMux=si` en `clover-base`; llenar los cinco valores de Secrets Manager →
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:

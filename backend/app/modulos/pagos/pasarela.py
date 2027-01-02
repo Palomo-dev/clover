@@ -1,7 +1,9 @@
 """La pasarela de pagos vista desde Clover: qué se le puede pedir, sin decir quién es.
 
-    activas() -> [Pasarela]       las de `CLOVER_PASARELA`, separadas por comas: se reparten los pagos nuevos
+    activas() -> [Pasarela]       las de `CLOVER_PASARELA`, separadas por comas: se reparten los pagos nuevos.
+                                  «mercadopago:3,wompi:1»: de cada cuatro, tres; sin número vale 1
     para_cobrar(medio, menos)     una de las activas que acepte ese medio, al azar; 503 mientras no haya una real
+    en_turno(medio, menos)        todas las que sirven, en el orden en que les tocó
     de(nombre) -> Pasarela        la que cobró un pago (`pagos.pasarela`), aunque ya no esté entre las activas
     leer_aviso(cuerpo, cabeceras) quién mandó un aviso y qué dice: todas usan la misma dirección
 
@@ -17,12 +19,14 @@ el código de un solo uso con que ella responde.
 """
 
 import hashlib
+import re
 import secrets
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, ClassVar, Protocol
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -32,6 +36,8 @@ from app.core.externos import Aviso, FirmaInvalida, OrdenRechazada, elegir, leer
 from app.core.seguridad import codigo_alfanumerico
 
 MONEDA = "COP"  # la única en que se cobra hoy
+
+log = structlog.get_logger("clover.pagos")
 
 
 @dataclass(frozen=True)
@@ -52,12 +58,27 @@ class CobroAbierto:
 
 
 @dataclass(frozen=True)
+class Direccion:
+    """Por partes, como la piden algunas pasarelas. Lo que no se sepa queda vacío: nunca se inventa."""
+
+    calle: str = ""
+    numero: str = ""
+    barrio: str = ""
+    ciudad: str = ""
+    departamento: str = ""
+    codigo_postal: str = ""
+
+
+@dataclass(frozen=True)
 class Pagador:
     nombre: str
     correo: str | None
     celular: str | None  # +573000000000
     tipo_documento: str | None
     documento: str | None = field(default=None, repr=False)
+    nombres: str = ""
+    apellidos: str = ""
+    direccion: Direccion | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -81,6 +102,7 @@ class DatosDeCobro:
     celular: str | None = field(default=None, repr=False)  # 3001234567
     banco: str | None = None
     persona: str = "natural"  # natural | juridica
+    ip: str | None = field(default=None, repr=False)  # desde dónde paga
 
 
 # Se aprueban con un código que la pasarela manda por mensaje de texto y la persona escribe en Clover (`codigo.py`).
@@ -178,6 +200,11 @@ class Pasarela(Protocol):
     def devolver(self, orden: OrdenDevolucion) -> str:
         """Pide devolver al mismo medio de pago. El resultado llega luego por aviso. Con una `referencia` que ya
         recibió, no devuelve de nuevo. Lanza `OrdenRechazada` solo si es seguro que no lo hará."""
+
+    # Solo las que no avisan cómo terminó una devolución.
+
+    def consultar_devolucion(self, orden: OrdenDevolucion, suya: str) -> str:
+        """hecha | fallida | pendiente. `suya`: lo que respondió `devolver`."""
 
     def leer_aviso(self, cuerpo: bytes, cabeceras: Mapping[str, str]) -> Aviso:
         """Comprueba la firma y traduce. Le pueden llegar avisos de otra pasarela: PRIMERO la firma, y si no es suya,
@@ -284,11 +311,32 @@ def _wompi() -> Pasarela:
     return PasarelaWompi()
 
 
-PROVEEDORES: dict[str, Callable[[], Pasarela]] = {"simulada": PasarelaSimulada, "wompi": _wompi}
+def _mercadopago() -> Pasarela:
+    from app.modulos.pagos.mercadopago import PasarelaMercadoPago
+
+    return PasarelaMercadoPago()
+
+
+PROVEEDORES: dict[str, Callable[[], Pasarela]] = {
+    "simulada": PasarelaSimulada,
+    "wompi": _wompi,
+    "mercadopago": _mercadopago,
+}
+
+
+def pesos(configuradas: str) -> dict[str, int]:
+    """Cada una y cuánto le toca. Un número que no va de 1 a 99 no se adivina: queda como un nombre que no existe."""
+    salida: dict[str, int] = {}
+    for parte in configuradas.split(","):
+        nombre, _, peso = (x.strip().lower() for x in parte.partition(":"))
+        vale = ":" not in parte or re.fullmatch(r"[1-9]\d?", peso)
+        if parte.strip():
+            salida.setdefault(nombre if vale else parte.strip().lower(), int(peso) if vale and peso else 1)
+    return salida
 
 
 def nombres(configuradas: str) -> list[str]:
-    return list(dict.fromkeys(n.strip().lower() for n in configuradas.split(",") if n.strip()))
+    return list(pesos(configuradas))
 
 
 def activas() -> list[Pasarela]:
@@ -320,14 +368,32 @@ _al_azar = secrets.choice
 
 
 def para_cobrar(medio: str, menos: Collection[str] = ()) -> Pasarela:
-    """Al azar entre las activas que aceptan ese medio. `menos`: las que acaban de fallarle a esa persona; solo se
-    repite una si no queda otra."""
+    """La primera en turno."""
+    return next(en_turno(medio, menos))
+
+
+def en_turno(medio: str, menos: Collection[str] = ()) -> Iterator[Pasarela]:
+    """Las activas que aceptan ese medio, al azar según su peso. `menos`: las que acaban de fallarle a esa persona, de
+    últimas. La que no esté lista le deja el turno a la siguiente; si no hay ninguna, lanza por qué."""
     sirven = [p for p in exigir_alguna() if p.medios is None or medio in p.medios]
     if not sirven:
         raise Conflicto("MEDIO_SIN_PASARELA", "Ese medio de pago no está disponible por ahora. Elige otro.")
-    elegida = _al_azar([p for p in sirven if p.nombre not in menos] or sirven)
-    elegida.exigir_listo()
-    return elegida
+    peso = pesos(obtener_settings().pasarela)
+    alguna, falla = False, None
+    while sirven:
+        libres = [p for p in sirven if p.nombre not in menos] or sirven
+        elegida = _al_azar([p for p in libres for _ in range(peso.get(p.nombre, 1))])
+        sirven.remove(elegida)
+        try:
+            elegida.exigir_listo()
+        except ErrorClover as e:
+            log.warning("pasarela_sin_configurar", pasarela=elegida.nombre)
+            falla = falla or e
+            continue
+        alguna = True
+        yield elegida
+    if falla and not alguna:
+        raise falla
 
 
 def la_elegida(nombre: str, medio: str) -> Pasarela:

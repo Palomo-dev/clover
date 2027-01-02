@@ -34,6 +34,11 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
   puede cobrar; la página no se dejó leer directamente: <https://www.mercadopago.com.co/ayuda/299>. La parte técnica sirve
   (tarjeta, PSE, efectivo, avisos firmados y devoluciones):
   <https://www.mercadopago.com.co/developers/es/docs/checkout-pro-orders/overview>. Solo con permiso escrito.
+  **Conectado el 02/01/2027 para probar** (`backend/app/modulos/pagos/mercadopago.py`, `mercadopago` en `CLOVER_PASARELA`);
+  todavía no se ha ensayado con llaves de prueba. Cobra con tarjeta y PSE dentro de Clover; en Colombia su API no tiene
+  Nequi ni Daviplata. Para PSE pide barrio y código postal, que el registro de Clover no tiene: mientras falten, esos pagos
+  los cobra otra pasarela que pueda hacerlo aquí y, si no hay, se paga en la página de Mercado Pago. Lo que no hace por su
+  API: recibir evidencias de contracargos y entregar un reporte del día.
 - **Wompi.** Su reglamento de comercios (V4-2026) prohíbe los juegos de azar (14.2 y 14.8), permite suspender sin aviso
   (14.4) y retener el dinero hasta 180 días (6.7):
   <https://wompi.com/assets/downloadble/reglamento-Comercios-Colombia.pdf>. **Conectado el 31/12/2026 para probar**
@@ -43,8 +48,9 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
 - **Bold.** Su reglamento también excluye los juegos de azar (revisado antes de este documento).
 
 **Varias a la vez** (decisión del 30/12/2026). `CLOVER_PASARELA` acepta varios nombres separados por comas y cada pago nuevo
-le toca a uno al azar, entre los que aceptan ese medio. El pago sigue hasta el final con la que lo abrió; si no abre, el
-siguiente intento va a otra. El corte diario espera el reporte de todas.
+le toca a uno al azar, entre los que aceptan ese medio. Un número dice cuántos le tocan: con `mercadopago:3,wompi:1`, tres
+de cada cuatro van a Mercado Pago. Si a la que le tocó le falta un dato para cobrar en Clover, cobra otra. El pago sigue
+hasta el final con la que lo abrió; si no abre, el siguiente intento va a otra. El corte diario espera el reporte de todas.
 
 Lo que Clover necesita de la pasarela: cobrar con nuestra referencia, consultar un cobro, devolver al mismo medio, avisos
 firmados, contracargos y un reporte de lo abonado.
