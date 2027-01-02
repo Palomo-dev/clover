@@ -24,6 +24,7 @@ from typing import Any, Protocol
 from xml.sax.saxutils import escape
 
 from .config import Config
+from .listas import CALIDADES
 
 RUTA = re.compile(r"v/[a-z0-9]{20,40}/(?:(?:alta|media|baja|audio)/)?[a-z]+[0-9]*\.(?:m3u8|m4s|mp4|json)")
 TIPOS = {
@@ -242,8 +243,11 @@ class S3:
                 return salida
 
     def borrar_todo(self, codigo: str) -> None:
+        # Primero lo que deja seguir viendo, sin averiguar qué más hay: en una larga son miles y se demora.
+        donde = [f"v/{codigo}/", *(f"v/{codigo}/{c}/" for c in CALIDADES)]
+        self._borrar(self._c.s3_balde, [f"{d}{x}.m3u8" for d in donde for x in ("lista", "grabacion")])
         rutas = self._listar(self._c.s3_balde, f"v/{codigo}/")
-        self._borrar(self._c.s3_balde, [r for r in rutas if r.endswith(".m3u8")])  # primero lo que deja seguir viendo
+        self._borrar(self._c.s3_balde, [r for r in rutas if r.endswith(".m3u8")])
         self._borrar(self._c.s3_balde, [r for r in rutas if not r.endswith(".m3u8")])
         self._purgar(codigo)
 

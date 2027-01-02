@@ -50,8 +50,8 @@ PROYECTO, REPUESTO = "clover-ensayo", "clover-ensayo-repuesto"
 SALA, EMPAQUE, ARCHIVOS, *MEZCLAS = (f"{PROYECTO}-{x}-1" for x in ("sala", "empaque", "archivos", "mezcla", "mezcla2"))
 INTENTO, LATIDO = 4, 8  # cada cuánto insiste y avisa `transmision.ts`; en cada aviso la API cuida lo que falte
 T0 = time.time()
-# Lo que se propone para el reproductor: el propio a 2 trozos (4 s), Mux a lo que pide su lista, y que se ponga al día.
-PROPUESTA = {"propio": {"liveSyncDurationCount": 2}, "mux": {"liveSyncDurationCount": None}}
+# Lo que se propone para el reproductor: el propio a 3,5 s, Mux a lo que pide su lista, y que se ponga al día.
+PROPUESTA = {"propio": {"liveSyncDurationCount": 3.5, "atraso": 10}, "mux": {"liveSyncDurationCount": None}}
 AL_DIA = {"maxLiveSyncPlaybackRate": 1.2}
 AVISO = "AVISO:"  # lo que una persona tiene que ver de una vez, aunque se esté repitiendo
 
@@ -329,7 +329,7 @@ class Ensayo:
         total = statistics.median(v - c for c, v in self.pantallas["propio"].js("cuadros.slice(-300)"))
         di(
             f"por dónde se va (propio): sala {sala / 1000:.2f} s; mezcla {(entra - sala) / 1000:.2f} s; empaque "
-            f"{(escrito - entra) / 1000:.2f} s (2 son el trozo); reproductor {(total - escrito) / 1000:.2f} s; "
+            f"{(escrito - entra) / 1000:.2f} s (1 es el trozo); reproductor {(total - escrito) / 1000:.2f} s; "
             f"total {total / 1000:.2f} s. Reloj del contenedor corrido {corrido:.0f} ms"
         )
 
@@ -407,7 +407,7 @@ def normal(x: Ensayo) -> None:
     x.mirar(40, gasto)
     gasto.decir()
     x.por_donde_se_va()
-    di("más cerca del en vivo: el propio a 2 trozos, Mux a lo que pide su lista")
+    di("más cerca del en vivo: el propio a 3,5 s, Mux a lo que pide su lista")
     for cual, mas in PROPUESTA.items():
         x.pantallas[cual].js(f"estado.quieta = 0; ver({json.dumps(x.enlaces()[cual])}, {json.dumps(mas)})")
     time.sleep(8)

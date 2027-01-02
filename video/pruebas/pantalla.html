@@ -52,14 +52,18 @@
     await sala.connect(url, permiso);
     return true;
   };
-  window.ver = (url, mas = {}) => {
+  // `atraso`: desde cuántos segundos salta a lo que está pasando. Con él es el camino propio, que se guarda en segundos.
+  window.ver = (url, { atraso, ...mas } = {}) => {
     window.pedido = Date.now();
     window.hls?.destroy();
     const config = { ...EN_VIVO, ...mas };
     if (!config.liveSyncDurationCount) for (const k of ['liveSyncDurationCount', 'liveMaxLatencyDurationCount']) delete config[k];
     const hls = new Hls(config);
     window.hls = hls;
-    hls.on(Hls.Events.LEVEL_LOADED, (_, { details }) => (hls.config.liveMaxLatencyDurationCount = Math.max(5, Math.round(20 / details.targetduration))));
+    hls.on(Hls.Events.LEVEL_LOADED, (_, { details }) => {
+      hls.config.liveMaxLatencyDurationCount = Math.max(5, Math.round((atraso ?? 20) / details.targetduration));
+      if (atraso) hls.config.liveSyncDurationCount = Math.max(2, mas.liveSyncDurationCount / details.targetduration);
+    });
     hls.on(Hls.Events.LEVEL_SWITCHED, (_, { level }) => window.estado.calidades.push([hls.levels[level].height, Date.now()]));
     hls.on(Hls.Events.ERROR, (_, e) => {
       window.estado.errores.push([e.details, e.fatal, Date.now()]);

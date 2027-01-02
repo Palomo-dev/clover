@@ -21,7 +21,7 @@ from .mp4 import Inicio
 
 log = logging.getLogger("empaque")
 RATO = 60  # segundos en los que se cuenta cuánto video faltó
-BLOQUE = 30  # trozos por anotación: se reescribe la última, no toda la lista
+BLOQUE = 30  # trozos por anotación: se reescribe la última, no toda la lista. Cambiarlo daña las que ya están anotadas
 SIN_LLEGAR = 900  # segundos que se guarda el cupo a una señal que nunca llegó
 VUELVE = 15  # segundos: después de un apagón del empaque, la mezcla se vuelve a conectar sola
 ARMA = 30  # segundos que puede tardar el primer trozo desde que empieza a llegar
@@ -85,7 +85,9 @@ class Senal:
         if datos is None:
             return None
         bloques = [b for b in almacen.anotadas(id_) if b.rsplit("/", 1)[-1].startswith("b")]
-        s = cls(almacen, datos, [Trozo.de(f) for filas in varias(almacen.leer, bloques) for f in filas])
+        # Por número: los pares y los impares van aparte, y una que venía de antes los tiene juntos.
+        trozos = {t.n: t for filas in varias(almacen.leer, bloques) for t in map(Trozo.de, filas)}
+        s = cls(almacen, datos, [trozos[n] for n in sorted(trozos)])
         s._espera_hasta = time.time() + VUELVE
         return s
 
@@ -257,15 +259,19 @@ class Senal:
         self._a.poner(f"v/{self.codigo}/lista.m3u8", listas.principal(d["calidades"]).encode())
 
     def _anotar_trozo(self, t: Trozo) -> None:
-        bloque = t.n // BLOQUE
-        self._a.anotar(f"{self.id}/b{bloque:05}", [x.fila() for x in self.trozos[bloque * BLOQUE :]])
+        """Los pares en un archivo y los impares en otro: con un trozo por segundo, en uno solo se pasaría de lo que
+        deja R2, y si no se puede anotar el trozo se pierde."""
+        bloque, par = t.n // BLOQUE, t.n % 2
+        filas = [x.fila() for x in self.trozos[bloque * BLOQUE :] if x.n % 2 == par]
+        self._a.anotar(f"{self.id}/b{bloque:05}-{par}", filas)
 
     def _publicar(self, fin: bool = False) -> None:
-        """Las cuatro listas. Máximo una vez por segundo cada una: es lo que deja R2."""
+        """Las cuatro listas. Máximo una vez por segundo cada una: es lo que deja R2. Se cuenta desde que terminó la
+        anterior: si se demoró en llegar, la que sigue le caería encima."""
         if not fin and time.monotonic() - self._ultima_lista < 1:
             self._falta_lista = True  # llegaron varios trozos de golpe: `mirar` la escribe apenas se pueda
             return
-        self._ultima_lista, self._falta_lista = time.monotonic(), False
+        self._falta_lista = False
         try:
             varias(
                 lambda c: self._a.poner(
@@ -275,6 +281,8 @@ class Senal:
             )
         except FALLAS as e:
             log.warning("almacen_fallo", extra={"d": {"senal": self.id[:6], "motivo": str(e)}})
+        finally:
+            self._ultima_lista = time.monotonic()
 
     # ---- cómo va
 
@@ -286,7 +294,7 @@ class Senal:
         while len(self._llegadas) > 1 and self._llegadas[1][0] < ahora - RATO:
             self._llegadas.popleft()
         desde, hay = self._llegadas[0][0], sum(d for _, d in list(self._llegadas)[1:])
-        falto = max(0.0, ahora - desde - hay - OBJETIVO - 0.5)
+        falto = max(0.0, ahora - desde - hay - max(OBJETIVO, self._llegadas[-1][1]) - 0.5)
         demorada = self._ritmo[1] - self._ritmo[0] if self._ritmo else 0.0
         return round(1000 * max(falto, demorada))
 

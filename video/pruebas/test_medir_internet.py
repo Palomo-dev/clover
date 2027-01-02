@@ -110,7 +110,8 @@ def test_los_tiempos_y_el_reproductor_son_los_de_las_webs():
     assert numero(vivo, r"INTENTO = ([\d_]+)") == medir.INTENTO * 1000
     for camino in mi.WEB.values():
         assert numero(video, r"maxLiveSyncPlaybackRate: ([\d.]+)") == camino["maxLiveSyncPlaybackRate"]
-    assert numero(video, r"PROPIO = \{ liveSyncDurationCount: (\d)") == mi.WEB["propio"]["liveSyncDurationCount"]
+    assert numero(video, r"PROPIO = \{ liveSyncDurationCount: ([\d.]+)") == mi.WEB["propio"]["liveSyncDurationCount"]
+    assert numero(video, r"ATRASO_PROPIO_S = (\d+)") == mi.WEB["propio"]["atraso"]
     assert numero("backend/app/modulos/en_vivo/estudio.py", r"ARRANQUE = (\d+)") == mi.ARRANQUE
     tiempos = {
         "ARRANQUE_MS": 10_000,

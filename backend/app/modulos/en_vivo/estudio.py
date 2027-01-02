@@ -44,7 +44,7 @@ FORMATO = "PORTRAIT_H264_720P_30"
 VIVAS = {"EGRESS_STARTING", "EGRESS_ACTIVE"}
 ARRANQUE = 75  # segundos que la mezcla propia puede tardar en llegar al reparto antes de darla por caída
 ATRASO = 20  # segundos de más que puede venir la señal antes de darla por dañada, aunque «esté llegando»
-# Como el de LiveKit, pero con lo que pide el empaque: 2.200 kbps y un cuadro clave cada 2 segundos.
+# Como el de LiveKit, pero con 2.200 kbps y un cuadro clave cada 2 segundos, que es lo que recomienda Mux.
 CODIFICACION = {
     "width": 720,
     "height": 1280,
@@ -56,6 +56,8 @@ CODIFICACION = {
     "audio_bitrate": 128,
     "audio_frequency": 48000,
 }
+# El empaque corta en cada cuadro clave: con uno por segundo, lo propio se ve más cerca del momento.
+CODIFICACION_PROPIA = {**CODIFICACION, "key_frame_interval": 1}
 TOPE_CUIDAR = 22.0  # segundos para mirar y arreglar, contando todo: menos que la marca de `servicio.SALIENDO`
 TOPE_CORTE = 8.0  # para que quien corta tenga respuesta antes de diez segundos; lo que falte lo insiste el trabajo
 CLARAMENTE = 15  # segundos de más para preferir otra grabación: los dos caminos no empiezan en el mismo momento
@@ -806,7 +808,7 @@ class EstudioPropio(EstudioLiveKit):
         base = {"id": propio["id"], "ver": propio["ver"], "mezcla": ""}  # type: ignore[index]
         try:
             if entrada:
-                base["mezcla"] = self._sala(datos).transmitir(datos["sala"], entrada, CODIFICACION)
+                base["mezcla"] = self._sala(datos).transmitir(datos["sala"], entrada, CODIFICACION_PROPIA)
         except ErrorAdaptador as e:  # la señal queda anotada: se usa en el próximo intento, y al final se cierra
             log.warning("en_vivo_fallo", donde="empezar_propio", motivo=str(e))
         return {**cambio, "propio": {**base, "hasta": int(time.time()) + ARRANQUE}}

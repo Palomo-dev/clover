@@ -14,12 +14,13 @@ from typing import Any
 from .listas import CALIDADES
 from .mp4 import Inicio, Pedazo, leer
 
-TOPE = {"audio": 300}  # pedazos en fila: un minuto. En las demás calidades cada pedazo es de unos dos segundos
-TOPE_VIDEO = 30
+TOPE = {"audio": 300}  # pedazos en fila: un minuto. En las demás calidades cada pedazo es de un segundo
+TOPE_VIDEO = 60
 LLENA = 5.0  # segundos que se espera con la fila llena; si no baja, ese ffmpeg se mata
 ESPERA_AUDIO = 1.5  # segundos: el video no se detiene por un audio que no llega
-LARGO = 2.45
-MINIMO = 1.5  # segundos: un trozo se cierra en el primer cuadro clave después de esto
+LARGO = 1.45
+DE_ANTES = 2.0  # segundos entre cuadros clave que pedía la API de antes: esa señal también sirve
+MINIMO = 0.9  # segundos: un trozo se cierra en el primer cuadro clave después de esto
 MEDIAS = {"media": (480, 854, 900, 2), "baja": (360, 640, 400, 1)}  # ancho, alto, kbps, hilos
 AUDIO = {"alta": 96, "media": 96, "baja": 64, "audio": 64}
 
@@ -100,7 +101,7 @@ def armar(pedir: Callable[[str], Pedazo | None], minimo: float = MINIMO) -> Iter
             for c, p in frente.items():
                 juntos[c] += p.datos  # type: ignore[union-attr]
             dura = t + d - empieza
-            if primero and d > LARGO:
+            if primero and d > LARGO and abs(d - DE_ANTES) > 0.05:
                 # Se entró a la mitad: ffmpeg estira el primer cuadro hasta el siguiente cuadro clave. Un trozo largo
                 # alejaría a todos del en vivo; se empieza en el que sigue.
                 juntos, dura = dict.fromkeys(CALIDADES, b""), 0.0

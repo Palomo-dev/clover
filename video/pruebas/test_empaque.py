@@ -9,6 +9,7 @@ import base64
 import hashlib
 import http.server
 import io
+import itertools
 import json
 import logging
 import os
@@ -104,10 +105,10 @@ def de_video(t: float, dura: float = 2.0, marca: bytes = b"v") -> mp4.Pedazo:
     return mp4.Pedazo(marca, {"vide": (t, dura), "soun": (t, dura)})
 
 
-def armar(**filas: list[mp4.Pedazo]) -> list[codificador.Fila]:
+def armar(minimo: float = codificador.MINIMO, **filas: list[mp4.Pedazo]) -> list[codificador.Fila]:
     audio = filas.pop("audio", [mp4.Pedazo(b"a", {"soun": (x / 4, 0.25)}) for x in range(80)])
     colas = {c: iter(filas.get(c, filas["alta"])) for c in CALIDADES} | {"audio": iter(audio)}
-    return list(codificador.armar(lambda c: next(colas[c], None)))
+    return list(codificador.armar(lambda c: next(colas[c], None), minimo))
 
 
 def test_el_mismo_trozo_es_el_mismo_momento_en_todas():
@@ -117,8 +118,24 @@ def test_el_mismo_trozo_es_el_mismo_momento_en_todas():
 
 
 def test_los_pedazos_cortos_se_pegan_y_el_primero_estirado_no_sale():
-    filas = armar(alta=[de_video(0, 3.9), de_video(3.9, 1), de_video(4.9, 1), de_video(5.9)])
+    filas = armar(1.5, alta=[de_video(0, 3.9), de_video(3.9, 1), de_video(4.9, 1), de_video(5.9)])
     assert [(f.empieza, round(f.dura, 1)) for f in filas] == [(3.9, 2.0), (5.9, 2.0)]
+
+
+def test_con_un_cuadro_clave_por_segundo_cada_trozo_es_de_un_segundo():
+    filas = armar(
+        alta=[de_video(0, 1.7), *(de_video(1.7 + n, 0.999) for n in range(3)), de_video(4.7, 0.4), de_video(5.1, 0.6)]
+    )
+    # El primero venía estirado: con él, la lista diría 2 segundos y la gente se vería más lejos.
+    assert [(f.empieza, round(f.dura, 1)) for f in filas] == [(1.7, 1.0), (2.7, 1.0), (3.7, 1.0), (4.7, 1.0)]
+
+
+def test_una_senal_con_cuadro_clave_cada_dos_segundos_sigue_sirviendo():
+    """La API de antes la pide así: no se pierde ni el primer trozo, y la lista lo dice."""
+    filas = armar(alta=[de_video(t) for t in (0, 2, 4)])
+    assert [(f.empieza, f.dura) for f in filas] == [(0, 2), (2, 2), (4, 2)]
+    lista = listas.de_calidad("alta", [Trozo(n, 0, 2.0, 2.0, 0, (1,) * 4) for n in range(3)])
+    assert "TARGETDURATION:2\n" in lista and "HOLD-BACK=6.0\n" in lista
 
 
 def test_el_video_no_espera_un_audio_que_no_llega():
@@ -132,14 +149,22 @@ def test_el_video_no_espera_un_audio_que_no_llega():
 
 
 def test_la_lista_viva_trae_lo_ultimo_y_marca_el_salto():
-    trozos = [Trozo(n, int(n >= 12), 2.0, 2.0, 1000.0 + 2 * n, (1, 1, 1, 1)) for n in range(15)]
+    trozos = [Trozo(n, int(n >= 12), 2.0, 2.0, 1000.0 + 2 * n, (1, 1, 1, 1)) for n in range(25)]
     lista = listas.de_calidad("alta", trozos)
     assert "#EXT-X-MEDIA-SEQUENCE:5\n#EXT-X-DISCONTINUITY-SEQUENCE:0" in lista and "ENDLIST" not in lista
     assert '#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI="i1.mp4"\n#EXT-X-PROGRAM-DATE-TIME:1970-01-01T00:17:04.000Z' in lista
     toda = listas.de_calidad("alta", trozos, todo=True)
-    assert toda.count(".m4s") == 15 and toda.endswith("#EXT-X-ENDLIST\n") and "PLAYLIST-TYPE:VOD" in toda
-    despues = listas.de_calidad("alta", [*trozos, *(Trozo(n, 1, 2.0, 2.0, 0, (1,) * 4) for n in range(15, 23))])
+    assert toda.count(".m4s") == 25 and toda.endswith("#EXT-X-ENDLIST\n") and "PLAYLIST-TYPE:VOD" in toda
+    despues = listas.de_calidad("alta", [*trozos, *(Trozo(n, 1, 2.0, 2.0, 0, (1,) * 4) for n in range(25, 33))])
     assert "#EXT-X-DISCONTINUITY-SEQUENCE:1" in despues and "#EXT-X-DISCONTINUITY\n" not in despues
+
+
+def test_con_trozos_de_un_segundo_la_lista_guarda_los_mismos_veinte_y_dice_que_tan_cerca_verlo():
+    trozos = [Trozo(n, 0, 1.0, 1.02, 1000.0 + n, (1, 1, 1, 1)) for n in range(50)]
+    lista = listas.de_calidad("alta", trozos)
+    assert lista.count(".m4s") == 20 and "TARGETDURATION:1\n" in lista
+    assert "#EXT-X-SERVER-CONTROL:HOLD-BACK=3.5\n" in lista  # lo que usan las apps; la web dice el suyo
+    assert "HOLD-BACK" not in listas.de_calidad("alta", trozos, todo=True)
 
 
 # ---- el almacén
@@ -273,6 +298,19 @@ def test_en_s3_cada_archivo_dice_cuanto_dura_y_cortar_purga_la_red(s3):
     assert not s3.cosas and purgados == [CODIGO]
 
 
+def test_al_cortar_una_larga_lo_primero_que_se_va_son_las_listas(s3):
+    """Con miles de trozos, averiguar cuáles son se demora: eso no puede tener a la gente viendo."""
+    a = almacen.S3(config(s3_url=s3.url), purgar=lambda _c: None)
+    base = f"v/{CODIGO}"
+    for ruta in ("lista.m3u8", "alta/lista.m3u8", "audio/lista.m3u8", "alta/t0.m4s"):
+        a.poner(f"{base}/{ruta}", b"x")
+    quedaban: list[list[str]] = []
+    listar = a._listar
+    a._listar = lambda *q: (quedaban.append(list(s3.cosas)), listar(*q))[1]  # type: ignore[method-assign]
+    a.borrar_todo(CODIGO)
+    assert quedaban[0] == [f"pub/{base}/alta/t0.m4s"] and not s3.cosas
+
+
 def test_s3_insiste_si_falla_y_se_queja_si_le_dicen_que_no(s3, monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda _: None)
     a = almacen.S3(config(s3_url=s3.url))
@@ -346,15 +384,15 @@ class Codificador:
 
     def __init__(self, _entrada: str, empezar: Any, salir: Any) -> None:
         self.vivo, self.avisos, self._salir, self.t = True, [], salir, 0.0
-        self.matado = False
+        self.matado, self.dura = False, 2.0
         leido = mp4.leer_inicio(INICIO)
         empezar(dict.fromkeys(CALIDADES, leido))
         self.vivos.append(self)
 
     def dar(self, n: int = 1) -> None:
         for _ in range(n):
-            self._salir(codificador.Fila(self.t, 2.0, 2.0, {c: c.encode() for c in CALIDADES}))
-            self.t += 2
+            self._salir(codificador.Fila(self.t, self.dura, self.dura, {c: c.encode() for c in CALIDADES}))
+            self.t += self.dura
 
     def soltar(self, espera: float = 5) -> None:
         self.vivo = False
@@ -431,6 +469,74 @@ def test_se_va_vuelve_se_apaga_el_empaque_y_la_grabacion_queda_completa(donde, p
     espera(lambda: e.mirar() or s["id"] not in e._senales)
     assert e.grabacion(s["id"]) == g  # ya no está en memoria: se lee del almacén
     assert e.activas == 0 and donde.anotadas("abiertas") == []
+
+
+def test_ningun_archivo_se_escribe_dos_veces_en_menos_de_un_segundo(tmp_path, puerta):
+    """R2 deja una escritura por segundo en cada archivo: con más responde 429, y si es la anotación se pierde el trozo.
+    Cuenta desde que terminó la anterior: al almacén no llegan al ritmo en que salieron."""
+    d = almacen.Disco(str(tmp_path))
+    e = nuevo(d, puerta)
+    s = e.crear({"minutos": 60})
+    puerta.llegan = {s["id"]: "uno"}
+    e.mirar()
+    veces: dict[str, list[tuple[float, float]]] = {}
+
+    def lento(que: Any) -> Any:
+        def hacer(ruta: str, *a: Any, **k: Any) -> None:
+            desde = time.monotonic()
+            time.sleep(0.15)
+            que(ruta, *a, **k)
+            veces.setdefault(ruta, []).append((desde, time.monotonic()))
+
+        return hacer
+
+    d.poner, d.anotar = lento(d.poner), lento(d.anotar)  # type: ignore[method-assign]
+    c, empezo = Codificador.vivos[-1], time.monotonic()
+    c.dura = 1.0
+    for n in range(5):
+        while time.monotonic() < empezo + n + (n % 2) * 0.1:  # no llegan parejos
+            e.mirar()
+            time.sleep(0.05)
+        c.dar(1)
+    espera(lambda: e.mirar() or not e._una(s["id"])._falta_lista)
+    for ruta, v in veces.items():
+        assert all(b[0] - a[1] >= 0.99 for a, b in itertools.pairwise(v)), ruta
+    assert len(veces[f"v/{s['codigo']}/alta/lista.m3u8"]) >= 3
+    assert "t4.m4s" in (tmp_path / "v" / s["codigo"] / "alta/lista.m3u8").read_text()
+    assert [t.n for t in senal.Senal.recuperar(d, s["id"]).trozos] == [0, 1, 2, 3, 4]  # type: ignore[union-attr]
+
+
+def test_la_que_empezo_con_trozos_de_dos_segundos_sigue_y_su_grabacion_abre(donde, puerta):
+    """Como la dejó anotada el empaque de antes: 41 trozos, de a 30 por anotación."""
+    e = nuevo(donde, puerta)
+    s = e.crear({"minutos": 60})
+    puerta.llegan = {s["id"]: "uno"}
+    e.mirar()
+    Codificador.vivos[-1].dar(1)
+    una = e._una(s["id"])
+    for b in [x for x in donde.anotadas(s["id"]) if not x.endswith("/senal")]:
+        donde.olvidar(b)
+    viejos = [Trozo(n, 0, 2.0, 2.0, 1000.0 + 2 * n, (4, 5, 4, 5)) for n in range(41)]
+    for t in viejos:
+        for c in CALIDADES:
+            donde.poner(f"v/{s['codigo']}/{c}/t{t.n}.m4s", c.encode())
+    for b in range(2):
+        donde.anotar(f"{una.id}/b{b:05}", [t.fila() for t in viejos[b * 30 : b * 30 + 30]])
+
+    e = nuevo(donde, puerta)
+    e.mirar()
+    Codificador.vivos[-1].dura = 1.0
+    Codificador.vivos[-1].dar(1)
+    e = nuevo(donde, puerta)  # otro apagón, con anotaciones de las dos formas
+    assert [(t.n, t.dura) for t in e._una(s["id"]).trozos] == [*((n, 2.0) for n in range(41)), (41, 1.0)]
+    e.mirar()
+    Codificador.vivos[-1].dura = 1.0
+    Codificador.vivos[-1].dar(25)
+    assert "TARGETDURATION:1\n" in listas.de_calidad("alta", e._una(s["id"]).trozos)
+    e.cerrar(s["id"])
+    assert espera(lambda: e.grabacion(s["id"]))["duracion_segundos"] == 82 + 26
+    lista = listas.de_calidad("alta", e._una(s["id"]).trozos, todo=True)
+    assert "TARGETDURATION:2\n" in lista and lista.count(".m4s") == 67
 
 
 def test_cortar_borra_todo_y_lo_que_venia_en_camino_no_vuelve(donde, puerta):

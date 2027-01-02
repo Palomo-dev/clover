@@ -12,10 +12,12 @@ import { obtenerRepositorio } from '@/datos/proveedor';
  * guarda poco, para no gastar datos de más. Si se atrasa, se pone al día yendo hasta un 10 % más rápido, sin saltos.
  */
 const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxLiveSyncPlaybackRate: 1.1, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
-/** El camino propio manda pedazos parejos: se puede ver más cerca del momento. */
-const PROPIO = { liveSyncDurationCount: 2 };
+/** El camino propio manda pedazos parejos de un segundo: se puede ver a 3,5 segundos de lo último. */
+const PROPIO = { liveSyncDurationCount: 3.5 };
 /** Si se atrasa más de esto, salta a lo que está pasando. */
 const ATRASO_S = 20;
+/** En el propio, antes: con pedazos de un segundo, `hls.js` ya no acelera a quien va a más de 8 segundos y se quedaría atrás. */
+const ATRASO_PROPIO_S = 10;
 
 const dispositivo = (): ReproductorSorteo['dispositivo'] => {
   const a = navigator.userAgent;
@@ -133,11 +135,14 @@ export function VideoEnVivo({
     void import('hls.js').then(({ default: Hls }) => {
       if (!vigente) return;
       if (!Hls.isSupported()) return nativo();
-      const hls = new Hls(grabacion ? { capLevelToPlayerSize: true } : { ...EN_VIVO, ...(senal === caminos.current.propio ? PROPIO : {}) });
+      const esPropio = senal === caminos.current.propio;
+      const hls = new Hls(grabacion ? { capLevelToPlayerSize: true } : { ...EN_VIVO, ...(esPropio ? PROPIO : {}) });
       if (!grabacion)
         hls.on(Hls.Events.LEVEL_LOADED, (_, { details }) => {
           vigia.llega(details.endSN, details.targetduration);
-          hls.config.liveMaxLatencyDurationCount = Math.max(5, Math.round(ATRASO_S / details.targetduration));
+          hls.config.liveMaxLatencyDurationCount = Math.max(5, Math.round((esPropio ? ATRASO_PROPIO_S : ATRASO_S) / details.targetduration));
+          // `hls.js` cuenta en pedazos. Si los manda de dos segundos, dos pedazos.
+          if (esPropio) hls.config.liveSyncDurationCount = Math.max(2, PROPIO.liveSyncDurationCount / details.targetduration);
         });
       hls.on(Hls.Events.MANIFEST_PARSED, arrancar);
       hls.on(Hls.Events.ERROR, (_, datos) => {

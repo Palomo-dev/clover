@@ -6,8 +6,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 CALIDADES = ("alta", "media", "baja", "audio")
-OBJETIVO = 2  # segundos por trozo
-VENTANA = 10  # trozos a la vista mientras está en vivo
+OBJETIVO = 1  # segundos por trozo
+VENTANA = 20  # trozos a la vista mientras está en vivo
+COLCHON = 3.5  # segundos detrás de lo último que se quedan las apps y Safari. La web dice el suyo (`video-en-vivo.tsx`)
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ def de_calidad(calidad: str, trozos: Sequence[Trozo], *, fin: bool = False, todo
     lineas = ["#EXTM3U", "#EXT-X-VERSION:8", f"#EXT-X-TARGETDURATION:{objetivo}", "#EXT-X-INDEPENDENT-SEGMENTS"]
     if todo:
         lineas.append("#EXT-X-PLAYLIST-TYPE:VOD")
+    else:  # nunca menos de tres objetivos: lo exige HLS
+        lineas.append(f"#EXT-X-SERVER-CONTROL:HOLD-BACK={max(COLCHON, 3 * objetivo):.1f}")
     lineas.append(f"#EXT-X-MEDIA-SEQUENCE:{vistos[0].n if vistos else 0}")
     if vistos and not todo:
         lineas.append(f"#EXT-X-DISCONTINUITY-SEQUENCE:{vistos[0].tramo}")
