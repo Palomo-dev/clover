@@ -256,7 +256,7 @@ describe('en vivo', () => {
     expect(await screen.findByText('23 boletos')).toBeTruthy();
     expect(screen.getByText('4 preguntas sin responder')).toBeTruthy();
     expect(screen.getByText('Queda en la rifa 90 días')).toBeTruthy();
-    expect(pistas.every((p) => p.readyState === 'ended')).toBe(true);
+    await waitFor(() => expect(pistas.every((p) => p.readyState === 'ended')).toBe(true));
     fireEvent.click(screen.getByRole('switch', { name: 'Mostrar la grabación en la rifa' }));
     await waitFor(() => expect(mostrar).toHaveBeenCalledWith(ID, false));
     expect(await screen.findByText('Nadie más la ve')).toBeTruthy();
