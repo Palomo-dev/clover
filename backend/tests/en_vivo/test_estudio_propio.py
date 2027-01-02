@@ -294,8 +294,9 @@ def test_cada_destino_tiene_su_mezcla_y_mux_va_primero(con_empaque, red):
     datos = e.salir(e.abrir(), 60)
     assert empezadas(red) == ["mux", "empaque"]
     assert (datos["transmision"], datos["propio"]["mezcla"]) == ("EG_P", "EG_E")
-    pedido = [c for _, q, c in red.pedidos if q == "StartRoomCompositeEgress"][1]
-    assert pedido["advanced"]["key_frame_interval"] == 2 and "preset" not in pedido
+    a_mux, pedido = [c for _, q, c in red.pedidos if q == "StartRoomCompositeEgress"]
+    assert pedido["advanced"]["key_frame_interval"] == 1 and "preset" not in pedido
+    assert a_mux["advanced"] == {**pedido["advanced"], "key_frame_interval": 2}  # Mux recomienda dos segundos
     assert "SECRETA" not in str(datos) and "CLAVE" not in str(datos)
     assert estudio.falta_video(datos)
     datos |= e.cuidar(datos)

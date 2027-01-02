@@ -38,7 +38,9 @@ ningún servidor. Como lo que se reparte son archivos iguales para todos, el ser
 2. **Comprar va primero.** Si no alcanza, se frenan los comentarios y el conteo, nunca la compra ni el pago.
 3. **Los trozos no cambian nunca, pero en vivo duran 5 minutos en la red** para poder cortar; la lista y el pulso duran
    1 y 2 segundos. Cortar borra los archivos y también los purga de la red. La grabación terminada sí dura un año.
-4. **Un archivo se escribe máximo una vez por segundo** (límite de R2 por llave).
+4. **Un archivo se escribe máximo una vez por segundo** (límite de R2 por llave; con más responde 429). Con trozos de un
+   segundo se está justo en el borde: las listas cuentan el segundo desde que terminó la escritura anterior, y los trozos
+   pares se anotan en un archivo y los impares en otro.
 5. **Si el rifador se cae**, la lista sigue viva y se pega con `EXT-X-DISCONTINUITY` al volver, hasta 120 s.
 6. **Nadie de afuera llega a la entrada de la señal**: solo la mezcla, con una clave al azar de un solo uso.
 7. **Ni la sala ni los archivos llevan datos de personas ni de la rifa**: solo códigos al azar.
@@ -54,13 +56,20 @@ ningún servidor. Como lo que se reparte son archivos iguales para todos, el ser
 | Baja | 360×640 | 400 kbps | 64 |
 | Solo audio | — | — | 64 |
 
-H.264, 30 cuadros, cuadro clave cada 2 s y alineado entre calidades; trozos fMP4 de 2 s. Meta de demora: 6 a 10 s.
+H.264, 30 cuadros, cuadro clave cada 1 s y alineado entre calidades; trozos fMP4 de 1 s. La mezcla de Mux sigue con uno
+cada 2 s. Si al empaque le llega una señal con cuadro clave cada 2 s, los trozos salen de 2. Meta de demora: 5 a 7 s.
+
+**Más cerca del momento (2027-01-02, sin medir todavía).** Con trozos de 2 s lo propio iba 9,0 s detrás de la cámara en
+Amazon (de 7,6 a 10,3). Calculado con trozos de 1 s: la mezcla 1,2 s, el trozo 1 s, guardarlo y que la lista llegue
+1 s, y el reproductor 3,5 s: entre 6,5 y 7. Menos de 3,5 s en el reproductor se trabaría más que hoy. Para 5 o 6 s falta
+LL-HLS (pedazos de menos de un segundo), que es otro trabajo. Orden para publicarlo: la web, el empaque y de último la
+API, sin transmisiones al aire; con el empaque anterior no se vuelve atrás en plena transmisión.
 
 ## Archivos
 
 ```
 v/<codigo>/lista.m3u8            la que se abre: calidades
-v/<codigo>/<calidad>/lista.m3u8  los últimos 6 trozos o más mientras está en vivo
+v/<codigo>/<calidad>/lista.m3u8  los últimos 20 trozos mientras está en vivo
 v/<codigo>/<calidad>/t<n>.m4s
 v/<codigo>/pulso.json            en vivo, estado, conectados, me gusta, vendidos, comentarios
 v/<codigo>/grabacion.m3u8        completa, al terminar

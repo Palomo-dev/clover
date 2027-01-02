@@ -55,7 +55,10 @@ DOMINIO = os.environ.get("CLOVER_DOMINIO", "goclover.app")
 API, ORIGEN = f"https://api.{DOMINIO}", f"https://{DOMINIO}"
 SALA = os.environ.get("CLOVER_SALA") or f"sala.{DOMINIO}"
 # Como la web de compradores (`video-en-vivo.tsx`); lo revisa `test_medir_internet.py`.
-WEB = {"propio": {"maxLiveSyncPlaybackRate": 1.1, "liveSyncDurationCount": 2}, "mux": {"maxLiveSyncPlaybackRate": 1.1}}
+WEB = {
+    "propio": {"maxLiveSyncPlaybackRate": 1.1, "liveSyncDurationCount": 3.5, "liveSyncOnStallIncrease": 0, "atraso": 10},
+    "mux": {"maxLiveSyncPlaybackRate": 1.1},
+}
 ARRANQUE = 75  # lo que la API espera a una mezcla recién empezada antes de darla por mala (`estudio.py`)
 CAE = {"empaque": ("propio",), "sala": ("propio", "mux"), "mezcla": ()}  # de la mezcla no se sabe cuál: se mira
 COOKIE = {
@@ -571,7 +574,7 @@ class EnInternet(Ensayo):
         reproductor = statistics.median(m[1] for m in muestras) / 1000
         di(
             f"por dónde se va (propio): hasta entrar al empaque {t - desde_empaque:.2f} s (ir y volver de la sala son "
-            f"{s:.2f}); empaque, R2 y red {desde_empaque - reproductor:.2f} s (2 son el trozo); reproductor "
+            f"{s:.2f}); empaque, R2 y red {desde_empaque - reproductor:.2f} s (1 es el trozo); reproductor "
             f"{reproductor:.2f} s; total {t:.2f} s. Reloj de aquí corrido {self.red.corrido * 1000:.0f} ms"
         )
 

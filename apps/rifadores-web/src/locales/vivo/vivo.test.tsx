@@ -89,7 +89,7 @@ beforeEach(() => {
   vi.stubGlobal('MediaStream', Flujo);
   doble.abrir.mockReset().mockImplementation((_u: string, _p: string, _t: unknown, e: EventosSala) => {
     doble.eventos = e;
-    doble.sala = { cambiarPista: vi.fn(() => Promise.resolve()), apagarPista: vi.fn(() => Promise.resolve()), conectada: vi.fn(() => false), cerrar: vi.fn() };
+    doble.sala = { soltarPista: vi.fn(() => Promise.resolve()), cambiarPista: vi.fn(() => Promise.resolve()), apagarPista: vi.fn(() => Promise.resolve()), conectada: vi.fn(() => false), cerrar: vi.fn() };
     e.internet('bueno');
     return Promise.resolve(doble.sala);
   });
@@ -134,6 +134,8 @@ describe('antes de salir', () => {
     const primera = pistas[0]!;
     fireEvent.change(camaras, { target: { value: 'video-2' } });
     await waitFor(() => expect(sala().cambiarPista).toHaveBeenCalled());
+    expect(sala().soltarPista).toHaveBeenCalledWith('video');
+    expect(sala().soltarPista.mock.invocationCallOrder[0]!).toBeLessThan(sala().cambiarPista.mock.invocationCallOrder[0]!);
     expect(primera.stop).toHaveBeenCalled();
     expect(pedirCamara.mock.lastCall?.[0]).toMatchObject({ video: { deviceId: { exact: 'video-2' } } });
     await tocar('Apagar el micrófono');
@@ -254,7 +256,7 @@ describe('en vivo', () => {
     expect(await screen.findByText('23 boletos')).toBeTruthy();
     expect(screen.getByText('4 preguntas sin responder')).toBeTruthy();
     expect(screen.getByText('Queda en la rifa 90 días')).toBeTruthy();
-    expect(pistas.every((p) => p.readyState === 'ended')).toBe(true);
+    await waitFor(() => expect(pistas.every((p) => p.readyState === 'ended')).toBe(true));
     fireEvent.click(screen.getByRole('switch', { name: 'Mostrar la grabación en la rifa' }));
     await waitFor(() => expect(mostrar).toHaveBeenCalledWith(ID, false));
     expect(await screen.findByText('Nadie más la ve')).toBeTruthy();

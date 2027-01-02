@@ -6,7 +6,7 @@ import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
 
 const h = vi.hoisted(() => ({
   presencia: vi.fn(async (..._: unknown[]) => undefined),
-  hls: [] as { ajustes: Record<string, unknown>; fuente: string; suelto: boolean; oyentes: Record<string, (e: string, d: unknown) => void> }[],
+  hls: [] as { ajustes: Record<string, unknown>; fuente: string; suelto: boolean; config: Record<string, unknown>; oyentes: Record<string, (e: string, d: unknown) => void> }[],
   sirve: true,
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
@@ -16,7 +16,7 @@ vi.mock('hls.js', () => ({
     static isSupported = () => h.sirve;
     static Events = { MANIFEST_PARSED: 'listo', ERROR: 'error', LEVEL_LOADED: 'lista' };
     config: Record<string, unknown> = {};
-    yo = { ajustes: {} as Record<string, unknown>, fuente: '', suelto: false, oyentes: {} as Record<string, (e: string, d: unknown) => void> };
+    yo = { ajustes: {} as Record<string, unknown>, fuente: '', suelto: false, config: this.config, oyentes: {} as Record<string, (e: string, d: unknown) => void> };
     constructor(ajustes: Record<string, unknown>) {
       this.yo.ajustes = ajustes;
       h.hls.push(this.yo);
@@ -175,7 +175,29 @@ describe('con dos caminos', () => {
     render(dos());
     await segundos(60, true);
     expect(fuentes()).toEqual([UNO]);
-    expect(h.hls[0]!.ajustes).toMatchObject({ liveSyncDurationCount: 2, maxLiveSyncPlaybackRate: 1.1 });
+    expect(h.hls[0]!.ajustes).toMatchObject({ liveSyncDurationCount: 3.5, liveSyncOnStallIncrease: 0, maxLiveSyncPlaybackRate: 1.1 });
+  });
+
+  it('en el propio guarda 3,5 segundos, salta a lo que pasa a los 10, y con pedazos de 2 segundos nunca menos de dos', async () => {
+    render(dos());
+    await pasar(100);
+    const con = (targetduration: number) => {
+      act(() => h.hls[0]!.oyentes.lista!('lista', { details: { targetduration, endSN: 1 } }));
+      const { liveSyncDurationCount, liveMaxLatencyDurationCount } = h.hls[0]!.config;
+      return [liveSyncDurationCount, liveMaxLatencyDurationCount].map((n) => Number(n) * targetduration);
+    };
+    expect(con(1)).toEqual([3.5, 10]);
+    expect(con(2)).toEqual([4, 10]);
+  });
+
+  it('en el otro camino no cambia nada', async () => {
+    render(<VideoEnVivo fuente={DOS} propio={UNO} silencio alCambiar={nada} />);
+    await pasar(100);
+    act(() => h.hls[0]!.oyentes.lista!('lista', { details: { targetduration: 4, endSN: 1 } }));
+    expect(h.hls[0]!.ajustes.liveSyncDurationCount).toBe(3);
+    expect(h.hls[0]!.ajustes.liveSyncOnStallIncrease).toBeUndefined();
+    expect(h.hls[0]!.config.liveSyncDurationCount).toBeUndefined();
+    expect(h.hls[0]!.config.liveMaxLatencyDurationCount).toBe(5);
   });
 
   it('si la imagen se congela sin dar error, pasa al otro en menos de 15 segundos y se queda ahí', async () => {
@@ -261,7 +283,7 @@ describe('con dos caminos', () => {
     render(<VideoEnVivo fuente={UNO} respaldo={DOS} propio={DOS} silencio alCambiar={nada} />);
     await segundos(5, true);
     await segundos(9, false);
-    expect(h.hls.map((x) => x.ajustes.liveSyncDurationCount)).toEqual([3, 2]);
+    expect(h.hls.map((x) => x.ajustes.liveSyncDurationCount)).toEqual([3, 3.5]);
   });
 
   it('con un solo camino, si se congela sin dar error lo abre otra vez', async () => {
