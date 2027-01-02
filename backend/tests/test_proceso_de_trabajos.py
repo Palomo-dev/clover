@@ -207,6 +207,23 @@ def test_en_aws_se_pueden_conectar_los_sms_y_los_avisos() -> None:
     assert pide <= tiene, pide - tiene
 
 
+def test_en_aws_wompi_toma_sus_llaves_de_un_secreto_que_ya_existe() -> None:
+    """La cuenta no deja crear otro secreto. Las dos tareas cobran y preguntan con las mismas llaves."""
+    plantilla = _plantilla("40-tarea-api.yaml")
+    assert plantilla["Parameters"]["UsaWompi"]["Default"] == "no"
+    campos = ("llave_publica", "llave_privada", "secreto_eventos", "secreto_integridad")
+    leeme = (PLANTILLAS.parent / "LEEME.md").read_text("utf-8")
+    assert all(f"`wompi_{c}`" in leeme for c in campos)
+    for tarea in ("Tarea", "TareaTrabajos"):
+        [c] = plantilla["Resources"][tarea]["Properties"]["ContainerDefinitions"]
+        suyos = [s["If"][1] for s in c["Secrets"] if "If" in s and s["If"][0] == "ConWompi"]
+        de_donde = {s["Name"]: str(s["ValueFrom"]) for s in suyos}
+        assert set(de_donde) == {f"CLOVER_WOMPI_{x.upper()}" for x in campos}
+        for x in campos:
+            donde = de_donde[f"CLOVER_WOMPI_{x.upper()}"]
+            assert "clover-secreto-mensajes" in donde and f":wompi_{x}::" in donde
+
+
 def test_en_aws_se_puede_conectar_el_en_vivo_propio_y_viene_apagado() -> None:
     from app.modulos.en_vivo.estudio import ConfigSala, ConfigVideo
 

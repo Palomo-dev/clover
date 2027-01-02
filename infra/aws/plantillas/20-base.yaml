@@ -46,11 +46,6 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de la llave del proveedor de modelos del asistente (se llena a mano).
-  UsaWompi:
-    Type: String
-    Default: "no"
-    AllowedValues: ["si", "no"]
-    Description: Crea el secreto de las llaves de Wompi (se llena a mano).
   UsaMux:
     Type: String
     Default: "no"
@@ -73,7 +68,6 @@ Conditions:
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
-  ConWompi: !Equals [!Ref UsaWompi, "si"]
   ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
 
 Resources:
@@ -282,13 +276,6 @@ Resources:
       Name: clover/asistente
       Description: ANTHROPIC_API_KEY del asistente - pegar la llave en la consola
   # Los cinco nombres tienen que existir siempre. La red que no se use se deja vacia.
-  SecretoWompi:
-    Type: AWS::SecretsManager::Secret
-    Condition: ConWompi
-    Properties:
-      Name: clover/wompi
-      Description: Llaves de Wompi - llenarlas en la consola. En ensayo solo sirven las de pruebas
-      SecretString: '{"llave_publica":"","llave_privada":"","secreto_eventos":"","secreto_integridad":""}'
   SecretoMux:
     Type: AWS::SecretsManager::Secret
     Condition: ConMux
@@ -529,10 +516,6 @@ Outputs:
     Condition: ConAsistente
     Value: !Ref SecretoAsistente
     Export: { Name: clover-secreto-asistente }
-  SecretoWompiArn:
-    Condition: ConWompi
-    Value: !Ref SecretoWompi
-    Export: { Name: clover-secreto-wompi }
   SecretoMuxArn:
     Condition: ConMux
     Value: !Ref SecretoMux
