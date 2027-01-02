@@ -51,6 +51,7 @@ fieldset.pn-ingreso__campos{gap:8px}
 .pn-dos-columnas{display:grid;grid-template-columns:minmax(0,620fr) minmax(0,500fr);gap:12px;align-items:start}
 @media (max-width:1199px){.pn-dos-columnas{grid-template-columns:minmax(0,1fr)}.pn-dos-columnas > :last-child{order:-1}}
 .cl-detalle__estado > .pn-cerrar{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;margin:-4px -8px -4px auto}
+.pn-doc-estado{display:flex;align-items:center;gap:12px}
 .pn-ct-cambio{display:flex;align-items:center;gap:12px}
 .pn-ct-cambio > .pn-caja-gris{flex:1;min-width:0;align-self:stretch}
 .pn-ct-cambio > .cl-icono{flex:none}

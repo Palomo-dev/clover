@@ -228,11 +228,19 @@ describe("A8 · entregas (/admin/entregas)", () => {
     expect(api.llamadas.find((l) => l.ruta === "/admin/entregas" && l.consulta.pestana === "pendientes")?.consulta).toMatchObject({ vencidas: "true", q: "Moto" });
   });
 
+  it("quien no cierra entregas no recibe la referencia de los archivos", async () => {
+    api.en("GET /admin/entregas/{codigo}", () => ({ cuerpo: detalleEntrega({ acciones: { cerrar: { razon: "sin_permiso" } } }) }));
+    const r = await repo.detalleEntrega(t, "RF-00210");
+    if (!r.ok) throw new Error(r.mensaje);
+    expect(r.valor.documentos.every((d) => d.archivo === undefined && d.subido)).toBe(true);
+  });
+
   it("detalle: ganador, resultado, documentos, revisión y acciones", async () => {
     const r = await repo.detalleEntrega(t, "RF-00210");
     if (!r.ok) throw new Error(r.mensaje);
     expect(r.valor.resultado).toMatchObject({ premioMayor: "5427", serie: "117", numero: "0427", confirmadoPor: "vortiz" });
     expect(r.valor.documentos.map((d) => d.tipo)).toEqual(["acta", "declaracion", "foto"]);
+    expect(r.valor.documentos.map((d) => d.archivo)).toEqual(["acta_entrega", "ARC-1", "ARC-2"]);
     expect(r.valor.premio).toMatchObject({ valor: 32_000_000, serial: { valor: "9C6KM5H" }, polizaHasta: "2027-05-02" });
     expect(r.valor.historial[0]).toMatchObject({ actor: { tipo: "persona", clave: "agomez" } });
     expect(r.valor.historial[1]?.actor).toEqual({ tipo: "sistema" });

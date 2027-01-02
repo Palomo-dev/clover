@@ -13,11 +13,12 @@ import { leerToken } from "@/locales/sesion";
 export async function descargar(
   req: NextRequest,
   leer: (repo: Repositorio, token: string) => Promise<Resultado<ArchivoExportado>>,
+  mostrar = false,
 ): Promise<Response> {
   const token = await leerToken();
   if (!token) return NextResponse.redirect(new URL("/ingreso", req.url));
   const r = await leer(obtenerRepositorio(), token);
-  if (r.ok) return respuestaArchivo(r.valor);
+  if (r.ok) return respuestaArchivo(r.valor, mostrar);
   if (r.error === "sin_permiso") return NextResponse.redirect(new URL("/sin-permiso", req.url));
   return respuestaError(r.mensaje, r.error);
 }
