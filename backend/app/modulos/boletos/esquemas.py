@@ -293,14 +293,60 @@ class DetalleReserva(BaseModel):
     creada_en: datetime | None = None
 
 
+class ValorRecibido(BaseModel):
+    valor: int
+    valor_texto: str
+    diferencia: int = Field(description="Lo que llegó menos lo que se pidió: negativo si faltó")
+    diferencia_texto: str = Field(examples=["Faltaron $ 983"])
+
+
+class DevolucionTransferencia(BaseModel):
+    estado: Literal["falta_llave", "en_tramite", "devuelta"]
+    valor: int
+    valor_texto: str
+    llave: str | None = Field(default=None, description="Tapada, como «300•••567»: a cuál se le devuelve")
+
+
+class Transferencia(BaseModel):
+    """Pagar con la llave Bre-B. `estado`: esperando (falta que transfiera) · buscando (ya avisó) · valor_distinto ·
+    vencida · dejada (pagó de otra forma o canceló) · por_devolver · devuelta · pagada."""
+
+    estado: Literal[
+        "esperando", "buscando", "valor_distinto", "vencida", "dejada", "por_devolver", "devuelta", "pagada"
+    ]
+    titulo: str
+    textos: list[str]
+    llave: str = Field(examples=["@CLOVERPAGOS"])
+    titular: str = Field(description="A nombre de quién sale en el banco")
+    valor: int = Field(description="Exacto: con otro valor no se reconoce el pago", examples=[159983])
+    valor_texto: str
+    precio: int = Field(examples=[160000])
+    aporte: int = Field(description="Lo que pone Clover: precio menos valor")
+    aporte_texto: str
+    moneda: str = "COP"
+    qr: str | None = Field(default=None, description="Lo que dice el QR del banco, para pintarlo. null: solo la llave")
+    vence_en: datetime
+    segundos_restantes: int
+    avisaste_en: datetime | None = Field(default=None, description="Cuándo tocó «Ya transferí»")
+    se_busca_hasta: datetime
+    recibido: ValorRecibido | None = None
+    devolucion: DevolucionTransferencia | None = None
+    puede_avisar: bool = False
+    puede_pedir_devolucion: bool = False
+    puede_dar_llave: bool = False
+
+
 class PagoIniciado(BaseModel):
     referencia: str
     monto: int
     moneda: str = Field(default="COP", description="En qué moneda van los montos (ISO)")
     estado: str
     medio: str
-    url_pasarela: str = Field(description="Vacía si se pagó con `cobro`: se espera el resultado")
+    url_pasarela: str = Field(
+        description="Vacía si se pagó con `cobro` (se espera el resultado) o con la llave Bre-B (ver `transferencia`)"
+    )
     resumen: ResumenCompra
+    transferencia: Transferencia | None = Field(default=None, description="Solo con `medio: bre_b`")
 
 
 class BancoPse(BaseModel):
@@ -377,7 +423,10 @@ class ResultadoCompra(BaseModel):
     aviso_numeros: str | None = None
     referencia_intento: str | None = None
     referencia_texto: str | None = None
-    url_banco: str | None = Field(default=None, description="PSE: la página del banco donde se aprueba el pago")
+    url_banco: str | None = Field(
+        default=None, description="PSE y Bancolombia: la página del banco donde se aprueba el pago"
+    )
+    transferencia: Transferencia | None = Field(default=None, description="Si se está pagando con la llave Bre-B")
     pide_codigo: bool = Field(
         default=False, description="Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`)"
     )

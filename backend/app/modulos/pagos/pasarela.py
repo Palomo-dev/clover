@@ -3,14 +3,17 @@
     activas() -> [Pasarela]       las de `CLOVER_PASARELA`, separadas por comas: se reparten los pagos nuevos.
                                   «mercadopago:3,wompi:1»: de cada cuatro, tres; sin número vale 1
     para_cobrar(medio, menos)     una de las activas que acepte ese medio, al azar; 503 mientras no haya una real
-    en_turno(medio, menos)        todas las que sirven, en el orden en que les tocó
+    en_turno(medio, menos)        todas las que sirven, en el orden en que les tocó. `reparto`: cuánto le toca a cada
+                                  una en ese medio, si Finanzas lo cambió; si no, lo de `CLOVER_PASARELA`
     de(nombre) -> Pasarela        la que cobró un pago (`pagos.pasarela`), aunque ya no esté entre las activas
     leer_aviso(cuerpo, cabeceras) quién mandó un aviso y qué dice: todas usan la misma dirección
 
 Cada pago queda con la pasarela que lo abrió: solo ella lo aprueba, lo devuelve y responde sus contracargos.
 
 Agregar una: escribir una clase con lo que pide `Pasarela`, ponerla en `PROVEEDORES` y darle su banco de pruebas en
-`tests/proveedores/` (sin él, la suite falla). Lo que diga entra siempre por `pagos.servicio` o por
+`tests/proveedores/` (sin él, la suite falla). En `DIRECTAS` van las que no son un tercero que cobra por Clover (la
+llave Bre-B): no se reparten ni mandan avisos, pero sus pagos también tienen reporte y devoluciones. Lo que diga entra
+siempre por `pagos.servicio` o por
 `dinero_entrega.avisos`, nunca se aplica aquí.
 
 Se paga de dos maneras: en la página de la pasarela (`crear_cobro`) o en las pantallas de Clover (`formulario` y
@@ -367,18 +370,22 @@ def medios_que_se_cobran(medios: list[str]) -> list[str]:
 _al_azar = secrets.choice
 
 
-def para_cobrar(medio: str, menos: Collection[str] = ()) -> Pasarela:
+def para_cobrar(medio: str, menos: Collection[str] = (), reparto: Mapping[str, int] | None = None) -> Pasarela:
     """La primera en turno."""
-    return next(en_turno(medio, menos))
+    return next(en_turno(medio, menos, reparto))
 
 
-def en_turno(medio: str, menos: Collection[str] = ()) -> Iterator[Pasarela]:
+def en_turno(medio: str, menos: Collection[str] = (), reparto: Mapping[str, int] | None = None) -> Iterator[Pasarela]:
     """Las activas que aceptan ese medio, al azar según su peso. `menos`: las que acaban de fallarle a esa persona, de
     últimas. La que no esté lista le deja el turno a la siguiente; si no hay ninguna, lanza por qué."""
     sirven = [p for p in exigir_alguna() if p.medios is None or medio in p.medios]
     if not sirven:
         raise Conflicto("MEDIO_SIN_PASARELA", "Ese medio de pago no está disponible por ahora. Elige otro.")
     peso = pesos(obtener_settings().pasarela)
+    if reparto and any(reparto.get(p.nombre, 0) > 0 for p in sirven):
+        # En cero no le toca nada. Si ninguna de las que tienen parte sigue activa, manda la configuración.
+        peso = dict(reparto)
+        sirven = [p for p in sirven if peso.get(p.nombre, 0) > 0]
     alguna, falla = False, None
     while sirven:
         libres = [p for p in sirven if p.nombre not in menos] or sirven
@@ -425,5 +432,9 @@ def _evento(quien: Pasarela, evento_id: str) -> str:
     return propio if len(propio) <= 64 else f"{quien.nombre}:{hashlib.sha256(evento_id.encode()).hexdigest()}"[:64]
 
 
+# Las pone el módulo dueño al iniciar: nombre → quién responde por esos pagos.
+DIRECTAS: dict[str, Callable[[], Pasarela]] = {}
+
+
 def de(nombre: str) -> Pasarela:
-    return elegir(nombre, PROVEEDORES, PasarelaNoConfigurada)
+    return elegir(nombre, PROVEEDORES if nombre in PROVEEDORES else DIRECTAS, PasarelaNoConfigurada)

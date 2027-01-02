@@ -34,6 +34,8 @@ MEDIO = {
     MedioPago.TARJETA: "Tarjeta",
     MedioPago.NEQUI: "Nequi",
     MedioPago.DAVIPLATA: "Daviplata",
+    MedioPago.BRE_B: "Llave Bre-B",
+    MedioPago.BANCOLOMBIA: "Bancolombia",
 }
 DOCUMENTO = {
     TipoDocumento.CC: "C.C.",

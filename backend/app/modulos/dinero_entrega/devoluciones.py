@@ -49,7 +49,7 @@ from app.modulos.dinero_entrega.modelos import (
     ResolucionNoVendido,
     TipoDevolucion,
 )
-from app.modulos.pagos import pasarela
+from app.modulos.pagos import aportes, pasarela
 from app.modulos.pagos import servicio as pagos
 from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
 from app.modulos.rifas.modelos import EstadoRifa, Rifa
@@ -253,7 +253,8 @@ def para_rifa_cancelada(
     )
     bloquear_pagos(db, [b.pago_id for b in db.scalars(vigentes)])
     boletos = db.scalars(vigentes).all()  # otra vez, ya con los pagos bloqueados
-    lista = _por_devolver(db, [(b.titular_id, b.pago_id, b.id, b.precio_pagado) for b in boletos])
+    valores = aportes.pagado_por(db, boletos)
+    lista = _por_devolver(db, [(b.titular_id, b.pago_id, b.id, valores[b.id]) for b in boletos])
     if not lista:
         return None
     texto = detalle or f"La rifa {rifa.codigo} no sigue: se devuelve a cada comprador el valor completo que pagó."
@@ -514,7 +515,8 @@ def _pedir_boletos(
     previa = db.scalar(select(Devolucion).where(Devolucion.clave.in_(claves), Devolucion.estado != V.ANULADA))
     if previa is not None:
         return previa
-    pedidos = [(b.titular_id, b.pago_id, b.id, b.precio_pagado) for b in boletos]
+    valores = aportes.pagado_por(db, boletos)
+    pedidos = [(b.titular_id, b.pago_id, b.id, valores[b.id]) for b in boletos]
     for _, pago_id, boleto_id, _ in pedidos:
         ocupado = _vigente(db, _marca(pago_id, boleto_id))
         if ocupado is not None:
@@ -673,11 +675,16 @@ def _asentar_aprobacion(db: Session, dev: Devolucion) -> None:
     origen = _cuenta_origen(db, dev)
     if origen is None:
         return
+    aporte = aportes.de_la_devolucion(db, dev.id)
     libro.asentar_una_vez(
         db,
         f"devolucion:{dev.codigo}:aprobada",
         f"Devolución {dev.codigo} aprobada ({dev.tipo})",
-        [(origen, dev.valor, 0), (libro.DEVOLUCIONES_POR_PAGAR, 0, dev.valor)],
+        [
+            (origen, dev.valor + aporte, 0),
+            (libro.DEVOLUCIONES_POR_PAGAR, 0, dev.valor),
+            (libro.PASARELA_COSTOS, 0, aporte),
+        ],
         rifa_id=dev.rifa_id,
     )
     if origen == libro.RIFADOR_POR_PAGAR and dev.rifa_id:
@@ -686,7 +693,7 @@ def _asentar_aprobacion(db: Session, dev: Devolucion) -> None:
         rifa = db.get(Rifa, dev.rifa_id)
         if rifa is not None:
             desembolsos.descontar(
-                db, rifa, f"devolucion:{dev.codigo}", dev.valor, f"Devolución {dev.codigo} a compradores"
+                db, rifa, f"devolucion:{dev.codigo}", dev.valor + aporte, f"Devolución {dev.codigo} a compradores"
             )
 
 

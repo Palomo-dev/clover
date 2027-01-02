@@ -282,6 +282,7 @@ El dueño la registra en `al_iniciar` con `proveedores.registrar(nombre, impl)`.
 | `respaldos` | respaldo | `bloque(db, rifa)` (lo que se muestra), `exigir_para_publicar(db, rifa)`, `activar(db, rifa, actor)`, `tope_ampliado(db, rifa)`, `usado(db, rifa_id)`, `compra_en_curso(db, entrega_id)` | nada que mostrar ni exigir |
 | `asuntos_abiertos` | soporte_control | `de_rifa(db, rifa_id, rifador_id)`: reclamos y alertas abiertos de una rifa o de su rifador: con uno solo, el pago no sale solo. `reclamos_resueltos(db, rifador_id) -> {resueltos, total}` (perfil público) | sin módulo de control, el pago lo ve una persona; `None` |
 | `regalos` | regalos | `resumen(db, rifador_id)` (perfil público), `archivo_en_uso(db, referencia)`, `ve_foto(db, usuario, referencia)` (la foto de un regalo, para quien tiene boleto) | `None`; `False`; `False` |
+| `transferencias` | breb | Pagar con la llave Bre-B: `se_ofrece(db, monto)`, `abrir(db, reserva, usuario, tope, detalle)`, `en_curso(db, pago)`, `dejar(db, pago)`, `bloque(db, pago)` (lo que ve quien paga), `devuelta(db, transferencia_id, bien)` | el medio no existe |
 
 **Frenos:** `proveedores.registrar_freno(nombre, fn)`; `fn(db, rifador_id)` devuelve por qué ese rifador no puede crear ni publicar.
 Hoy los ponen `respaldo` (caso abierto o deuda con el fondo) y `regalos` (entrega atrasada).

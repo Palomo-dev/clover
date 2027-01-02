@@ -361,6 +361,8 @@ class MesaMercadoPago:
         pago = self._anotar(cuerpo["external_reference"], "pending", cuerpo["transaction_amount"])
         if cuerpo["payment_method_id"] == "pse":
             pago["transaction_details"] = {"external_resource_url": "https://banco.test/aprobar"}
+        if cuerpo["payment_method_id"] == "boton_bancolombia":
+            pago["payment_method"] = {"data": {"external_resource_url": "https://bancolombia.test/aprobar"}}
         return self._responde(201, pago)
 
     def _devolver(self, pago: str, llave: str, cuerpo: dict[str, Any]) -> Respuesta:

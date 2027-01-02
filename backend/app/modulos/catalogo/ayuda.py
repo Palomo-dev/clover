@@ -15,7 +15,14 @@ from app.modulos.catalogo.niveles import NivelGarantias
 from app.modulos.catalogo.servicio import parametro, parametros
 from app.modulos.pagos.pasarela import medios_que_se_cobran
 
-_MEDIO = {"pse": "PSE", "tarjeta": "tarjeta", "nequi": "Nequi", "daviplata": "Daviplata"}
+_MEDIO = {
+    "pse": "PSE",
+    "tarjeta": "tarjeta",
+    "nequi": "Nequi",
+    "daviplata": "Daviplata",
+    "bre_b": "llave Bre-B",
+    "bancolombia": "Bancolombia",
+}
 
 
 def _lista(cosas: list[str]) -> str:

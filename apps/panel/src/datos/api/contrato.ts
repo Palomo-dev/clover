@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 599 · Rutas: 682
+ * Esquemas: 612 · Rutas: 704
  */
 
 export interface AbrirConversacion {
@@ -165,6 +165,16 @@ export interface Ajustes {
   no_leida?: boolean | null;
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos */
   en_perfil?: boolean | null;
+}
+
+/** Solo lo que cambia. */
+export interface AjustesPagos {
+  /** Por medio, cuántos de cada 100 a cada pasarela. `null` en un medio: vuelve a la configuración */
+  reparto?: Record<string, Record<string, number> | null> | null;
+  llave_activa?: boolean | null;
+  bancolombia_activo?: boolean | null;
+  espera_minutos?: number | null;
+  gracia_minutos?: number | null;
 }
 
 export type Ancho = 320 | 800 | 1600;
@@ -635,6 +645,20 @@ export interface BloqueoCuenta {
   caso?: string | null;
 }
 
+export interface Body_leer_qr_admin_finanzas_breb_llave_qr_post {
+  /** JPG o PNG */
+  archivo: string;
+}
+
+export interface Body_subir_extracto_admin_finanzas_breb_extracto_post {
+  /** Como lo entrega el banco. No se guarda */
+  archivo: string;
+  /** Primer día que trae */
+  desde: string;
+  /** Último día completo que trae */
+  hasta: string;
+}
+
 export interface BoletoCompacto {
   id: string;
   numero: number;
@@ -691,6 +715,14 @@ export interface BusquedaSalida {
   parecidas: Parecidas | null;
   tu_lugar: LugarPersonaSalida;
   oculto: OcultoSalida | null;
+}
+
+export interface BusquedaTransferencias {
+  pestana?: "recibidas" | "por_identificar" | "valor_distinto" | "sospechosas";
+  /** Valor, nombre, comprobante o referencia del pago */
+  texto?: string | null;
+  desde?: string | null;
+  hasta?: string | null;
 }
 
 export interface Cambio {
@@ -1372,6 +1404,18 @@ export interface CorreccionResumen {
 
 export interface CorreoBloqueado {
   correo: string;
+}
+
+export interface CorreoNuevo {
+  correo: string;
+  proveedor: "gmail" | "outlook";
+  /** De quién es ese correo */
+  dueno?: string | null;
+  /** `clave` de uno de `bancos` */
+  banco: string;
+  destino_tipo: "llave" | "cuenta";
+  /** La llave, o los últimos 4 números de la cuenta */
+  destino: string;
 }
 
 export interface CorreoPedido {
@@ -2149,6 +2193,14 @@ export interface DetalleReserva {
   medios_pago: MedioPago[];
   pago: PagoResumido | null;
   creada_en?: string | null;
+}
+
+export interface DevolucionTransferencia {
+  estado: "falta_llave" | "en_tramite" | "devuelta";
+  valor: number;
+  valor_texto: string;
+  /** Tapada, como «300•••567»: a cuál se le devuelve */
+  llave?: string | null;
 }
 
 /** A4 · «Devolver un premio»: el rifador corrige solo esos. Motivos de la lista `devolver_rifa`. */
@@ -3142,9 +3194,26 @@ export interface Llamada {
   nota?: string | null;
 }
 
+export interface LlaveDeLaPersona {
+  /** A qué llave suya se le devuelve: celular, correo, documento o la que empieza por @ */
+  llave?: string | null;
+}
+
 export interface LlaveNavegador {
   /** `applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones */
   llave: string | null;
+}
+
+export interface LlaveNueva {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  llave: string;
+  titular: string;
+  banco: string;
+  /** Últimos 4 de la cuenta, si el banco avisa con ella */
+  cuenta_final?: string | null;
+  /** Lo que trae el QR del banco, tal cual */
+  qr?: string | null;
 }
 
 /** Dónde se vende la rifa. Queda fijo al publicar. */
@@ -3297,6 +3366,11 @@ export interface MotivoAprobacion {
   detalle: string;
 }
 
+export interface MotivoDePago {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
 export interface MotivoLibre {
   /** Por qué, con al menos 10 caracteres */
   motivo: string;
@@ -3357,6 +3431,10 @@ export interface Nota {
 
 export interface NotaDeControl {
   nota: string;
+}
+
+export interface NotaDelCaso {
+  nota?: string | null;
 }
 
 export interface NotaRevision {
@@ -3767,9 +3845,11 @@ export interface PagoIniciado {
   moneda?: string;
   estado: string;
   medio: string;
-  /** Vacía si se pagó con `cobro`: se espera el resultado */
+  /** Vacía si se pagó con `cobro` (se espera el resultado) o con la llave Bre-B (ver `transferencia`) */
   url_pasarela: string;
   resumen: ResumenCompra;
+  /** Solo con `medio: bre_b` */
+  transferencia?: Transferencia | null;
 }
 
 export interface PagoPanel {
@@ -4893,8 +4973,10 @@ export interface ResultadoCompra {
   aviso_numeros?: string | null;
   referencia_intento?: string | null;
   referencia_texto?: string | null;
-  /** PSE: la página del banco donde se aprueba el pago */
+  /** PSE y Bancolombia: la página del banco donde se aprueba el pago */
   url_banco?: string | null;
+  /** Si se está pagando con la llave Bre-B */
+  transferencia?: Transferencia | null;
   /** Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`) */
   pide_codigo?: boolean;
   hubo_cobro?: boolean;
@@ -6032,6 +6114,39 @@ export interface TramiteSalida {
   respondido_en: string | null;
 }
 
+/**
+ * Pagar con la llave Bre-B. `estado`: esperando (falta que transfiera) · buscando (ya avisó) · valor_distinto ·
+ * vencida · dejada (pagó de otra forma o canceló) · por_devolver · devuelta · pagada.
+ */
+export interface Transferencia {
+  estado: "esperando" | "buscando" | "valor_distinto" | "vencida" | "dejada" | "por_devolver" | "devuelta" | "pagada";
+  titulo: string;
+  textos: string[];
+  llave: string;
+  /** A nombre de quién sale en el banco */
+  titular: string;
+  /** Exacto: con otro valor no se reconoce el pago */
+  valor: number;
+  valor_texto: string;
+  precio: number;
+  /** Lo que pone Clover: precio menos valor */
+  aporte: number;
+  aporte_texto: string;
+  moneda?: string;
+  /** Lo que dice el QR del banco, para pintarlo. null: solo la llave */
+  qr?: string | null;
+  vence_en: string;
+  segundos_restantes: number;
+  /** Cuándo tocó «Ya transferí» */
+  avisaste_en?: string | null;
+  se_busca_hasta: string;
+  recibido?: ValorRecibido | null;
+  devolucion?: DevolucionTransferencia | null;
+  puede_avisar?: boolean;
+  puede_pedir_devolucion?: boolean;
+  puede_dar_llave?: boolean;
+}
+
 /** Dónde está la persona al comprar (Coljuegos 2025 §3.3.2.1). La da el dispositivo (GPS o red). */
 export interface UbicacionCompra {
   latitud: number;
@@ -6062,6 +6177,13 @@ export interface UnaVista {
   premio_id?: string | null;
   /** Código del video */
   codigo: string;
+}
+
+export interface UnirConPago {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  /** El pago, `PG-…` */
+  referencia: string;
 }
 
 export interface Unirse {
@@ -6107,6 +6229,14 @@ export interface Valoracion {
 export interface ValorLimite {
   /** Pesos enteros */
   valor: number;
+}
+
+export interface ValorRecibido {
+  valor: number;
+  valor_texto: string;
+  /** Lo que llegó menos lo que se pidió: negativo si faltó */
+  diferencia: number;
+  diferencia_texto: string;
 }
 
 /** Una compra. Sin documento ni contacto del comprador. */
@@ -6401,6 +6531,7 @@ export interface Esquemas {
   AgendaVideollamada: AgendaVideollamada;
   AjusteReloj: AjusteReloj;
   Ajustes: Ajustes;
+  AjustesPagos: AjustesPagos;
   Ancho: Ancho;
   Apelar: Apelar;
   Aporte: Aporte;
@@ -6456,11 +6587,14 @@ export interface Esquemas {
   Banda: Banda;
   Bloque: Bloque;
   BloqueoCuenta: BloqueoCuenta;
+  Body_leer_qr_admin_finanzas_breb_llave_qr_post: Body_leer_qr_admin_finanzas_breb_llave_qr_post;
+  Body_subir_extracto_admin_finanzas_breb_extracto_post: Body_subir_extracto_admin_finanzas_breb_extracto_post;
   BoletoCompacto: BoletoCompacto;
   BoletoGanadorPanel: BoletoGanadorPanel;
   BotonesSalida: BotonesSalida;
   BusquedaNumero: BusquedaNumero;
   BusquedaSalida: BusquedaSalida;
+  BusquedaTransferencias: BusquedaTransferencias;
   Cambio: Cambio;
   CambioConfiguracion: CambioConfiguracion;
   CambioFecha: CambioFecha;
@@ -6532,6 +6666,7 @@ export interface Esquemas {
   Correccion: Correccion;
   CorreccionResumen: CorreccionResumen;
   CorreoBloqueado: CorreoBloqueado;
+  CorreoNuevo: CorreoNuevo;
   CorreoPedido: CorreoPedido;
   CorteSimulado: CorteSimulado;
   Cotizacion: Cotizacion;
@@ -6605,6 +6740,7 @@ export interface Esquemas {
   DetalleBoleto: DetalleBoleto;
   DetalleError: DetalleError;
   DetalleReserva: DetalleReserva;
+  DevolucionTransferencia: DevolucionTransferencia;
   DevolverPremiosEntrada: DevolverPremiosEntrada;
   DiaCalendario: DiaCalendario;
   DiasHabiles: DiasHabiles;
@@ -6696,7 +6832,9 @@ export interface Esquemas {
   LiquidacionSalida: LiquidacionSalida;
   ListaDocumentos: ListaDocumentos;
   Llamada: Llamada;
+  LlaveDeLaPersona: LlaveDeLaPersona;
   LlaveNavegador: LlaveNavegador;
+  LlaveNueva: LlaveNueva;
   LugarEntrada: LugarEntrada;
   LugarNombre: LugarNombre;
   LugarPersonaSalida: LugarPersonaSalida;
@@ -6718,6 +6856,7 @@ export interface Esquemas {
   MisTextosLegales: MisTextosLegales;
   ModoPremioEntrada: ModoPremioEntrada;
   MotivoAprobacion: MotivoAprobacion;
+  MotivoDePago: MotivoDePago;
   MotivoLibre: MotivoLibre;
   MotivoParaVer: MotivoParaVer;
   MotivoRechazoRespuesta: MotivoRechazoRespuesta;
@@ -6727,6 +6866,7 @@ export interface Esquemas {
   NoLlego: NoLlego;
   Nota: Nota;
   NotaDeControl: NotaDeControl;
+  NotaDelCaso: NotaDelCaso;
   NotaRevision: NotaRevision;
   NuevaCapturaPedida: NuevaCapturaPedida;
   NuevaConversacion: NuevaConversacion;
@@ -6958,14 +7098,17 @@ export interface Esquemas {
   Tope: Tope;
   TramitePanel: TramitePanel;
   TramiteSalida: TramiteSalida;
+  Transferencia: Transferencia;
   UbicacionCompra: UbicacionCompra;
   UbicacionSalida: UbicacionSalida;
   UnaVista: UnaVista;
+  UnirConPago: UnirConPago;
   Unirse: Unirse;
   UsuarioPublico: UsuarioPublico;
   ValidacionRegistro: ValidacionRegistro;
   Valoracion: Valoracion;
   ValorLimite: ValorLimite;
+  ValorRecibido: ValorRecibido;
   VentaReciente: VentaReciente;
   VentasDepartamento: VentasDepartamento;
   VentasDeUnaRifa: VentasDeUnaRifa;
@@ -7057,6 +7200,15 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/entregas/reporte-premios",
   "GET /admin/entregas/{codigo}",
   "GET /admin/equipo",
+  "GET /admin/finanzas/breb/ajustes",
+  "GET /admin/finanzas/breb/correos",
+  "GET /admin/finanzas/breb/correos/{correo_id}",
+  "GET /admin/finanzas/breb/extracto",
+  "GET /admin/finanzas/breb/extracto/{dia}",
+  "GET /admin/finanzas/breb/por-aprobar",
+  "GET /admin/finanzas/breb/por-transferir",
+  "GET /admin/finanzas/breb/resumen",
+  "GET /admin/finanzas/breb/transferencias/{transferencia_id}",
   "GET /admin/finanzas/comisiones",
   "GET /admin/finanzas/comisiones.{formato}",
   "GET /admin/finanzas/compradores.{formato}",
@@ -7245,6 +7397,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /pagos/{referencia}/comprobante.pdf",
   "GET /pagos/{referencia}/devolucion.pdf",
   "GET /pagos/{referencia}/documentos",
+  "GET /pagos/{referencia}/transferencia",
   "GET /pagos/{referencia}/vuelta",
   "GET /paises",
   "GET /parametros",
@@ -7429,6 +7582,18 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/entregas/{codigo}/prorroga",
   "POST /admin/entregas/{codigo}/reanudacion",
   "POST /admin/entregas/{codigo}/verificacion/decision",
+  "POST /admin/finanzas/breb/correos",
+  "POST /admin/finanzas/breb/correos/{correo_id}/aprobacion",
+  "POST /admin/finanzas/breb/correos/{correo_id}/desconectar",
+  "POST /admin/finanzas/breb/extracto",
+  "POST /admin/finanzas/breb/llave",
+  "POST /admin/finanzas/breb/llave/qr",
+  "POST /admin/finanzas/breb/transferencias/buscar",
+  "POST /admin/finanzas/breb/transferencias/{transferencia_id}/caso",
+  "POST /admin/finanzas/breb/transferencias/{transferencia_id}/descartar",
+  "POST /admin/finanzas/breb/transferencias/{transferencia_id}/devolver",
+  "POST /admin/finanzas/breb/transferencias/{transferencia_id}/encontrada",
+  "POST /admin/finanzas/breb/transferencias/{transferencia_id}/unir",
   "POST /admin/finanzas/conciliacion/{codigo}/cierre",
   "POST /admin/finanzas/conciliacion/{codigo}/partidas/{partida}/{accion}",
   "POST /admin/finanzas/contracargos/{codigo}/aceptacion",
@@ -7610,6 +7775,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /mensajes/solicitudes/{ident}/aceptacion",
   "POST /mensajes/solicitudes/{ident}/bloqueo",
   "POST /mensajes/solicitudes/{ident}/rechazo",
+  "POST /pagos/{referencia}/transferencia/aviso",
+  "POST /pagos/{referencia}/transferencia/devolucion",
   "POST /pasarela/notificaciones",
   "POST /piloto/consentimientos",
   "POST /premios/{boleto_id}/codigo",
@@ -7690,6 +7857,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /videos/{codigo}/compartidos",
   "POST /videos/{codigo}/vistas",
   "PUT /admin/asistente/consumo/{usuario_id}/limite",
+  "PUT /admin/finanzas/breb/ajustes",
   "PUT /admin/respaldos/casos/{caso}/cita",
   "PUT /admin/respaldos/casos/{caso}/cotizacion",
   "PUT /admin/rifas/{codigo}/territorio",

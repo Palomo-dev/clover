@@ -34,7 +34,14 @@ DIAS_GRAFICA = 7  # R14: «boletos por día de los últimos 7 días» (diseño d
 MINIMO_COMPRADORES = 3  # con menos, el departamento diría dónde está una persona
 MAXIMO_DEPARTAMENTOS = 6
 ALIAS_SIN_ALIAS = "Comprador"
-MEDIOS_VISIBLES = {"pse": "PSE", "tarjeta": "Tarjeta", "nequi": "Nequi", "daviplata": "Daviplata"}
+MEDIOS_VISIBLES = {
+    "pse": "PSE",
+    "tarjeta": "Tarjeta",
+    "nequi": "Nequi",
+    "daviplata": "Daviplata",
+    "bre_b": "Llave Bre-B",
+    "bancolombia": "Bancolombia",
+}
 
 
 def _vigentes(rifa_id: uuid.UUID) -> Any:

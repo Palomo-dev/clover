@@ -692,6 +692,54 @@ class JuegoResponsableSustituto:
 Freno = Callable[[Session, uuid.UUID], dict[str, str] | None]  # {codigo, mensaje} o None
 
 
+# ---- transferencias · dueño: breb (pagar con la llave Bre-B) -------------------------------------------------
+
+
+class Transferencias(Protocol):
+    """La persona transfiere desde su banco a la llave de Clover, y el correo del banco confirma que llegó."""
+
+    def se_ofrece(self, db: Session, monto: int) -> bool:
+        """Está prendida, lista para confirmar sola y queda un valor libre para ese precio."""
+
+    def abrir(self, db: Session, reserva: Any, usuario: Any, tope: datetime | None, detalle: dict[str, Any]) -> Any:
+        """Crea el pago con un valor que nadie más espera y alarga la reserva lo que dura, sin pasar de `tope` (el
+        cierre de ventas). 409 si no se puede. Sin commit."""
+
+    def en_curso(self, db: Session, pago: Any) -> bool:
+        """Ese pago todavía espera la transferencia: pedirla otra vez muestra la misma."""
+
+    def dejar(self, db: Session, pago: Any, aunque_aviso: bool = False) -> None:
+        """La persona va a pagar de otra forma. 409 si ya dijo que transfirió. Hace commit."""
+
+    def bloque(self, db: Session, pago: Any) -> dict[str, Any] | None:
+        """Lo que ve quien paga (`transferencia` en la compra), con `titulo` y `textos`."""
+
+    def devuelta(self, db: Session, transferencia_id: uuid.UUID, bien: bool) -> None:
+        """Se cerró la orden de devolver una transferencia que no era de ningún pago. Sin commit."""
+
+
+class TransferenciasSustituto:
+    """Sin el módulo, ese medio no existe."""
+
+    def se_ofrece(self, db: Session, monto: int) -> bool:
+        return False
+
+    def abrir(self, *_: Any) -> Any:
+        raise ErrorClover("MODULO_NO_DISPONIBLE", "Pagar con llave Bre-B todavía no está disponible.", 503)
+
+    def en_curso(self, db: Session, pago: Any) -> bool:
+        return False
+
+    def dejar(self, db: Session, pago: Any, aunque_aviso: bool = False) -> None:
+        return None
+
+    def bloque(self, db: Session, pago: Any) -> dict[str, Any] | None:
+        return None
+
+    def devuelta(self, db: Session, transferencia_id: uuid.UUID, bien: bool) -> None:
+        return None
+
+
 _SUSTITUTOS: dict[str, Any] = {
     "relaciones": RelacionesSustituto(),
     "sanciones": SancionesSustituto(),
@@ -710,6 +758,7 @@ _SUSTITUTOS: dict[str, Any] = {
     "finanzas": FinanzasSustituto(),
     "autoridad": AutoridadSustituto(),
     "juego_responsable": JuegoResponsableSustituto(),
+    "transferencias": TransferenciasSustituto(),
 }
 _registrados: dict[str, Any] = {}
 _objetivos: dict[str, ObjetivoReporte] = {}

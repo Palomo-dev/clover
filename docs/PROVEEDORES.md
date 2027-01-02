@@ -47,6 +47,16 @@ internet, en Colombia*. Que su reglamento no mencione las rifas no es un permiso
   contracargos y entregar un reporte del día.
 - **Bold.** Su reglamento también excluye los juegos de azar (revisado antes de este documento).
 
+**Llave Bre-B directa** (02/01/2027, `backend/app/modulos/breb/`, apagada). La persona transfiere a la llave de Clover un
+valor único y el correo del banco lo confirma: sin pasarela ni costo por pago. Cada noche se compara con el extracto.
+Devolver se hace desde el banco, a mano. No confirmado: cómo escribe cada banco sus correos y su extracto (Bancolombia
+espera su primer correo real), y el código QR de Bre-B: se guarda el que entrega el banco, Clover no arma ninguno.
+
+**Bancolombia** (`bancolombia`, apagado). Por Mercado Pago, `boton_bancolombia`: de $ 1.000 a $ 30.000.000, en la página del
+banco y con 12 minutos para pagar:
+<https://www.mercadopago.com.co/developers/es/docs/checkout-api-payments/integration-configuration/bancolombia-button.md>.
+No confirmado: que también salga en la página de pago de Mercado Pago. Sin ensayar con llaves de prueba.
+
 **Varias a la vez** (decisión del 30/12/2026). `CLOVER_PASARELA` acepta varios nombres separados por comas y cada pago nuevo
 le toca a uno al azar, entre los que aceptan ese medio. Un número dice cuántos le tocan: con `mercadopago:3,wompi:1`, tres
 de cada cuatro van a Mercado Pago. Si a la que le tocó le falta un dato para cobrar en Clover, cobra otra. El pago sigue

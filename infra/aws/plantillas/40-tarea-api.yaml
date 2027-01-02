@@ -58,6 +58,13 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si sus tres llaves ya estan en clover/mensajes. Con UsaWompi=si, de cada cuatro pagos nuevos le tocan tres.
+  UsaLlaveBreb:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      Si 25-correo se aplico con RecibirAvisosBanco=si. Empieza a leer los correos del banco; cobrar con la llave se prende
+      despues, en el panel.
   UsaMux:
     Type: String
     Default: "no"
@@ -128,6 +135,7 @@ Conditions:
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
   ConMercadoPago: !Equals [!Ref UsaMercadoPago, "si"]
+  ConLlaveBreb: !Equals [!Ref UsaLlaveBreb, "si"]
   ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
 
 Resources:
@@ -212,6 +220,9 @@ Resources:
                 - ConMercadoPago
                 - !If [ConWompi, "mercadopago:3,wompi:1", mercadopago]
                 - !If [ConWompi, wompi, simulada]
+            - Name: CLOVER_BREB_BUZON
+              Value: !If [ConLlaveBreb, !Join ["", ["s3:", !ImportValue clover-avisos-banco]], ""]
+            - { Name: CLOVER_BREB_DIRECCION, Value: !If [ConLlaveBreb, !Sub "pagos@avisos.${Dominio}", ""] }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
@@ -410,6 +421,9 @@ Resources:
                 - ConMercadoPago
                 - !If [ConWompi, "mercadopago:3,wompi:1", mercadopago]
                 - !If [ConWompi, wompi, simulada]
+            - Name: CLOVER_BREB_BUZON
+              Value: !If [ConLlaveBreb, !Join ["", ["s3:", !ImportValue clover-avisos-banco]], ""]
+            - { Name: CLOVER_BREB_DIRECCION, Value: !If [ConLlaveBreb, !Sub "pagos@avisos.${Dominio}", ""] }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }

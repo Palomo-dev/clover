@@ -797,6 +797,18 @@ def _reabrir_boletos(db: Session, rifa_id: uuid.UUID) -> int:
     return int(resultado.rowcount or 0)  # type: ignore[attr-defined]
 
 
+def exigir_sin_freno(boleto: Boleto | None) -> None:
+    """El boleto que ganó no juega mientras no se aclare si su plata llegó al banco. El resultado espera: ni gana sin
+    haber pagado, ni pierde alguien que sí pagó."""
+    if boleto is not None and boleto.frenado_en is not None:
+        raise Conflicto(
+            "BOLETO_GANADOR_FRENADO",
+            "El boleto que ganó está frenado: su pago no aparece en el extracto del banco. Aclárenlo en Finanzas, en "
+            "Pagos con llave, y vuelvan a confirmar el resultado.",
+            detalles={"boleto_id": str(boleto.id)},
+        )
+
+
 def _resolver(
     db: Session,
     rifa: Rifa,
@@ -821,6 +833,7 @@ def _resolver(
             Boleto.rifa_id == rifa.id, Boleto.numero == numero_ganador, Boleto.estado == EstadoBoleto.VIGENTE
         )
     )
+    exigir_sin_freno(boleto)
     cifras_txt = _cifras_txt(sorteo, numero_ganador)
     datos_estado = {"numero_ganador": _fmt(db, rifa, numero_ganador), "intento": sorteo.intento}
     if boleto is not None:

@@ -149,19 +149,24 @@ def crear_pago(
     reserva_id: uuid.UUID | None = None,
     detalle: dict[str, Any] | None = None,
     con_pasarela: str | None = None,
+    aporte: int = 0,
 ) -> Pago:
+    """`monto`: lo que paga la persona. `aporte`: lo que pone Clover para completar el precio (solo llave Bre-B)."""
     if not isinstance(monto, int) or monto <= 0:
         raise ErrorClover("MONTO_INVALIDO", "El monto a pagar no es válido.", 422)
-    proveedor = (
-        pasarela.la_elegida(con_pasarela, medio)
-        if con_pasarela
-        else pasarela.para_cobrar(medio, _las_que_fallaron(db, tipo, rifa_id, reserva_id))
-    )
+    if con_pasarela in pasarela.DIRECTAS:
+        proveedor = pasarela.de(str(con_pasarela))
+    elif con_pasarela:
+        proveedor = pasarela.la_elegida(con_pasarela, medio)
+    else:
+        fallaron = _las_que_fallaron(db, tipo, rifa_id, reserva_id)
+        proveedor = pasarela.para_cobrar(medio, fallaron, reparto_de(db, medio))
     pago = Pago(
         referencia=f"PG-{codigo_alfanumerico(10)}",
         tipo=tipo,
         estado=EstadoPago.PENDIENTE,
         monto=monto,
+        aporte=aporte,
         medio=medio,
         pagador_id=pagador.id,
         rifa_id=rifa_id,
@@ -175,6 +180,14 @@ def crear_pago(
         db, "pago.creado", "pago", pago.referencia, pagador, {"tipo": tipo, "monto": monto, "medio": medio}
     )
     return pago
+
+
+def reparto_de(db: Session, medio: str) -> dict[str, int] | None:
+    """Cómo se reparte ese medio entre las pasarelas, si Finanzas lo cambió en el panel. None: la configuración."""
+    from app.modulos.catalogo import servicio as catalogo
+
+    suyo = (catalogo.parametro(db, "pagos_reparto", {}) or {}).get(medio)
+    return {str(n): int(p) for n, p in suyo.items()} if suyo else None
 
 
 def _las_que_fallaron(db: Session, tipo: str, rifa_id: uuid.UUID | None, reserva_id: uuid.UUID | None) -> set[str]:
@@ -195,7 +208,7 @@ def abrir(db: Session, pago: Pago) -> str:
     con una transacción abierta. Si no se puede abrir, el pago queda rechazado (nadie alcanzó a pagarlo) y la persona
     puede intentar de nuevo."""
     ya = url_pasarela(pago)
-    if ya or es_adentro(pago):
+    if ya or es_adentro(pago) or pago.pasarela in pasarela.DIRECTAS:
         return ya or ""
     referencia, proveedor = pago.referencia, de(pago.pasarela)
     cobro = _cobro_de(db, pago)
@@ -305,9 +318,9 @@ def formulario(db: Session, medio: str, usuario: Any, reserva_id: uuid.UUID) -> 
     """Con qué pasarela se le cobra y lo que necesita la pantalla. Si a la que le tocó le falta algo para cobrarle
     aquí, se prueba con las demás. None: ninguna puede, y se paga en la página de la pasarela."""
     fallaron = _las_que_fallaron(db, TipoPago.COMPRA_BOLETOS, None, reserva_id)
-    pagador = _pagador(db, usuario)
+    pagador, reparto = _pagador(db, usuario), reparto_de(db, medio)
     db.commit()  # no se le habla a nadie por red con una transacción abierta
-    for quien in pasarela.en_turno(medio, fallaron):
+    for quien in pasarela.en_turno(medio, fallaron, reparto):
         try:
             hoja = quien.formulario(medio, pagador)
         except Exception as e:  # su página puede estar bien aunque esto falle
@@ -327,6 +340,7 @@ def exigir_datos(medio: str, datos: DatosDeCobro) -> None:
         "nequi": None if datos.celular else "Escribe el celular de tu Nequi.",
         "pse": None if datos.banco else "Elige tu banco.",
         "daviplata": None,  # la cédula es la del registro
+        "bancolombia": None,  # la persona entra a su cuenta en la página del banco
     }.get(medio, "Ese medio se paga en la página de la pasarela.")
     if falta:
         raise ErrorClover("DATOS_DEL_PAGO", falta, 422)

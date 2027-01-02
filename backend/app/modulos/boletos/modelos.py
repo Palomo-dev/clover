@@ -37,7 +37,8 @@ MAQUINA_RESERVA = MaquinaEstados[EstadoReserva](
     {
         EstadoReserva.ACTIVA: [EstadoReserva.PAGADA, EstadoReserva.VENCIDA, EstadoReserva.CANCELADA],
         EstadoReserva.PAGADA: [],
-        EstadoReserva.VENCIDA: [],
+        # Una transferencia que llegó tarde, con todos sus números todavía libres (`servicio._retomar`).
+        EstadoReserva.VENCIDA: [EstadoReserva.ACTIVA],
         EstadoReserva.CANCELADA: [],
     },
 )
@@ -146,4 +147,6 @@ class Boleto(Base):
     emitido_en: Mapped[datetime] = mapped_column(nullable=False)
     anulado_en: Mapped[datetime | None]
     motivo_anulacion: Mapped[str | None] = mapped_column(Text)
+    # No juega hasta aclararse: el correo del banco confirmó el pago y en el extracto esa plata no está.
+    frenado_en: Mapped[datetime | None]
     creado_en: Mapped[datetime] = creado_en()

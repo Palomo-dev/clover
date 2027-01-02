@@ -78,6 +78,7 @@ _MOTIVO = {
 }
 _TARJETAS = {"credit_card", "debit_card", "prepaid_card"}
 _DOCUMENTOS = {"cc": "CC", "ce": "CE"}
+_TOPES_BANCOLOMBIA = (1_000, 30_000_000)  # los del botón, en su documentación
 _NO_ACEPTO = {400, 401, 403, 404, 422}  # cualquier otro error deja en duda si lo hizo
 _ES_DE_PRUEBA: Memoria[bool] = Memoria(4)  # huella de la llave → si es de un usuario de prueba
 _MEDIOS: Memoria[list[dict[str, Any]]] = Memoria(4, segundos=3600)
@@ -90,7 +91,7 @@ def firma_aviso(id_: str, peticion: str, ts: str, secreto: str) -> str:
     return hmac.new(secreto.encode(), texto.encode(), hashlib.sha256).hexdigest()
 
 
-def _pesos(valor: Any) -> int | None:
+def _sin_centavos(valor: Any) -> int | None:
     """None si no son pesos enteros: Clover nunca redondea lo que cobró otro."""
     numero = isinstance(valor, int | float) and not isinstance(valor, bool)
     return int(valor) if numero and valor == int(valor) else None
@@ -113,7 +114,7 @@ def _es_del_medio(medio: dict[str, Any], primeros: str) -> bool:
 class PasarelaMercadoPago:
     nombre = "mercadopago"
     real = True
-    medios = frozenset({"tarjeta", "pse"})
+    medios = frozenset({"tarjeta", "pse", "bancolombia"})
 
     def __init__(self, transporte: Transporte | None = None) -> None:
         self._transporte = transporte or transporte_urllib
@@ -161,6 +162,8 @@ class PasarelaMercadoPago:
 
     def crear_cobro(self, cobro: Cobro) -> CobroAbierto:
         """Su página (Checkout Pro), solo con el medio que la persona eligió."""
+        if cobro.medio == "bancolombia":  # su documentación solo lo muestra pagando desde las pantallas de Clover
+            raise OrdenRechazada("Mercado Pago cobra con Bancolombia solo desde las pantallas de Clover.")
         otros = ["ticket", "bank_transfer"] if cobro.medio == "tarjeta" else ["ticket", "credit_card", "debit_card"]
         articulo = {"title": cobro.descripcion, "quantity": 1, "unit_price": cobro.monto, "currency_id": cobro.moneda}
         cuerpo: dict[str, Any] = {
@@ -189,6 +192,8 @@ class PasarelaMercadoPago:
         self._comprobar()
         if not pagador.correo or (medio == "pse" and not self._alcanza_para_pse(pagador)):
             return None
+        if medio == "bancolombia" and not obtener_settings().url_api.startswith("https://"):
+            return None  # a donde vuelve la persona desde el banco
         tarjeta = medio == "tarjeta"
         return Formulario(
             terminos_url=TERMINOS,
@@ -227,6 +232,8 @@ class PasarelaMercadoPago:
             self._comprobar()
             if cobro.medio == "tarjeta":
                 cuerpo |= self._con_tarjeta(cobro, datos)
+            elif cobro.medio == "bancolombia":
+                cuerpo |= self._con_bancolombia(cobro)
             else:
                 self._con_pse(cuerpo, cobro, datos, pagador)
         except OrdenRechazada:
@@ -290,14 +297,29 @@ class PasarelaMercadoPago:
                 "federal_unit": d.departamento,
             },
         }
-        avisos = f"{obtener_settings().url_api.rstrip('/')}/pasarela/notificaciones"
         cuerpo |= {
             "payment_method_id": "pse",
             "transaction_details": {"financial_institution": datos.banco},
             "additional_info": {"ip_address": ip},
             "callback_url": cobro.volver_a,
-            # Esta manda sobre la que se pone en su panel. `source_news`: que avise firmado, y no a la manera vieja.
-            "notification_url": f"{avisos}?source_news=webhooks",
+            "notification_url": self._avisos(),
+        }
+
+    @staticmethod
+    def _avisos() -> str:
+        """Manda sobre la que se pone en su panel. `source_news`: que avise firmado, y no a la manera vieja."""
+        return f"{obtener_settings().url_api.rstrip('/')}/pasarela/notificaciones?source_news=webhooks"
+
+    def _con_bancolombia(self, cobro: Cobro) -> dict[str, Any]:
+        """La persona aprueba en la página de Bancolombia y vuelve, como con PSE. El pago les vence a los 12 minutos."""
+        minimo, maximo = _TOPES_BANCOLOMBIA
+        if not cobro.volver_a or not minimo <= cobro.monto <= maximo:
+            raise OrdenRechazada("Mercado Pago no recibe ese valor con Bancolombia.")
+        return {
+            "payment_method_id": "boton_bancolombia",
+            "point_of_interaction": {"type": "CHECKOUT"},
+            "callback_url": cobro.volver_a,
+            "notification_url": self._avisos(),
         }
 
     def _medios(self) -> list[dict[str, Any]]:
@@ -327,10 +349,11 @@ class PasarelaMercadoPago:
         resultado = _RESULTADO.get(estado, "pendiente")
         if resultado == "aprobado" and obtener_settings().es_produccion and p.get("live_mode") is not True:
             raise ValueError("Mercado Pago no dice que ese pago sea de verdad.")
-        banco = (p.get("transaction_details") or {}).get("external_resource_url")
+        de_bancolombia = ((p.get("payment_method") or {}).get("data") or {}).get("external_resource_url")
+        banco = (p.get("transaction_details") or {}).get("external_resource_url") or de_bancolombia
         return EstadoCobro(
             resultado,
-            _pesos(p.get("transaction_amount")),
+            _sin_centavos(p.get("transaction_amount")),
             str(p.get("currency_id") or ""),
             str(p["id"]),
             _MOTIVO.get(estado) if resultado == "rechazado" else None,
@@ -445,7 +468,7 @@ class PasarelaMercadoPago:
         if p.get("status") != "charged_back" or not referencia.startswith("PG-"):
             return Aviso(f"{evento}-{p.get('status')}"[:120], IGNORADO)
         reclamo = self._leer(self._pedir("GET", f"/v1/chargebacks/{id_}"))
-        monto = _pesos(reclamo.get("amount"))
+        monto = _sin_centavos(reclamo.get("amount"))
         return Aviso(
             evento, "contracargo", {"referencia_contracargo": id_, "pago_referencia": referencia, "monto": monto}
         )
@@ -460,7 +483,7 @@ class PasarelaMercadoPago:
         if p.get("external_reference") != orden.pago_referencia:
             raise OrdenRechazada("Ese pago de Mercado Pago es de otra compra.")
         # Sin valor devuelve todo lo que cobró; con él, una parte.
-        cuerpo = {} if _pesos(p.get("transaction_amount")) == orden.valor else {"amount": orden.valor}
+        cuerpo = {} if _sin_centavos(p.get("transaction_amount")) == orden.valor else {"amount": orden.valor}
         r = self._pedir("POST", f"/v1/payments/{suyo}/refunds", cuerpo, orden.referencia)
         if r.estado in _NO_ACEPTO - {401, 403}:
             if p.get("transaction_amount_refunded"):  # pudo ser esta misma, en un intento que no se alcanzó a anotar
@@ -469,7 +492,7 @@ class PasarelaMercadoPago:
         dicho = self._leer(r, 200, 201)
         if dicho.get("status") in ("rejected", "cancelled"):
             raise OrdenRechazada("Mercado Pago no pudo devolver el pago.")
-        if _pesos(dicho.get("amount")) != orden.valor:
+        if _sin_centavos(dicho.get("amount")) != orden.valor:
             raise ValueError("Mercado Pago dice que devolvió otro valor.")
         return str(dicho["id"])
 
@@ -478,7 +501,7 @@ class PasarelaMercadoPago:
         if not _ID.fullmatch(pago) or not _ID.fullmatch(suya):
             raise LookupError("Ese no es un identificador de Mercado Pago.")
         dice = self._leer(self._pedir("GET", f"/v1/payments/{pago}/refunds/{suya}"))
-        if str(dice.get("id")) != suya or _pesos(dice.get("amount")) != orden.valor:
+        if str(dice.get("id")) != suya or _sin_centavos(dice.get("amount")) != orden.valor:
             raise ValueError("Mercado Pago respondió otra cosa.")
         finales = {"approved": "hecha", "rejected": "fallida", "cancelled": "fallida"}
         return finales.get(str(dice.get("status")), "pendiente")
@@ -505,7 +528,7 @@ class PasarelaMercadoPago:
             cobro = {"approved", "in_mediation", "charged_back"} | ({"refunded"} if estado in en_devolucion else set())
             if p.get("status") not in cobro:
                 continue
-            monto = _pesos(p.get("transaction_amount"))
+            monto = _sin_centavos(p.get("transaction_amount"))
             if monto is None:
                 raise ValueError("Mercado Pago no dice cuánto cobró.")
             moneda = str(p.get("currency_id") or MONEDA)

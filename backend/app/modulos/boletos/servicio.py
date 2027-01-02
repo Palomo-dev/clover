@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.core import proveedores, reloj
 from app.core.config import obtener_settings
-from app.core.dinero import formato_pesos
+from app.core.dinero import MONEDA, formato_pesos
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.core.paginacion import Paginacion
 from app.core.seguridad import codigo_alfanumerico, comparar, huella, token_opaco
@@ -63,7 +63,7 @@ from app.modulos.catalogo.modelos import Loteria
 from app.modulos.jugadores import lugar as lugar_persona
 from app.modulos.pagos import codigo as codigo_pago
 from app.modulos.pagos import servicio as pagos
-from app.modulos.pagos.modelos import EstadoPago, Pago, TipoPago
+from app.modulos.pagos.modelos import EstadoPago, MedioPago, Pago, TipoPago
 from app.modulos.rifadores.modelos import PerfilRifador
 from app.modulos.rifadores.requisitos import perfil as perfil_rifador
 from app.modulos.rifas import azar, ciclo, garantias, lugares, premios, reglas
@@ -74,6 +74,8 @@ from app.modulos.sorteos.modelos import CambioFechaSorteo, EstadoSorteo, Resulta
 # Con el pago empezado, los números siguen apartados este tiempo aunque se acaben los minutos de la reserva: un banco
 # (PSE) puede tardar en responder. Si responde después, el dinero se devuelve.
 ESPERA_DEL_PAGO = timedelta(minutes=20)
+
+BRE_B, BANCOLOMBIA = MedioPago.BRE_B.value, MedioPago.BANCOLOMBIA.value
 
 LINEA_RESPONSABLE = "Juega con responsabilidad · +18 · Aplican condiciones"
 _RE_CODIGO = re.compile(r"^(ENSAYO-)?CLV-\d{4,9}-[A-Z0-9]{4}$")
@@ -102,7 +104,12 @@ MEDIOS_PAGO = {
     "tarjeta": ("Tarjeta débito o crédito", "Pagas con los datos de tu tarjeta"),
     "nequi": ("Nequi", "Apruebas el pago en la app de Nequi"),
     "daviplata": ("Daviplata", "Te llega un código por mensaje de texto"),
+    BRE_B: ("Llave Bre-B", "Transfieres desde tu banco"),
+    BANCOLOMBIA: ("Bancolombia", "Apruebas en la página del banco"),
 }
+# El orden de la hoja cuando se ofrece alguno de los que se prenden en el panel (diseño del 02/01/2027).
+_ORDEN_MEDIOS = ("nequi", BRE_B, BANCOLOMBIA, "daviplata", "pse", "tarjeta")
+_TOPES_BANCOLOMBIA = (1_000, 30_000_000)  # los del botón en Mercado Pago
 
 TIPO_DOCUMENTO_CORTO = {"cc": "C.C.", "ce": "C.E.", "ppt": "PPT", "pasaporte": "Pasaporte"}
 
@@ -1419,9 +1426,28 @@ def _ultimo_pago(db: Session, reserva_id: uuid.UUID) -> Pago | None:
     )
 
 
-def _medios_pago(db: Session) -> list[dict[str, str]]:
+def _bancolombia_se_ofrece(db: Session, monto: int) -> bool:
+    minimo, maximo = _TOPES_BANCOLOMBIA
+    return bool(
+        minimo <= monto <= maximo
+        and catalogo.parametro(db, "bancolombia_activo", False)
+        and any(p.medios is None or BANCOLOMBIA in p.medios for p in pagos.pasarela.activas())
+    )
+
+
+def _medios_del_panel(db: Session, monto: int) -> list[str]:
+    """Los que Finanzas prende y apaga, y que además pueden cobrar ese valor ahora."""
+    salida = [BRE_B] if proveedores.obtener("transferencias").se_ofrece(db, monto) else []
+    return [*salida, BANCOLOMBIA] if _bancolombia_se_ofrece(db, monto) else salida
+
+
+def _medios_pago(db: Session, monto: int, moneda: str) -> list[dict[str, str]]:
     salida = []
-    for clave in pagos.pasarela.medios_que_se_cobran(catalogo.parametros(db).medios_pago):
+    claves = pagos.pasarela.medios_que_se_cobran(catalogo.parametros(db).medios_pago)
+    extras = [m for m in _medios_del_panel(db, monto) if m not in claves] if moneda == MONEDA else []
+    if extras:
+        claves = sorted([*claves, *extras], key=lambda m: _ORDEN_MEDIOS.index(m) if m in _ORDEN_MEDIOS else 99)
+    for clave in claves:
         nombre, descripcion = MEDIOS_PAGO.get(clave, (clave.upper(), ""))
         salida.append({"clave": clave, "nombre": nombre, "descripcion": descripcion})
     return salida
@@ -1449,7 +1475,7 @@ def _detalle(db: Session, reserva: Reserva, usuario: Usuario | None) -> dict[str
         "temporizador_texto": _mm_ss(restantes),
         "con_dueno": reserva.usuario_id is not None,
         "compra": _resumen_compra(db, reserva, rifa, titular),
-        "medios_pago": _medios_pago(db),
+        "medios_pago": _medios_pago(db, reserva.monto_total, rifa.moneda),
         "pago": (
             {
                 "referencia": pago.referencia,
@@ -1518,6 +1544,7 @@ def asociar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario, token:
 def cancelar_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | None, token: str | None) -> dict[str, Any]:
     _reserva_del_dueno(db, reserva_id, usuario, token)
     codigo_pago.dejar(db, _ultimo_pago(db, reserva_id))
+    _dejar_transferencia(db, _ultimo_pago(db, reserva_id), aunque_aviso=True)
     reserva = _reserva_del_dueno(db, reserva_id, usuario, token, bloquear=True)
     if reserva.estado != EstadoReserva.ACTIVA:
         raise Conflicto("RESERVA_NO_ACTIVA", "Esta reserva ya no está activa.")
@@ -1535,6 +1562,32 @@ def formulario_de_pago(db: Session, reserva_id: uuid.UUID, usuario: Usuario, med
     return {"dentro": True, "pasarela": hoja[0], **asdict(hoja[1])} if hoja else {"dentro": False}
 
 
+def _dejar_transferencia(db: Session, pago: Pago | None, aunque_aviso: bool = False) -> None:
+    if pago is not None and pago.medio == BRE_B:
+        proveedores.obtener("transferencias").dejar(db, pago, aunque_aviso)
+
+
+def _exigir_medio(db: Session, reserva: Reserva, medio: str, medios_pago: list[str]) -> None:
+    rifa = db.get(Rifa, reserva.rifa_id)
+    if medio in (BRE_B, BANCOLOMBIA) and (rifa is None or rifa.moneda != MONEDA):
+        raise _medio_invalido(medios_pago)  # los dos son de bancos de Colombia
+    if medio == BRE_B:
+        return  # por qué no se puede lo dice quien la abre: apagada, o sin valores libres en este momento
+    if medio == BANCOLOMBIA and _bancolombia_se_ofrece(db, reserva.monto_total):
+        return
+    if medio not in medios_pago:
+        raise _medio_invalido(medios_pago)
+
+
+def _medio_invalido(medios_pago: list[str]) -> ErrorClover:
+    nombres = [MEDIOS_PAGO.get(m, (m, ""))[0] for m in medios_pago]
+    return ErrorClover(
+        "MEDIO_DE_PAGO_INVALIDO",
+        f"Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}.",
+        422,
+    )
+
+
 def pagar_reserva(
     db: Session,
     reserva_id: uuid.UUID,
@@ -1544,21 +1597,21 @@ def pagar_reserva(
     cobro: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     params = catalogo.parametros(db)
-    if medio not in params.medios_pago:
-        nombres = [MEDIOS_PAGO.get(m, (m, ""))[0] for m in params.medios_pago]
-        raise ErrorClover(
-            "MEDIO_DE_PAGO_INVALIDO",
-            f"Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}.",
-            422,
-        )
+    if medio not in {*params.medios_pago, BRE_B, BANCOLOMBIA}:
+        raise _medio_invalido(params.medios_pago)
     datos = None
     if cobro:
         datos = pagos.DatosDeCobro(
             **{k: cobro[k] for k in ("token", "cuotas", "celular", "banco", "persona")}, ip=cobro.get("ip")
         )
         pagos.exigir_datos(medio, datos)
-    _reserva_del_dueno(db, reserva_id, usuario, None)
+    _exigir_medio(db, _reserva_del_dueno(db, reserva_id, usuario, None), medio, params.medios_pago)
     codigo_pago.dejar(db, _ultimo_pago(db, reserva_id))  # cerró la hoja del código y eligió otra vez
+    transferencias = proveedores.obtener("transferencias")
+    previo = _ultimo_pago(db, reserva_id)
+    sigue = medio == BRE_B and previo is not None and transferencias.en_curso(db, previo)
+    if not sigue:
+        _dejar_transferencia(db, previo)
     control = proveedores.obtener("juego_responsable")
     control.tomar_turno(db, usuario.id)
     reserva = _reserva_del_dueno(db, reserva_id, usuario, None, bloquear=True)
@@ -1587,6 +1640,8 @@ def pagar_reserva(
     en_curso = db.scalar(
         select(Pago).where(Pago.reserva_id == reserva.id, Pago.estado == EstadoPago.PENDIENTE).limit(1)
     )
+    if en_curso is not None and medio == BRE_B and transferencias.en_curso(db, en_curso):
+        return _pago_iniciado(db, en_curso, rifa, _resumen_compra(db, reserva, rifa, usuario), "")
     if en_curso is not None:
         raise Conflicto(
             "PAGO_EN_CURSO",
@@ -1597,6 +1652,15 @@ def pagar_reserva(
     # El límite pudo cambiar, o la persona pudo comprar en otro celular, mientras elegía el medio de pago.
     control.exigir_limite(db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, 1, reserva.id)
     resumen = _resumen_compra(db, reserva, rifa, usuario)  # antes de `crear_pago`, que toma la bitácora de todos
+    detalle = {
+        "numeros": sorted(reserva.numeros),
+        "rifa": rifa.codigo,
+        **({} if registrado else {"sin_registro_jugador": True}),
+    }
+    if medio == BRE_B:
+        pago = transferencias.abrir(db, reserva, usuario, rifa.cierre_ventas_en, detalle)
+        db.commit()
+        return _pago_iniciado(db, pago, rifa, resumen, "")
     pago = pagos.crear_pago(
         db,
         tipo=TipoPago.COMPRA_BOLETOS,
@@ -1606,9 +1670,7 @@ def pagar_reserva(
         rifa_id=rifa.id,
         reserva_id=reserva.id,
         detalle={
-            "numeros": sorted(reserva.numeros),
-            "rifa": rifa.codigo,
-            **({} if registrado else {"sin_registro_jugador": True}),
+            **detalle,
             **({"adentro": True, "acepto_terminos_en": reloj.ahora().isoformat()} if cobro else {}),
         },
         con_pasarela=cobro["pasarela"] if cobro else None,
@@ -1620,7 +1682,10 @@ def pagar_reserva(
     if datos:
         pagos.cobrar(db, pago, datos, usuario)
         db.refresh(pago)
-    url = pagos.abrir(db, pago)
+    return _pago_iniciado(db, pago, rifa, resumen, pagos.abrir(db, pago))
+
+
+def _pago_iniciado(db: Session, pago: Pago, rifa: Rifa, resumen: dict[str, Any], url: str) -> dict[str, Any]:
     return {
         "referencia": pago.referencia,
         "monto": pago.monto,
@@ -1629,7 +1694,14 @@ def pagar_reserva(
         "medio": pago.medio,
         "url_pasarela": url,
         "resumen": resumen,
+        "transferencia": _transferencia(db, pago),
     }
+
+
+def _transferencia(db: Session, pago: Pago | None) -> dict[str, Any] | None:
+    if pago is None or pago.medio != BRE_B:
+        return None
+    return proveedores.obtener("transferencias").bloque(db, pago)
 
 
 def entregar_codigo(db: Session, reserva_id: uuid.UUID, usuario: Usuario, codigo: str) -> dict[str, Any]:
@@ -1676,21 +1748,24 @@ def al_aprobar(db: Session, pago: Pago) -> str:
     if reserva is None:
         raise pagos.PagoNoAplicable("El pago no tiene una reserva asociada.")
     ahora = reloj.ahora()
-    if reserva.estado != EstadoReserva.ACTIVA:
+    tarde = pago.medio == BRE_B and reserva.estado == EstadoReserva.VENCIDA
+    if reserva.estado != EstadoReserva.ACTIVA and not tarde:
         raise pagos.PagoNoAplicable(f"La reserva ya estaba {reserva.estado} cuando llegó el pago.")
-    if reserva.expira_en <= ahora:
+    if reserva.expira_en <= ahora and pago.medio != BRE_B:  # una transferencia tarde sirve si siguen libres
         raise pagos.PagoNoAplicable("La reserva venció antes de que se aprobara el pago.")
     rifa = db.get(Rifa, reserva.rifa_id)
     if rifa is None or rifa.estado != EstadoRifa.EN_VENTA:
         raise pagos.PagoNoAplicable("La rifa ya no está en venta.")
     if rifa.cierre_ventas_en is not None and ahora >= rifa.cierre_ventas_en:
         raise pagos.PagoNoAplicable("Las ventas de la rifa ya cerraron.")
-    if pago.monto != reserva.monto_total:
+    if pago.monto + pago.aporte != reserva.monto_total:
         raise pagos.PagoNoAplicable("El monto pagado no coincide con el de la reserva.")
     titular = db.get(Usuario, pago.pagador_id)
     if titular is None or reserva.usuario_id != titular.id or not titular.datos_completos:
         raise pagos.PagoNoAplicable("La reserva no está a nombre de quien pagó.")
 
+    if tarde:
+        _retomar(db, reserva, rifa, titular)
     MAQUINA_RESERVA.validar(reserva.estado, EstadoReserva.PAGADA)
     vendidos = set(
         db.scalars(
@@ -1732,7 +1807,11 @@ def al_aprobar(db: Session, pago: Pago) -> str:
     pagos.asentar(
         db,
         f"Compra de boletos {pago.referencia} · {rifa.codigo}",
-        [("pasarela_por_cobrar", pago.monto, 0), ("custodia_compradores", 0, pago.monto)],
+        [
+            ("pasarela_por_cobrar", pago.monto, 0),
+            ("pasarela_costos", pago.aporte, 0),  # lo que puso Clover: al rifador le llega el precio completo
+            ("custodia_compradores", 0, reserva.monto_total),
+        ],
         rifa_id=rifa.id,
         pago_id=pago.id,
     )
@@ -1753,6 +1832,37 @@ def al_aprobar(db: Session, pago: Pago) -> str:
         {"pago": pago.referencia, "numeros": sorted(reserva.numeros), "codigos": codigos},
     )
     return "boletos_emitidos"
+
+
+def _retomar(db: Session, reserva: Reserva, rifa: Rifa, titular: Usuario) -> None:
+    """La transferencia llegó cuando la reserva ya había vencido: se vuelven a apartar sus números, todos o ninguno. Si
+    alguno ya es de otra persona, o la compra pasa el límite que ella se puso, el dinero se devuelve."""
+    try:
+        proveedores.obtener("juego_responsable").exigir_limite(
+            db, titular, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, 1, reserva.id
+        )
+    except ErrorClover as e:
+        raise pagos.PagoNoAplicable("La transferencia llegó tarde y la compra ya no se podía hacer.") from e
+    # En orden: dos que llegan tarde a la vez por los mismos números no se traban.
+    libres = db.scalars(
+        select(NumeroRifa.numero)
+        .where(
+            NumeroRifa.rifa_id == rifa.id,
+            NumeroRifa.numero.in_(reserva.numeros),
+            NumeroRifa.estado == EstadoNumero.DISPONIBLE,
+        )
+        .order_by(NumeroRifa.numero)
+        .with_for_update()
+    ).all()
+    if set(libres) != set(reserva.numeros):
+        raise pagos.PagoNoAplicable("La transferencia llegó tarde y los números ya no estaban libres.")
+    db.execute(
+        update(NumeroRifa)
+        .where(NumeroRifa.rifa_id == rifa.id, NumeroRifa.numero.in_(libres))
+        .values(estado=EstadoNumero.RESERVADO, reserva_id=reserva.id)
+    )
+    MAQUINA_RESERVA.validar(reserva.estado, EstadoReserva.ACTIVA)
+    reserva.estado = EstadoReserva.ACTIVA
 
 
 def _puede_reintentar(db: Session, reserva: Reserva, pago: Pago) -> bool:
@@ -1844,7 +1954,8 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
     rifa = db.get(Rifa, reserva.rifa_id)
     assert rifa is not None
     pago = _ultimo_pago(db, reserva.id)
-    base: dict[str, Any] = {"reserva_id": str(reserva.id), "rifa_codigo": rifa.codigo}
+    suya = _transferencia(db, pago)
+    base: dict[str, Any] = {"reserva_id": str(reserva.id), "rifa_codigo": rifa.codigo, "transferencia": suya}
     ensayo = not obtener_settings().es_produccion
 
     if reserva.estado == EstadoReserva.PAGADA:
@@ -1881,8 +1992,10 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
             return {
                 **base,
                 "tipo": "confirmando_pago",
-                "titulo": "Estamos confirmando tu pago",
-                "textos": [
+                "titulo": suya["titulo"] if suya else "Estamos confirmando tu pago",
+                "textos": suya["textos"]
+                if suya
+                else [
                     "Puede tardar unos minutos. Tus números siguen reservados mientras tanto. "
                     "Si cierras esta pantalla, te avisamos y el boleto aparece en Boletos."
                 ],
@@ -1961,6 +2074,8 @@ def resultado_reserva(db: Session, reserva_id: uuid.UUID, usuario: Usuario | Non
         tipo, titulo = "reserva_cancelada", "Cancelaste tu reserva"
         textos = [cobro_texto, "Tus números quedaron libres para otras personas."]
 
+    if suya and not rechazado:
+        titulo, textos = suya["titulo"], suya["textos"]
     return {
         **base,
         "tipo": tipo,

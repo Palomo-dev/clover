@@ -512,6 +512,20 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `https://<la API>/pasarela/notificaciones`, con los eventos «Pagos» y «Contracargos». Con Wompi también encendido, de
   cada cuatro pagos nuevos tres van a Mercado Pago. Mientras `Entorno=ensayo`, el servidor no cobra con la llave de una
   cuenta de verdad: responde 503.
+- **Para cobrar con llave Bre-B:** ningún banco está listo hasta cargar su formato con un correo real
+  (`python -m scripts.revisar_correo_banco correo.eml` dice lo que falta). Después:
+  1. `RecibirAvisosBanco=si` en `clover-correo` (la región tiene que recibir correo en SES). Sin Route 53, copia el registro
+     de *RegistroMxAvisosBanco*. El MX es de `avisos.DOMINIO`: el correo del dominio principal no cambia.
+  2. Activar la regla; CloudFormation no lo hace. Solo puede haber un conjunto activo por región, así que mira antes que no
+     haya otro: `aws ses describe-active-receipt-rule-set`, y luego
+     `aws ses set-active-receipt-rule-set --rule-set-name clover-recibir`.
+  3. `UsaLlaveBreb=si` en `clover-tarea-api`.
+  4. En el panel, Finanzas → Pagos con llave: la llave (la aprueba otra persona), el correo del banco (código de Gmail,
+     prueba de $ 1.000 y otra aprobación) y, al final, prenderla en Ajustes.
+
+  Los correos quedan en un balde privado aparte y se borran a los 30 días. Para apagar: primero en el panel; luego
+  `aws ses set-active-receipt-rule-set` sin nombre deja de recibir.
+- **Para el botón de Bancolombia:** con Mercado Pago encendido, se prende en el mismo sitio del panel.
 - **Para transmitir los sorteos con Mux:** `UsaMux=si` en `clover-base`; llenar los cinco valores de Secrets Manager →
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:
