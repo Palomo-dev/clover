@@ -351,6 +351,7 @@ Resources:
       ServiceRegistries: [{ RegistryArn: !GetAtt NombreEmpaque.Arn }]
 
   # ---- Alarmas: solo existen mientras esta prendido ---------------------------------------------------------------
+  # Si una pieza se cae, Amazon manda 0. Sin datos es que apenas esta prendiendo: eso no es una caida.
   AlarmaSalaCaida:
     Type: AWS::CloudWatch::Alarm
     Condition: Prendido
@@ -366,7 +367,7 @@ Resources:
       EvaluationPeriods: 3
       Threshold: 1
       ComparisonOperator: LessThanThreshold
-      TreatMissingData: breaching
+      TreatMissingData: notBreaching
       AlarmActions: [!ImportValue clover-avisos-arn]
       OKActions: [!ImportValue clover-avisos-arn]
   AlarmaMezclaCaida:
@@ -384,7 +385,7 @@ Resources:
       EvaluationPeriods: 3
       Threshold: !FindInMap [Cupo, !Ref EnVivosALaVez, Mezclas]
       ComparisonOperator: LessThanThreshold
-      TreatMissingData: breaching
+      TreatMissingData: notBreaching
       AlarmActions: [!ImportValue clover-avisos-arn]
       OKActions: [!ImportValue clover-avisos-arn]
   AlarmaEmpaqueCaido:
@@ -402,7 +403,7 @@ Resources:
       EvaluationPeriods: 3
       Threshold: 1
       ComparisonOperator: LessThanThreshold
-      TreatMissingData: breaching
+      TreatMissingData: notBreaching
       AlarmActions: [!ImportValue clover-avisos-arn]
       OKActions: [!ImportValue clover-avisos-arn]
   AlarmaMezclaProcesador:

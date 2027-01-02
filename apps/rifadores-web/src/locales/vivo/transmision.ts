@@ -196,6 +196,9 @@ export class Transmision {
     const turno = this.turno;
     const flujo = this.foto.flujo;
     if (!flujo) return;
+    // La sala la suelta antes de apagarla: con una pista muerta, el iPhone se queda mandando negro.
+    await this.sala?.soltarPista(tipo).catch(nada);
+    if (turno !== this.turno) return;
     // Los celulares no abren dos cámaras a la vez: primero se suelta la que está.
     for (const t of tipo === 'video' ? flujo.getVideoTracks() : flujo.getAudioTracks()) {
       t.onended = null;

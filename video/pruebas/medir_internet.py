@@ -56,7 +56,7 @@ API, ORIGEN = f"https://api.{DOMINIO}", f"https://{DOMINIO}"
 SALA = os.environ.get("CLOVER_SALA") or f"sala.{DOMINIO}"
 # Como la web de compradores (`video-en-vivo.tsx`); lo revisa `test_medir_internet.py`.
 WEB = {
-    "propio": {"maxLiveSyncPlaybackRate": 1.1, "liveSyncDurationCount": 3.5, "atraso": 10},
+    "propio": {"maxLiveSyncPlaybackRate": 1.1, "liveSyncDurationCount": 3.5, "liveSyncOnStallIncrease": 0, "atraso": 10},
     "mux": {"maxLiveSyncPlaybackRate": 1.1},
 }
 ARRANQUE = 75  # lo que la API espera a una mezcla recién empezada antes de darla por mala (`estudio.py`)

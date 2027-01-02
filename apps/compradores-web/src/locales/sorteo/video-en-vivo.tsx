@@ -12,8 +12,11 @@ import { obtenerRepositorio } from '@/datos/proveedor';
  * guarda poco, para no gastar datos de más. Si se atrasa, se pone al día yendo hasta un 10 % más rápido, sin saltos.
  */
 const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxLiveSyncPlaybackRate: 1.1, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
-/** El camino propio manda pedazos parejos de un segundo: se puede ver a 3,5 segundos de lo último. */
-const PROPIO = { liveSyncDurationCount: 3.5 };
+/**
+ * El camino propio manda pedazos parejos de un segundo: se puede ver a 3,5 segundos de lo último. `hls.js` suma un pedazo de
+ * atraso con cada tropiezo y no lo devuelve nunca: aquí no, que bastaba el del arranque para quedarse de dos a tres segundos atrás.
+ */
+const PROPIO = { liveSyncDurationCount: 3.5, liveSyncOnStallIncrease: 0 };
 /** Si se atrasa más de esto, salta a lo que está pasando. */
 const ATRASO_S = 20;
 /** En el propio, antes: con pedazos de un segundo, `hls.js` ya no acelera a quien va a más de 8 segundos y se quedaría atrás. */

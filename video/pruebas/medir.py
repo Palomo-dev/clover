@@ -51,7 +51,7 @@ SALA, EMPAQUE, ARCHIVOS, *MEZCLAS = (f"{PROYECTO}-{x}-1" for x in ("sala", "empa
 INTENTO, LATIDO = 4, 8  # cada cuánto insiste y avisa `transmision.ts`; en cada aviso la API cuida lo que falte
 T0 = time.time()
 # Lo que se propone para el reproductor: el propio a 3,5 s, Mux a lo que pide su lista, y que se ponga al día.
-PROPUESTA = {"propio": {"liveSyncDurationCount": 3.5, "atraso": 10}, "mux": {"liveSyncDurationCount": None}}
+PROPUESTA = {"propio": {"liveSyncDurationCount": 3.5, "liveSyncOnStallIncrease": 0, "atraso": 10}, "mux": {"liveSyncDurationCount": None}}
 AL_DIA = {"maxLiveSyncPlaybackRate": 1.2}
 AVISO = "AVISO:"  # lo que una persona tiene que ver de una vez, aunque se esté repitiendo
 

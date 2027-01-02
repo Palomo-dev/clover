@@ -175,7 +175,7 @@ describe('con dos caminos', () => {
     render(dos());
     await segundos(60, true);
     expect(fuentes()).toEqual([UNO]);
-    expect(h.hls[0]!.ajustes).toMatchObject({ liveSyncDurationCount: 3.5, maxLiveSyncPlaybackRate: 1.1 });
+    expect(h.hls[0]!.ajustes).toMatchObject({ liveSyncDurationCount: 3.5, liveSyncOnStallIncrease: 0, maxLiveSyncPlaybackRate: 1.1 });
   });
 
   it('en el propio guarda 3,5 segundos, salta a lo que pasa a los 10, y con pedazos de 2 segundos nunca menos de dos', async () => {
@@ -195,6 +195,7 @@ describe('con dos caminos', () => {
     await pasar(100);
     act(() => h.hls[0]!.oyentes.lista!('lista', { details: { targetduration: 4, endSN: 1 } }));
     expect(h.hls[0]!.ajustes.liveSyncDurationCount).toBe(3);
+    expect(h.hls[0]!.ajustes.liveSyncOnStallIncrease).toBeUndefined();
     expect(h.hls[0]!.config.liveSyncDurationCount).toBeUndefined();
     expect(h.hls[0]!.config.liveMaxLatencyDurationCount).toBe(5);
   });
