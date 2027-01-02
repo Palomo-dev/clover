@@ -1,0 +1,306 @@
+*T|Con esta moto puede hacer domicilios y empezar a ganarse lo suyo.
+*T|Ese carrito le sirve para meterle plataforma y cuadrar el arriendo.
+*T|Imagínese montar su propio puesto de empanadas con este congelador.
+*T|Con este portátil arranca a facturar desde la casa como independiente.
+*T|Parcero, esta herramienta se paga sola con el primer trabajito de construcción.
+*T|La guadaña está lista para el que quiera camellar en fincas.
+*T|Quien sepa coser, con esta máquina industrial ya tiene negocio montado.
+*T|Este teclado es perfecto para el que toca en serenatas y vive de eso.
+*T|Si usted arregla motos, este compresor le va a dar de comer.
+*T|La motocarga aguanta los bultos de la plaza sin ningún problema.
+*T|Con este celular manejan los pedidos del emprendimiento y las redes del negocio.
+*T|Ese horno es para la señora que vende tortas por encargo.
+*T|Una bicicleta así le ahorra el bus y le deja hacer mandados pagos.
+*T|Con el taladro y la pulidora ya puede ofrecer sus servicios en el barrio.
+*T|Deje de trabajarle a otros, con este carro de perros calientes es su propio jefe.
+*H|La lavadora que su mamá lleva años pidiendo para no lavar a mano.
+*H|Con esta nevera el mercado del mes le cabe completico.
+*H|Mire esta sala tan cómoda para sentarse todos a ver la novela.
+*H|Se acabó comer en la cama, llegó el comedor de seis puestos.
+*H|Este televisor queda una belleza en la sala de la casa.
+*H|Imagínese a sus hijos estrenando cuarto en su casa propia.
+*H|La estufa de cuatro fogones para hacer el sancocho del domingo.
+*H|Con este aire acondicionado toda la familia duerme fresquita en la noche.
+*H|Adiós arriendo, este apartamento puede ser el hogar de los suyos.
+*H|La aspiradora robot le barre mientras usted descansa con los niños.
+*H|Ese juego de alcoba le cambia la cara a la pieza principal.
+*H|Para los jugos del desayuno de los muchachos, esta licuadora es una nota.
+*H|El calentador de agua, para que nadie en la casa se bañe tiritando.
+*H|Este sofá cama salva cuando llegan los primos a quedarse.
+*H|Olla arrocera, freidora de aire y microondas para dejar la cocina completica.
+*J|Esta consola es para pegarse unas partidas brutales con el combo.
+*J|Con este computador le corren los juegos en ultra sin trabarse.
+*J|Se acabó el lag, mire semejante máquina para los que son viciosos.
+*J|Dos controles incluidos para el clásico de fútbol con su hermano.
+*J|Ese monitor de alta frecuencia lo vuelve pro en los disparos.
+*J|La silla gamer para amanecer dándole sin que le duela la espalda.
+*J|Imagínese subir de rango con estos audífonos escuchando cada paso enemigo.
+*J|Para los que no salen de la campaña hasta pasarse el último jefe.
+*J|El celular aguanta Free Fire toda la tarde sin calentarse.
+*J|Volante y pedales para sentirse corriendo de verdad en la pantalla.
+*J|Trae tres títulos físicos para estrenar apenas la conecte.
+*J|Con esta portátil de bolsillo puede jugar hasta en la fila del banco.
+*J|Gafas de realidad virtual para meterse de cabeza en otro mundo.
+*J|Teclado mecánico y mouse con luces para armar el setup soñado.
+*J|Su pelado va a estar feliz matando zombis todo el fin de semana.
+*V|Con esta camioneta se pega la rodada hasta la Costa.
+*V|Dos tiquetes a San Andrés para olvidarse un rato del estrés.
+*V|Empaque maletas que nos vamos para Cartagena con todo pago.
+*V|La moto está melita para coger carretera los festivos.
+*V|Imagínese llegando a Santa Marta en su propio carro.
+*V|Este plan de cuatro noches en el Eje Cafetero está soñado.
+*V|Con la carpa y la estufa portátil, a acampar en Guatavita.
+*V|Para los amantes de la ruta, esta doble propósito se mete por donde sea.
+*V|Crucero por el Caribe, hermano, como en las películas.
+*V|El baúl es gigante, ahí caben las maletas de todo el paseo.
+*V|Se me va para México una semanita con acompañante, así de sencillo.
+*V|En esta cicla de ruta se puede ir hasta La Vega el domingo.
+*V|Maletas nuevas y bono de hotel para las vacaciones de mitad de año.
+*V|Puente festivo en Melgar con piscina, ¿quién dijo yo?
+*V|La casa rodante para conocer Colombia pueblo por pueblo.
+*R|Este celular es el detallazo perfecto para su novia en el cumpleaños.
+*R|Imagínese la cara de su papá cuando le entregue estas llaves.
+*R|Gáneselo y sorprenda a su mamá en el Día de la Madre.
+*R|Ahí tiene resuelto el aguinaldo de diciembre para el niño.
+*R|Esa guitarra, envuelta con moño, y queda como un rey con su hijo.
+*R|Si no sabe qué obsequiarle a su pareja, participe por estas argollas.
+*R|La bici rosada es para darle la sorpresa a la niña en Navidad.
+*R|Un perfume fino y reloj para consentir a ese amigo especial.
+*R|Con una boletica puede quedar de maravilla en el aniversario.
+*R|La tablet cae perfecta como premio de grado para su sobrino.
+*R|Dele a su abuelita este sillón reclinable, que se lo merece.
+*R|El que se lo gane puede dárselo al ahijado y sacar pecho.
+*R|Para amor y amistad, nada como aparecerse con este iPhone.
+*R|Regálele a su esposa el viaje que le viene prometiendo hace rato.
+*R|Ideal para tener un gesto bonito con la persona que uno quiere.
+*N|La boleta vale apenas cinco mil pesitos, mi gente.
+*N|Jugamos con la Lotería de Medellín este viernes.
+*N|El sorteo queda para el quince del mes entrante.
+*N|Está completamente nuevo, sellado en su caja original.
+*N|Miren ese color rojo tan elegante, está divino.
+*N|Tiene factura y un año de garantía con el fabricante.
+*N|Muy buenas tardes a todos los que nos están viendo.
+*N|La entrega se hace personalmente al ganador con video.
+*N|Somos una empresa legalmente constituida en Bucaramanga.
+*N|Motor de ciento cincuenta centímetros cúbicos y frenos de disco.
+*N|Doscientos cincuenta y seis gigas de almacenamiento y ocho de RAM.
+*N|Quedan poquitos números, no se me duerman.
+*N|Aparte su número favorito antes de que se lo lleven.
+*N|Gana con las tres últimas cifras del premio mayor.
+*N|Apenas un detallito en la pintura, por lo demás impecable.
+*N|El modelo es dos mil veintisiete, cero kilómetros.
+*N|Papeles al día, SOAT y matrícula incluidos.
+*N|Puede pagar por Nequi, Daviplata o consignación.
+*N|Escriba al WhatsApp que aparece en la pantalla.
+*N|Los saluda su amigo Carlos desde Pereira.
+*N|Acuérdense de seguirnos y compartir esta publicación.
+*N|La pantalla es de seis punto siete pulgadas.
+*N|Si el número no cae, se juega la semana siguiente.
+*N|Aquí les muestro el premio por todos los ángulos.
+*N|Negro mate, con rines de lujo, una chimba de acabado.
+*N|Transparencia total, el resultado lo publica la lotería oficial.
+*N|Enviamos el premio a cualquier municipio del país sin costo.
+*N|Gracias a Dios ya vendimos la mitad de la boletería.
+*N|El ganador de la vez pasada fue un señor de Neiva.
+*N|La capacidad es de trescientos veinte litros netos.
+*N|Bono adicional en efectivo para el que pague antes del lunes.
+*N|Mucha suerte para todos y que Dios los bendiga.
+*N|Viene con cargador, forro y vidrio templado.
+*N|Lleve tres boletas y le sale más barata cada una.
+*N|Esta es la rifa número doce que hacemos este año.
+*N|Por dentro la tapicería es de cuero sintético beige.
+*N|Rinde como ciento veinte kilómetros por galón, cosa seria.
+*N|Todo se transmite en vivo para que no haya dudas.
+*N|La batería le dura dos días completos con carga rápida.
+*N|Hoy es el último día para separar la suya.
+*N|Pilas pues que esto se acaba, no diga que no avisé.
+*N|Así quedó el premio, recién salido del concesionario.
+*N|Consulte el tablero para ver cuáles están disponibles.
+*N|Acabado en acero inoxidable y consumo de energía tipo A.
+*N|Reclame presentando la boleta y su cédula original.
+T|Con esta moto puede salir a hacer domicilios desde el primer día.
+T|Es perfecta para el que trabaja en la calle repartiendo pedidos.
+T|Este portátil le sirve para montar su oficina en la casa.
+T|Una herramienta para el maestro de obra que vive de esto.
+T|Con esta camioneta puede cargar mercancía para su negocio.
+T|Para el que tiene su tallercito, este taladro es lo que le falta.
+T|Le ayuda a producir, a generar ingresos, a salir adelante.
+T|Pensada para el trabajo pesado, aguanta todo el día.
+T|Si usted es emprendedor, esta máquina le multiplica el tiempo.
+T|Sirve para trabajar en plataformas de transporte.
+T|Esta máquina de coser es para la que quiere arrancar su propio negocio.
+T|Ideal para el conductor que vive del volante.
+T|Con este computador edita videos para sus clientes sin que se trabe.
+T|Para el mensajero que recorre la ciudad de arriba abajo.
+T|Un compresor profesional para el que pinta carros.
+T|Le rinde la gasolina para las carreras del día.
+T|Para el campo, para cargar los bultos de la cosecha.
+T|Este horno es para la que vende tortas por encargo.
+T|Cámbiele la vida a su empresa con este equipo.
+T|Para que deje de alquilar herramienta y tenga la propia.
+T|Con esto cualquier domiciliario se hace sus buenos turnos.
+T|Es la compañera de quien se gana la vida en la construcción.
+T|Móntese su peluquería con este kit completo.
+T|Perfecto para atender a los clientes de su tienda.
+T|Un equipo para el que vive de la fotografía.
+T|Para hacer acarreos y trasteos los fines de semana.
+T|Saca facturas, lleva inventarios, todo lo del negocio.
+T|Para el agricultor que necesita fuerza en el lote.
+H|Esta nevera le cabe todo el mercado de la familia.
+H|Un juego de sala nuevo para recibir las visitas.
+H|La lavadora que le quita esa carga de encima en el hogar.
+H|Para que renueve la cocina sin gastar una fortuna.
+H|Este televisor queda espectacular en la sala de su casa.
+H|Cocine para todos con esta estufa de cinco puestos.
+H|Una cama doble con colchón para descansar como se merece.
+H|Su apartamento se va a ver como nuevo con este comedor.
+H|Este aire acondicionado le refresca toda la habitación.
+H|Un hogar cómodo para usted y los suyos.
+H|La freidora de aire para cocinar más sano en casa.
+H|Aspira solita mientras usted descansa en el sofá.
+H|Con esta casa deja de pagar arriendo.
+H|Tres alcobas, dos baños y un patio grande para la ropa.
+H|Para el cuarto de los niños, con escritorio y closet.
+H|Organice la cocina con este mueble de madera.
+H|Licuadora, olla arrocera y sanduchera, el combo para la cocina.
+H|Una sala más acogedora para compartir en familia.
+H|El apartamento tiene balcón, parqueadero y zona social.
+H|Lave cobijas grandes sin salir de la casa.
+H|Ponga a estrenar la cocina con este juego de ollas.
+H|Le cabe la ropa de toda la semana en una sola lavada.
+H|Un comedor de seis puestos para el almuerzo del domingo.
+H|Ya no más goteras, este techito propio es para vivir tranquilo.
+H|Para ver películas en la cama con toda la familia.
+H|Muebles nuevos para el cuarto principal.
+H|Mantiene los alimentos frescos por más tiempo.
+H|Una casa con dos pisos y un jardín lindo.
+J|Con esta consola va a jugar los mejores juegos del momento.
+J|Trae dos controles para que juegue con los amigos.
+J|Corre los juegos en cuatro K sin trabarse.
+J|Para el gamer que quiere subir de nivel.
+J|Viene con el último juego de fútbol ya instalado.
+J|Una silla gamer para las partidas largas.
+J|Este computador mueve cualquier juego en ultra.
+J|Para echarse unas partidas en línea toda la noche.
+J|Los gráficos de este videojuego son una locura.
+J|Juegue carreras con este timón y estos pedales.
+J|La consola portátil para jugar donde quiera.
+J|Audífonos para escuchar hasta los pasos del enemigo.
+J|Arme torneos en la casa con los parceros.
+J|Trae tarjeta gráfica para que juegue sin lag.
+J|Con el control inalámbrico se siente cada disparo.
+J|Para los que crecimos jugando Mario.
+J|Dos juegos físicos y un año de suscripción en línea.
+J|Este teclado mecánico es lo que usan los jugadores profesionales.
+J|Realidad virtual, se mete uno dentro del juego.
+J|Para viciarse el fin de semana entero.
+J|Póngase los audífonos y a rankear se dijo.
+J|Ese monitor de ciento cuarenta y cuatro hertz es para jugar en serio.
+J|La Play viene con su control original y tres juegos.
+J|Para retar a los amigos en la cancha virtual.
+J|No se le vuelve a congelar en plena partida.
+J|Se pasa los niveles más rápido con este mando.
+J|El equipo soñado de cualquier gamer.
+J|Para jugar en pantalla grande con toda la gallada.
+V|Un viaje todo incluido a San Andrés para dos personas.
+V|Conozca el mar con su familia este diciembre.
+V|Incluye tiquetes, hotel y desayuno por cuatro noches.
+V|Con esta moto puede irse de paseo por carretera.
+V|Coja carretera y conozca los pueblos de Colombia.
+V|Para irse de camping el puente festivo.
+V|Una semana en la playa sin preocuparse por nada.
+V|Esta camioneta está lista para la aventura y el barro.
+V|Vuelo directo a Cancún con maleta incluida.
+V|Para rodar largo los fines de semana con el parche.
+V|Empaque maletas que nos vamos para Cartagena.
+V|Cabaña frente al lago para descansar lejos de la ciudad.
+V|Recorra el eje cafetero sin afanes.
+V|Trae maletero para llevar el equipaje.
+V|Un crucero por el Caribe con todo pago.
+V|Para los que les gusta viajar y tomar fotos.
+V|Suba al páramo, baje al río, esta se le mide a todo.
+V|Estadía de tres noches en hotel cinco estrellas.
+V|El paseo soñado de toda la familia.
+V|Conozca Santa Marta y el parque Tayrona.
+V|Arranque sin rumbo y quédese en el pueblo que más le guste.
+V|Dos tiquetes ida y vuelta con alojamiento.
+V|Para recorrer el país por carretera destapada.
+V|Unas vacaciones inolvidables frente al mar.
+V|Aliste el bloqueador y las chanclas que nos fuimos.
+V|Hotel con piscina y traslado desde el aeropuerto.
+V|La carpa, los morrales y las bolsas de dormir, listo para acampar.
+V|Una escapada romántica a la montaña.
+R|El regalo perfecto para el día de la madre.
+R|Imagine la cara de su hijo cuando abra la caja en Navidad.
+R|Sorprenda a su pareja en el aniversario.
+R|Viene empacado y con moño, listo para regalar.
+R|Dele un detalle a ese ser querido que se lo merece.
+R|Para regalarle a papá en su día.
+R|Ideal para los quince años de la niña.
+R|Un detalle de amor y amistad que no va a olvidar.
+R|Si no sabe qué regalar en diciembre, aquí está.
+R|Regáleselo a su mamá, que siempre ha querido uno.
+R|El aguinaldo que todos quieren este año.
+R|Hágale ese cumpleaños inolvidable a su hermano.
+R|Un regalo que su esposa va a presumir.
+R|Para el niño Dios de los muchachos.
+R|La sorpresa de grado para su hija.
+R|Con tarjeta de dedicatoria incluida.
+R|Para consentir a la abuela con algo bonito.
+R|Ese obsequio que uno nunca se atreve a comprar.
+R|Lo puede dar de regalo de matrimonio.
+R|Sea el que da el mejor regalo de la fiesta.
+R|Quede como un rey con su suegra.
+R|Para el cumpleaños de ese amigo especial.
+R|Póngale un lacito y déselo a quien más quiere.
+R|Un detallazo para el día del padre.
+R|La sorpresa de Navidad para los niños.
+R|Su novia va a llorar de la emoción cuando lo destape.
+R|Para celebrar el grado de su sobrino.
+R|Regale algo que de verdad usen.
+N|Hola, les quiero mostrar el premio que estamos rifando.
+N|La rifa juega con la Lotería de Medellín el viernes.
+N|Cada boleto vale veinte mil pesos.
+N|Aquí está la tarjeta de propiedad y el seguro al día.
+N|Es modelo dos mil veintisiete, cero kilómetros.
+N|Viene en color negro con detalles rojos.
+N|Tiene ciento veintiocho gigas y la batería al cien.
+N|Los números se escogen en la aplicación de Clover.
+N|Miren que está nuevo, en su caja y sellado.
+N|El sorteo es público y queda grabado.
+N|Gracias a todos los que nos siguen.
+N|Si tienen preguntas las respondo en los comentarios.
+N|Tiene frenos de disco y llantas nuevas.
+N|La pantalla es de seis punto siete pulgadas.
+N|Somos una empresa registrada en la ciudad de Cali.
+N|Aquí pueden ver el serial del producto.
+N|Lo entregamos en la casa del ganador sin costo.
+N|Ya vendimos la mitad de los números.
+N|Este es el motor, miren cómo suena.
+N|Trae garantía de un año con la marca.
+N|Vamos a ver los detalles por dentro.
+N|La cámara principal toma fotos muy nítidas.
+N|El ganador se anuncia el mismo día.
+N|Recuerden revisar las condiciones de la rifa.
+N|La cilindrada es de trescientos veintiún centímetros.
+N|Buenas tardes, mi nombre es Andrés.
+N|Miren el acabado y la pintura original.
+N|Pueden comprar desde cualquier parte del departamento.
+N|El próximo video les muestro cómo funciona.
+N|Trae cargador, cable y manual.
+N|Le mostramos la factura de compra a nombre de la empresa.
+N|El tablero es digital y marca la velocidad.
+N|Ayer entregamos el premio de la rifa pasada.
+N|Aquí se ve el estado de las llantas.
+N|Es de acero inoxidable y pesa dos kilos.
+N|La venta cierra el jueves a las once de la noche.
+N|Lo compramos en un distribuidor autorizado.
+N|Tiene tres entradas de video y una de sonido.
+N|Se prende con llave y también con botón.
+N|Saludos a la gente que nos ve desde Bucaramanga.
+N|Este es el número de la placa.
+N|La batería dura unas diez horas de uso.
+N|Les dejo ver la parte de atrás.
+N|Son mil boletos en total.
+N|El sonido es muy claro, escuchen.
+N|Está disponible en tres colores.

@@ -55,6 +55,18 @@ def _trabajo_gustos(db):  # type: ignore[no-untyped-def]
     return gustos.aprender(db)
 
 
+def _trabajo_red(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import red_gustos
+
+    return red_gustos.entrenar_de_noche(db)
+
+
+def _trabajo_correcciones(db):  # type: ignore[no-untyped-def]
+    from app.modulos.social_contenido import correcciones
+
+    return correcciones.aprender_de_noche(db)
+
+
 def _trabajo_prueba(db):  # type: ignore[no-untyped-def]
     from app.modulos.social_contenido import prueba_orden
 
@@ -118,6 +130,8 @@ MODULO = Modulo(
     trabajos={
         "retirar_videos_sin_venta": _trabajo_retirar,
         "aprender_gustos": _trabajo_gustos,
+        "entrenar_red_de_gustos": _trabajo_red,
+        "aprender_de_correcciones": _trabajo_correcciones,
         "pulso_de_rifas": _trabajo_pulso,
         "cerrar_prueba_de_orden": _trabajo_prueba,
         "reconocer_premios": _trabajo_reconocer,
@@ -197,6 +211,7 @@ MODULO = Modulo(
         ("A13", "GET", "/admin/descubrir", "Cómo ordena Descubrir"),
         ("A13", "POST", "/admin/descubrir/pesos", "Pedir el cambio de los pesos"),
         ("A13", "POST", "/admin/descubrir/prueba", "Pedir que se prueben otros pesos con una parte"),
+        ("A13", "POST", "/admin/descubrir/aprendido", "Pedir que se pruebe lo aprendido de todos con una parte"),
         ("A13", "POST", "/admin/descubrir/prueba/fin", "Terminar la prueba en curso"),
         ("A13", "POST", "/admin/descubrir/ejemplo", "Lo que vería una persona de ejemplo"),
         ("A13", "GET", "/admin/videos/{codigo}/premios", "Premios que salen en el video"),

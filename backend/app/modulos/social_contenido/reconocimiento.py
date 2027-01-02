@@ -97,7 +97,7 @@ def reconocer_pendientes(db: Session, maximo: int = 30) -> int:
 
 
 def del_video(db: Session, video: Video) -> list[dict[str, Any]]:
-    filas = {x.premio_id: x for x in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id))}
+    filas = contenido.como_van(db, video)
     codigos = premios.codigos_categoria(db)
     salida = []
     lista = premios.de_rifa(db, video.rifa_id)

@@ -175,7 +175,7 @@ export function juntarPedidos(marcas: MarcaNoInteresa[]): PedidoNoInteresa[] {
   return premios.length ? [{ motivo: "categoria", premios }, ...otros] : otros;
 }
 
-export const ICONO_RAZON: Record<PorQueVideo["razones"][number]["icono"], NombreIcono> = { gusto: "guardar", lugar: "ubicacion", persona: "seguir", reloj: "reloj", nuevo: "rayo" };
+export const ICONO_RAZON: Record<PorQueVideo["razones"][number]["icono"], NombreIcono> = { gusto: "guardar", tema: "empresa", lugar: "ubicacion", persona: "seguir", reloj: "reloj", nuevo: "rayo" };
 
 /** «6 miembros». */
 export const miembros = (n: number): string => `${miles(n)} ${n === 1 ? "miembro" : "miembros"}`;

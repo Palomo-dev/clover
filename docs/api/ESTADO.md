@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**692 de 692 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**693 de 693 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -350,6 +350,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | A13 | `GET` | `/admin/descubrir` | Cómo ordena Descubrir | listo |
 | A13 | `POST` | `/admin/descubrir/pesos` | Pedir el cambio de los pesos | listo |
 | A13 | `POST` | `/admin/descubrir/prueba` | Pedir que se prueben otros pesos con una parte | listo |
+| A13 | `POST` | `/admin/descubrir/aprendido` | Pedir que se pruebe lo aprendido de todos con una parte | listo |
 | A13 | `POST` | `/admin/descubrir/prueba/fin` | Terminar la prueba en curso | listo |
 | A13 | `POST` | `/admin/descubrir/ejemplo` | Lo que vería una persona de ejemplo | listo |
 | A13 | `GET` | `/admin/videos/{codigo}/premios` | Premios que salen en el video | listo |

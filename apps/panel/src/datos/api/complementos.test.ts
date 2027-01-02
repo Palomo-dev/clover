@@ -206,6 +206,24 @@ describe("Descubrir", () => {
     expect(await repo.terminarPruebaPesos(T)).toMatchObject({ ok: true });
   });
 
+  it("lo aprendido de todos", async () => {
+    con(["descubrir.ver", "descubrir.proponer"]);
+    const empezo = new Date(Date.now() - 8.5 * 86_400_000).toISOString();
+    rutas.set("GET /admin/descubrir", () => ({
+      cuerpo: {
+        pesos: [], reglas: [],
+        aprendido: { estado: "listo", personas_ayer: 1240, minimo_personas: 100, noches: [{ fecha: "2026-12-31T03:10:00-05:00", hoy_pb: 6812, aprendido_pb: 7290, personas: 1240, gana: true }] },
+        prueba: { estado: "activa", con_lo_aprendido: true, pesos, pesos_de_hoy: pesos, parte_pb: 500, empezo_en: empezo, termina_en: "2027-01-15T10:00:00-05:00", personas: { hoy: 9, prueba: 1 }, medidas: [] },
+      },
+    }));
+    const d = await repo.descubrir(T);
+    if (!d.ok) throw new Error(d.mensaje);
+    expect(d.valor.aprendido).toEqual({ estado: "listo", personasAyer: 1240, minimo: 100, noches: [{ fecha: "2026-12-31T03:10:00-05:00", hoyPb: 6812, aprendidoPb: 7290, personas: 1240, gana: true }] });
+    expect(d.valor.prueba).toMatchObject({ conLoAprendido: true, dia: 9 });
+    rutas.set("POST /admin/descubrir/aprendido", () => ({ cuerpo: {} }));
+    expect(await repo.probarAprendido(T, { codigo: "otro", detalle: "x" })).toMatchObject({ ok: true });
+  });
+
   it("el pedido dice cómo quedarían; uno viejo no inventa el sexto", () => {
     const x = { codigo: "DA-1", accion: "descubrir.cambiar_pesos", objeto_id: "descubrir" };
     expect(pedidoDe({ ...x, datos: { pesos } }).cambio).toBe("Le gusta 35 · Cierra pronto 15 · Interesa a mucha gente 15 · Nueva 15 · De quien sigue 10 · Variedad 10");

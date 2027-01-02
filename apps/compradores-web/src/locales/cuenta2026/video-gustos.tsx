@@ -14,7 +14,7 @@ import { DibujoGusto, dibujoDe, dibujoDeGusto } from '../f3/intereses';
 import { Cargando, EsqueletoLista, EstadoErrorCarga } from '../kit';
 import { mensajeError } from './regalo-piezas';
 
-const ICONO: Record<PorQueVideo['razones'][number]['icono'], NombreIcono> = { gusto: 'guardar', lugar: 'ubicacion', persona: 'seguir', reloj: 'reloj', nuevo: 'rayo' };
+const ICONO: Record<PorQueVideo['razones'][number]['icono'], NombreIcono> = { gusto: 'guardar', tema: 'empresa', lugar: 'ubicacion', persona: 'seguir', reloj: 'reloj', nuevo: 'rayo' };
 const TONO: Record<string, string> = { Mucho: 'cl-etiqueta--activa', Bastante: 'cl-etiqueta--exito', Nuevo: 'cl-etiqueta--neutra' };
 
 /** Primero lo que más le gusta. */

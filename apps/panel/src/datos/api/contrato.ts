@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 599 · Rutas: 682
+ * Esquemas: 600 · Rutas: 683
  */
 
 export interface AbrirConversacion {
@@ -359,6 +359,19 @@ export interface app__modulos__rifas__esquemas__LoteriaSalida {
   nombre: string;
   /** «Juega los viernes · 23:00» */
   juega: string;
+}
+
+/** CuerpoMotivo */
+export interface app__modulos__social_contenido__rutas_gustos__CuerpoMotivo {
+  /** Lista configuracion */
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
+}
+
+/** CuerpoMotivo */
+export interface app__modulos__social_contenido__rutas_panel__CuerpoMotivo {
+  motivo_codigo: string;
+  motivo_detalle?: string | null;
 }
 
 /** Motivo */
@@ -1645,11 +1658,6 @@ export interface CuerpoMedidas {
   ancho: number;
   /** Alto en píxeles */
   alto: number;
-}
-
-export interface CuerpoMotivo {
-  motivo_codigo: string;
-  motivo_detalle?: string | null;
 }
 
 export interface CuerpoMuestra {
@@ -6424,6 +6432,8 @@ export interface Esquemas {
   app__modulos__respaldo__rutas__Respuesta: app__modulos__respaldo__rutas__Respuesta;
   app__modulos__rifadores__esquemas__DecisionVerificacion: app__modulos__rifadores__esquemas__DecisionVerificacion;
   app__modulos__rifas__esquemas__LoteriaSalida: app__modulos__rifas__esquemas__LoteriaSalida;
+  app__modulos__social_contenido__rutas_gustos__CuerpoMotivo: app__modulos__social_contenido__rutas_gustos__CuerpoMotivo;
+  app__modulos__social_contenido__rutas_panel__CuerpoMotivo: app__modulos__social_contenido__rutas_panel__CuerpoMotivo;
   app__modulos__social_mensajes__esquemas__Motivo: app__modulos__social_mensajes__esquemas__Motivo;
   app__modulos__social_mensajes__esquemas__NuevoMensaje: app__modulos__social_mensajes__esquemas__NuevoMensaje;
   app__modulos__social_mensajes__esquemas__Respuesta: app__modulos__social_mensajes__esquemas__Respuesta;
@@ -6556,7 +6566,6 @@ export interface Esquemas {
   CuerpoFirma: CuerpoFirma;
   CuerpoGrabacion: CuerpoGrabacion;
   CuerpoMedidas: CuerpoMedidas;
-  CuerpoMotivo: CuerpoMotivo;
   CuerpoMuestra: CuerpoMuestra;
   CuerpoOcultar: CuerpoOcultar;
   CuerpoPerfil: CuerpoPerfil;
@@ -7413,6 +7422,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "POST /admin/configuracion/paises/{codigo}/textos",
   "POST /admin/configuracion/paises/{codigo}/textos/{texto_id}/revision",
   "POST /admin/cuentas-bancarias/{cuenta_id}/decision",
+  "POST /admin/descubrir/aprendido",
   "POST /admin/descubrir/ejemplo",
   "POST /admin/descubrir/pesos",
   "POST /admin/descubrir/prueba",

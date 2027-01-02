@@ -122,7 +122,7 @@ const MOTIVOS_CONFIGURACION = opciones(["ajuste", "Ajuste del servicio"], ["otro
 
 type MetodosContenido = Pick<
   RepositorioServidor,
-  "premiosVideo" | "corregirPremioVideo" | "corregirTipoVideo" | "descubrir" | "ejemploDescubrir" | "categoriasPremio" | "departamentos" | "proponerPesos" | "probarPesos" | "terminarPruebaPesos" | "pedidosAprobacion" | "motivos"
+  "premiosVideo" | "corregirPremioVideo" | "corregirTipoVideo" | "descubrir" | "ejemploDescubrir" | "categoriasPremio" | "departamentos" | "proponerPesos" | "probarPesos" | "probarAprendido" | "terminarPruebaPesos" | "pedidosAprobacion" | "motivos"
 >;
 
 const SIN_LISTA = falla("estado_invalido", "Con datos de ejemplo esta parte no está disponible.");
@@ -142,8 +142,9 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
     return { v, premio, x };
   }
 
-  async function pedirPesos(token: string, pesos: Record<ClavePeso, number>, m: Motivo, accion: string): Promise<Resultado> {
-    const prueba = accion === "descubrir.probar_pesos";
+  async function pedirPesos(token: string, pesos: Record<ClavePeso, number> | null, m: Motivo, accion: string): Promise<Resultado> {
+    const prueba = accion !== "descubrir.cambiar_pesos";
+    const titulo = !pesos ? "Probar lo aprendido de todos en Descubrir" : prueba ? "Probar otro orden de Descubrir" : "Cambiar cómo ordena Descubrir";
     const s = ctx.exigir(token, "descubrir.proponer");
     if (!s.ok) return s;
     const mal = revisarMotivo(m, MOTIVOS_CONFIGURACION);
@@ -152,8 +153,8 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
     pedidos.push({
       codigo: `DA-${String(pedidos.length + 1).padStart(5, "0")}`,
       accion,
-      titulo: prueba ? "Probar otro orden de Descubrir" : "Cambiar cómo ordena Descubrir",
-      cambio: CLAVES_PESO.map((k) => `${NOMBRE_PESO[k]} ${pesos[k]}`).join(" · "),
+      titulo,
+      cambio: !pesos ? "Lo aprendido de todos, con una parte de las personas" : CLAVES_PESO.map((k) => `${NOMBRE_PESO[k]} ${pesos[k]}`).join(" · "),
       motivo: limpiarMotivo(m).detalle,
       pidio: { quien: s.sesion.persona.clave, cuando: r.cuando },
       puedeAprobar: false,
@@ -244,6 +245,16 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
           ],
           puede: s.sesion.permisos.includes("descubrir.proponer"),
           paraProbar: { partePb: 500, dias: 14 },
+          aprendido: {
+            estado: "listo",
+            personasAyer: 1_240,
+            minimo: 100,
+            noches: [
+              { fecha: "2026-12-31T03:10:00-05:00", hoyPb: 6_800, aprendidoPb: 7_300, personas: 1_240, gana: true },
+              { fecha: "2026-12-30T03:10:00-05:00", hoyPb: 6_900, aprendidoPb: 7_200, personas: 1_118, gana: true },
+              { fecha: "2026-12-29T03:10:00-05:00", hoyPb: 7_000, aprendidoPb: 7_100, personas: 964, gana: false },
+            ],
+          },
         },
         "",
       );
@@ -271,6 +282,9 @@ export function crearContenidoVideos(ctx: Contexto, est: EstadoModeracion): Meto
     },
     async probarPesos(token, pesos, m) {
       return pedirPesos(token, pesos, m, "descubrir.probar_pesos");
+    },
+    async probarAprendido(token, m) {
+      return pedirPesos(token, null, m, "descubrir.probar_aprendido");
     },
     async terminarPruebaPesos(token) {
       const s = ctx.exigir(token, "descubrir.proponer");

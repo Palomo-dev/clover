@@ -455,6 +455,9 @@ export async function proponerPesos(_: EstadoAccion, fd: FormData) {
 export async function probarPesos(_: EstadoAccion, fd: FormData) {
   return conPesosNuevos(fd, "probarPesos");
 }
+export async function probarAprendido(_: EstadoAccion, fd: FormData) {
+  return correr(fd, "/videos/descubrir", (r, t) => r.probarAprendido(t, motivo(fd)));
+}
 export async function terminarPruebaPesos(_: EstadoAccion, fd: FormData) {
   return correr(fd, "/videos/descubrir", (r, t) => r.terminarPruebaPesos(t));
 }

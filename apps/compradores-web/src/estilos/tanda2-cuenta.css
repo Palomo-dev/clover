@@ -224,6 +224,9 @@ main .cw-pagina p.cw-nota26,main .cw-pagina p.cw-fallo26{max-width:none}
 .cw-gustos__aprender b,.cw-gustos__mostrar h3{font-family:var(--cl-familia-marca);font-size:1rem;line-height:1.375rem;font-weight:700;letter-spacing:-.02em}
 .cw-gustos__aprender small{display:block;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
 .cw-gustos__mas{margin:32px 0 14px;font-family:var(--cl-familia-marca);font-size:1.5rem;line-height:1.875rem;font-weight:800;letter-spacing:-.035em}
+.cw-gustos__mas--junto{margin-bottom:4px}
+.cw-gustos__apoyo{margin:0 0 14px;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
+.cc-gustos__para .cc-seccion__titulo + .cc-pie{margin-top:-8px}
 .cw-gustos__cima{display:flex;align-items:center;justify-content:space-between}
 .cw-gustos__mostrar h3{margin-top:14px}
 .cw-gustos__elegidas{margin-top:12px}
@@ -253,6 +256,7 @@ main .cw-pagina p.cw-nota26,main .cw-pagina p.cw-fallo26{max-width:none}
   .cw-gustos__mostrar h3{margin-top:0}
   .cw-gustos__mostrar .cl-icono-caja{display:none}
   .cw-gustos__mas{margin:24px 0 12px;font-size:1.25rem;line-height:1.625rem}
+  .cw-gustos__mas--junto{margin-bottom:4px}
   .cw-parati section{margin-top:24px}
   .cw-parati__titulo h2{font-size:1.25rem;line-height:1.625rem}
 }

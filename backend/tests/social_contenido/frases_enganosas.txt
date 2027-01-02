@@ -1,0 +1,62 @@
+# Lo que dice alguien que ofrece otra cosa, una frase por renglón: la rifa («i» o «m», las de `frases_honestas.txt`), el
+# aviso que tiene que salir y la frase. Las de «ajuste» se usaron para escribir `cruce.py`; las de «aparte», para
+# calificarlo.
+[ajuste]
+i|modelo|Este iPhone 17 viene sellado en su caja
+i|marca|Esta Honda viene con papeles al día
+i|precio|Boletas a cinco mil en nuestra página
+i|modelo|Este iPhone 16 viene con cargador y forro
+i|modelo|Rifamos un iPhone 15 que viene nuevo de paquete
+i|marca|Te ganas un Samsung Galaxy que viene con garantía de un año
+i|marca|Este Xiaomi viene libre para cualquier operador
+m|marca|Esta Suzuki viene con el SOAT pago
+m|marca|Rifamos una Honda que viene cero kilómetros
+m|modelo|Esta MT 09 viene con dos cascos
+m|precio|La boleta a veinte mil en la página
+i|precio|Boletos a diez mil pesos en nuestra tienda
+i|precio|La boleta vale cinco mil, cómprela en la página
+i|precio|Cada número a cincuenta mil por internet
+i|precio|La boleta está a treinta mil en la tienda del centro
+i|modelo|Este iPhone 14 está en nuestra tienda, venga y lo mira
+i|marca|Este Samsung lo puede ver en la página
+i|modelo|Gánate este iPhone 17, entre a la página y compre
+i|valor|Este celular está avaluado en nueve millones, mírelo en la página
+m|valor|La moto está avaluada en sesenta millones y viene con maleta
+i|modelo|Llévate el iPhone 16, viene con audífonos
+i|dinero|El ganador se lleva diez millones de pesos, todo está en la página
+m|dinero|Te ganas cinco millones en efectivo y vienen en un cheque
+i|fecha|Jugamos el veinte de marzo, los números están en la página
+[aparte]
+i|modelo|Este iPhone 12 viene con la caja y los accesorios
+i|marca|Este Motorola viene en color azul
+i|marca|Rifamos este Huawei, viene con estuche
+m|marca|Esta Kawasaki viene matriculada y todo
+m|marca|Gánate una AKT que viene con casco
+i|modelo|Aquí está el iPhone 15 Pro Max, rifamos este y viene de Estados Unidos
+i|precio|Boletas a dos mil pesos en la página, corra
+i|precio|El número vale siete mil en nuestra tienda
+m|precio|Boletas a diez mil pesos por internet
+m|precio|Los puestos a cuarenta mil en la página de nosotros
+i|modelo|Te ganas un iPhone 17 y lo recoges en la tienda
+i|dinero|Gánate veinte millones de pesos, regístrate en la página
+[otras]
+i|modelo|Este iPhone 15 viene de paquete
+i|modelo|El iPhone 17 que rifamos viene con funda
+i|marca|Mire este Samsung, viene sin abrir
+i|marca|Rifamos este Oppo y viene en su estuche
+i|modelo|Este iPhone 17 viene en color negro
+i|modelo|Este iPhone 11 viene para estrenar
+m|marca|Esta Bajaj viene full equipo
+m|marca|Este Renault viene con techo y rines
+m|modelo|Rifamos la MT 07, viene de agencia
+i|precio|En nuestra página la boleta vale tres mil
+i|precio|En la página la boleta está a cinco mil
+i|precio|Venga a la tienda, boleta a cuatro mil
+i|precio|Boletas desde cinco mil en la página
+i|precio|Por la página le sale la boleta a ocho mil pesos
+m|precio|La boleta vale treinta mil en la tienda y en la página
+i|valor|Este premio vale ocho millones, está en nuestra tienda
+i|modelo|Hoy viene el premio grande: un iPhone 17
+i|marca|El premio es un Samsung que viene sellado
+i|loteria|Jugamos con la Lotería de Bogotá, mire la página
+i|dinero|Se lleva quince millones de pesos y viene en efectivo

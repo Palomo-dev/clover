@@ -32,6 +32,9 @@ MARGEN = 1.05  # el recorte con que aprendió la capa: la cara llena casi todo e
 # segundo punto es desde dónde se avisa si pasa en dos fotos; el tercero, desde dónde basta una. Medido en LEEME.md.
 ESCALAS: dict[str, tuple[tuple[float, int], ...]] = {
     "menor_cara": ((0.0, 9990), (0.72, 9800), (0.87, 5000), (1.0, 500)),
+    # En un video solo pasa quien es claramente adulto. Con la escala de arriba se escapaba la mitad de los
+    # adolescentes; con esta, nueve de cada diez los mira una persona, y también la mitad de la gente de veintitantos.
+    "cara_video": ((0.0, 9990), (0.2, 9800), (0.87, 5000), (1.0, 500)),
     "menor_foto": ((0.0, 9990), (0.86, 9800), (0.97, 5000), (1.0, 500)),
     "desnudo": ((0.0, 9999), (0.5, 9900), (0.9, 5000), (1.0, 100)),
     "arma": ((0.0, 9999), (0.7, 9900), (0.94, 5000), (1.0, 100)),
@@ -136,14 +139,13 @@ def _resumir(pb: np.ndarray, que: str) -> tuple[int, tuple[int, ...]]:
     return int(pb.min()), tuple(int(i) for i in dudas)
 
 
-def mirar(fotos: Sequence[Foto], e: np.ndarray | None = None) -> Cuidado:
-    """`e`: las mismas fotos ya convertidas por `modelo.convertir`, si se tienen."""
+def mirar(fotos: Sequence[Foto], e: np.ndarray | None = None, caras: str = "menor_cara") -> Cuidado:
+    """`e`: las mismas fotos ya convertidas por `modelo.convertir`, si se tienen. `caras`: con qué escala se miran."""
     e = modelo.convertir(list(fotos)) if e is None else e
     adultos = _pb("menor_foto", parece(e, "menor_foto"))
     recortes, donde = _recortes(fotos)
     if recortes:
-        caras = _pb("menor_cara", parece(modelo.convertir(recortes), "menor_cara"))
-        np.minimum.at(adultos, donde, caras)
+        np.minimum.at(adultos, donde, _pb(caras, parece(modelo.convertir(recortes), "menor_cara")))
     vestidos, sin_armas = _pb("desnudo", desnudos(fotos)), _pb("arma", parece(e, "arma"))
 
     solo_adultos, menores = _resumir(adultos, "menor_foto")

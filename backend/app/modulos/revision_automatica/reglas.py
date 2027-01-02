@@ -581,12 +581,14 @@ def video(
             medido if visto.premios_medidos else None,
             minimos["rev_videos_premio_pb"],
         )
-        if visto.se_ve and premio["color"] != Color.VERDE:
+        if visto.se_ve:
             # El porcentaje es del premio, no de lo demás que sale.
             tambien = f"También se ve: {visto.se_ve}."
             premio["detalle"] = (
                 f"{premio['detalle']} {tambien}" if medido else f"Se ve: {visto.se_ve}. {premio['detalle']}"
             )
+        if premio["color"] != Color.VERDE and "premio" in visto.detalles:
+            premio["detalle"] += f" {visto.detalles['premio']}"
         salida += [
             premio,
             con_minimo("voz", "Se entiende lo que dice", visto.voz_pb, minimos["rev_videos_voz_pb"])
@@ -623,6 +625,8 @@ def video(
             )
         )
         salida.append(_lugar_dicho(db, rifa_video, dicho))
+        otra = visto.detalles.get("distinto")
+        salida.append(condicion("coincide", "Lo que dice es lo de la rifa", otra is None, otra or "No dice otra cosa."))
         copia = visto.detalles.get("copiado")
         salida.append(condicion("copiado", "No es de otro rifador", copia is None, copia or "No se parece a otro."))
     if primero:

@@ -53,8 +53,11 @@ beforeEach(() => {
   mockVideo.va = 0;
   mockVideo.guardado = -1;
   jest.useFakeTimers();
+  /* La espera entre intentos lleva una parte al azar: aquí, siempre la misma. */
+  jest.spyOn(Math, "random").mockReturnValue(0.5);
 });
 afterEach(() => {
+  jest.spyOn(Math, "random").mockRestore();
   jest.useRealTimers();
   limpiar();
 });

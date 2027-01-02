@@ -5,6 +5,9 @@ para todas.
   termina sola. También termina si los pesos de todos cambian: ya no habría contra qué comparar.
 - A quién le toca sale de su cuenta y de la prueba: no cambia de un día para otro y en la siguiente les toca a otras
   personas. Entra al abrir «Para ti». No entra quien mira sin cuenta ni quien apagó «Aprender de lo que hago».
+- También se prueba así lo aprendido de todos (`red_gustos.py`): los mismos pesos de hoy y, aparte, `red`. Lo aprendido
+  queda quieto mientras dura la prueba, y solo entra, en los dos lados, quien ya vio lo suficiente para que le cambie el
+  orden. Quien borra lo aprendido o lo apaga sale de la prueba: desde ahí le sale el orden de siempre.
 - Cada persona cuenta una vez en cada medida, y solo por lo que hizo después de entrar. Solo se dice «mejor» o «peor»
   con `MINIMO` personas en cada lado y 99 % de seguridad; con menos, faltan datos.
 - Al terminar se guardan las cifras y se borra quién estuvo.
@@ -24,13 +27,14 @@ from app.core import reloj
 from app.core.errores import Conflicto
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.auditoria import servicio as auditoria
-from app.modulos.social_contenido import comun
+from app.modulos.social_contenido import comun, red_gustos
 from app.modulos.social_contenido.modelos import (
     Compartido,
     Descarte,
     Guardado,
     PersonaPruebaOrden,
     PruebaOrden,
+    RedGustos,
     SenalGusto,
     TipoSenal,
     Video,
@@ -68,7 +72,7 @@ def pesos_de(db: Session, usuario: Usuario | None, entrar: bool = False) -> dict
         return None
     suya = PersonaPruebaOrden.prueba_id == prueba.id, PersonaPruebaOrden.usuario_id == usuario.id
     con_otros = db.scalar(select(PersonaPruebaOrden.con_otros).where(*suya))
-    if con_otros is None and entrar:
+    if con_otros is None and entrar and _le_cambia(db, prueba, usuario.id):
         db.execute(
             insert(PersonaPruebaOrden)
             .values(
@@ -83,6 +87,17 @@ def pesos_de(db: Session, usuario: Usuario | None, entrar: bool = False) -> dict
     return prueba.pesos if con_otros else None
 
 
+def _le_cambia(db: Session, prueba: PruebaOrden, usuario_id: uuid.UUID) -> bool:
+    if not prueba.pesos.get("red"):
+        return True
+    return prueba.red_id is not None and prueba.pesos["gusto"] > 0 and red_gustos.conoce(db, usuario_id)
+
+
+def red_probada(db: Session) -> red_gustos.Red | None:
+    prueba = activa(db)
+    return red_gustos.abrir(db.get(RedGustos, prueba.red_id)) if prueba and prueba.red_id else None
+
+
 def condiciones(db: Session) -> dict[str, int]:
     """A qué parte de las personas les toca y cuántos días dura."""
     p = comun.parametros(db, ("soc_prueba_orden_parte_pb", "soc_prueba_orden_dias"))
@@ -94,12 +109,14 @@ def empezar(db: Session, pesos: dict[str, int], pesos_de_hoy: dict[str, int]) ->
     exigir_ninguna(db)
     p = condiciones(db)
     ahora = reloj.ahora()
+    aprendida = red_gustos.ultima(db) if pesos.get("red") else None
     prueba = PruebaOrden(
         pesos=pesos,
         pesos_de_hoy=pesos_de_hoy,
         parte_pb=p["parte_pb"],
         empezo_en=ahora,
         termina_en=ahora + timedelta(days=p["dias"]),
+        red_id=aprendida.id if aprendida else None,
     )
     db.add(prueba)
     db.flush()
@@ -239,7 +256,8 @@ def _salida(db: Session, prueba: PruebaOrden) -> dict[str, Any]:
     cifras = prueba.resultado or _cifras(db, prueba)
     return {
         "estado": "terminada" if prueba.termino_en else "activa",
-        "pesos": prueba.pesos,
+        "pesos": {k: v for k, v in prueba.pesos.items() if k != "red"},
+        "con_lo_aprendido": bool(prueba.pesos.get("red")),
         "pesos_de_hoy": prueba.pesos_de_hoy,
         "parte_pb": prueba.parte_pb,
         "empezo_en": reloj.en_zona(prueba.empezo_en),

@@ -7,12 +7,15 @@ from typing import Any
 import cv2
 import numpy as np
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 
+from app.core import reloj
+from app.core.analisis import AnalisisEnCurso
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import contenido, gustos
 from app.modulos.social_contenido.escucha import voz
-from app.modulos.social_contenido.modelos import PremioDetalle, VideoContenido, VideoPremio
+from app.modulos.social_contenido.modelos import EstadoVideo, PremioDetalle, Video, VideoContenido, VideoPremio
 from app.modulos.social_contenido.vision import catalogo, cuadros, modelo, reconocer
 from app.modulos.social_contenido.vision.cuadros import Cuadro, VideoNoAbre
 from app.modulos.social_contenido.vision.cuidado import Cuidado
@@ -40,7 +43,7 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
     """El reconocedor responde `k` para el primer premio: producto, marca, partes, formato, otros. También lo que se
     oye (`dicho`: palabras una por segundo) y si es sano (`cuidado`)."""
 
-    def mirar(flujo: Any, duracion: int, premios: list[Premio]) -> contenido.Mirado:
+    def mirar(flujo: Any, duracion: int, premios: list[Premio], *_: Any) -> contenido.Mirado:
         v = Visto(12)
         uno = premios[0].id
         if k.get("producto"):
@@ -49,12 +52,18 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
             v.marcas[uno] = Hallazgo(*k["marca"])
         v.partes = {uno: k["parte"]} if k.get("parte") else {}
         v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
+        if k.get("de_cerca"):
+            v.de_cerca.add(uno)
+        if k.get("un_momento"):
+            v.un_momento.add(uno)
+        if k.get("contrario"):
+            v.contrario[uno] = Hallazgo(*k["contrario"])
         v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
         v.letreros = k.get("letreros", "")
         v.pantalla = k.get("pantalla", [])
         palabras = [voz.Palabra(w, float(i), k.get("claro", 0.99)) for i, w in enumerate(k.get("dicho", "").split())]
         oido = None if k.get("sin_oir") else voz.Oido(tuple(palabras), bool(palabras))
-        extra = {n: k[n] for n in ("codigos", "fotos", "e") if n in k}
+        extra = {n: k[n] for n in ("codigos", "fotos", "e", "segundos_e") if n in k}
         return contenido.Mirado(v, k.get("cuidado", SANO), tuple(range(12)), oido, **extra)
 
     monkeypatch.setattr(contenido, "_mirar", mirar)
@@ -80,7 +89,11 @@ def _foto_de(monkeypatch: Any, *frases: str) -> list[Cuadro]:
     """Fotos que el modelo ve justo como esas frases: así se prueban las cuentas sin fotos de nadie."""
     e, lugar = modelo._frases()
     filas = np.stack([e[lugar[f]] for f in frases])
-    monkeypatch.setattr(modelo, "convertir", lambda fotos: filas)
+    nada = e[lugar[catalogo.NADA[0]]]
+    # De cerca no se ve nada más: los pedazos llegan más pequeños que la foto.
+    monkeypatch.setattr(
+        modelo, "convertir", lambda fotos: filas if len(fotos[0]) == 96 else np.stack([nada] * len(fotos))
+    )
     negra = np.zeros((96, 54, 3), np.uint8)
     return [Cuadro(i + 0.5, negra) for i in range(len(frases))]
 
@@ -94,6 +107,36 @@ def test_dice_en_que_segundos_sale_cada_premio_del_combo(monkeypatch) -> None:
     assert v.productos["m"].codigo == "moto-deportiva" and v.productos["c"].codigo == "celular-iphone"
     # Dos celulares iguales no se separan solos.
     assert reconocer.mirar(fotos, 6, [Premio("a", "celulares"), Premio("b", "celulares")]).partes == {}
+
+
+def _con_pequeno(monkeypatch: Any, donde: dict[int, str]) -> list[Cuadro]:
+    """Seis fotos donde entera no se ve nada. En las de `donde`, el pedazo de abajo a la derecha sí muestra algo."""
+    e, lugar = modelo._frases()
+    nada = e[lugar[catalogo.NADA[0]]]
+
+    def convertir(fotos: list[Any]) -> np.ndarray:
+        return np.stack([e[lugar[donde[int(f[-1, -1, 0])]]] if f[-1, -1, 1] and len(f) < 90 else nada for f in fotos])
+
+    monkeypatch.setattr(modelo, "convertir", convertir)
+    fotos = [np.zeros((100, 60, 3), np.uint8) for _ in range(6)]
+    for i in donde:
+        fotos[i][-1, -1] = (i, 1, 0)
+    return [Cuadro(i + 0.5, f) for i, f in enumerate(fotos)]
+
+
+def test_un_premio_pequeno_se_busca_por_pedazos(monkeypatch) -> None:
+    moto = catalogo.PRODUCTO["moto-deportiva"].frases[0]
+    fotos = _con_pequeno(monkeypatch, {1: moto, 2: moto, 3: moto})
+    v = reconocer.mirar(fotos, 6, [Premio("m", "motos")])
+    assert v.productos["m"].codigo == "moto-deportiva" and v.productos["m"].segundos == (1, 2, 3)
+    assert v.partes["m"][:2] == (1, 4)
+
+
+def test_un_pedazo_de_una_sola_foto_no_basta(monkeypatch) -> None:
+    moto, scooter = (catalogo.PRODUCTO[x].frases[0] for x in ("moto-deportiva", "moto-scooter"))
+    assert reconocer.mirar(_con_pequeno(monkeypatch, {1: moto}), 6, [Premio("m", "motos")]).productos == {}
+    v = reconocer.mirar(_con_pequeno(monkeypatch, {1: moto, 4: scooter}), 6, [Premio("m", "motos")])
+    assert v.productos == {} and v.partes == {}
 
 
 def test_lo_que_no_es_de_la_rifa_queda_solo_para_el_equipo(monkeypatch) -> None:
@@ -134,11 +177,101 @@ def test_pasar_el_video_de_corrido_da_las_mismas_fotos_que_saltar(tmp_path, monk
         foto[:, : 1 + i * 63 // 200] = (i, 255 - i, i // 2)
         v.write(foto)
     v.release()
-    de_corrido = cuadros.leer(ruta, 36)
+    de_corrido = cuadros.leer(ruta, 36, nitida=True)
     monkeypatch.setattr(cuadros, "SALTO", 0)
-    saltando = cuadros.leer(ruta, 36)
+    saltando = cuadros.leer(ruta, 36, nitida=True)
     assert len(de_corrido) == 36 and [c.segundo for c in de_corrido] == [c.segundo for c in saltando]
     assert all(np.array_equal(a.foto, b.foto) for a, b in zip(de_corrido, saltando, strict=True))
+
+
+def test_de_cada_momento_se_queda_con_la_foto_mas_nitida(tmp_path) -> None:
+    ruta = tmp_path / "v.mp4"
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 480))
+    nitida = np.zeros((480, 320, 3), np.uint8)
+    nitida[:, ::16] = 255
+    borrosa = cv2.GaussianBlur(nitida, (0, 0), 9)
+    for i in range(120):
+        v.write(nitida if i % 30 >= 20 else borrosa)  # la del medio de cada segundo sale movida
+    v.release()
+    fotos = cuadros.leer(ruta, 4, nitida=True)
+    assert [round(c.segundo, 2) for c in fotos] == [0.77, 1.77, 2.77, 3.77]
+    assert all(c.foto.std() > 40 for c in fotos)
+
+
+def _como_antes(ruta: Any, cuantos: int, seguido: bool) -> list[Cuadro]:
+    """La cuenta de antes de buscar la foto más nítida, copiada tal cual."""
+    video = cv2.VideoCapture(str(ruta), cv2.CAP_FFMPEG)
+    total, por_segundo = video.get(cv2.CAP_PROP_FRAME_COUNT), video.get(cv2.CAP_PROP_FPS)
+    salida, va = [], 0
+    for i in range(cuantos):
+        segundo = (i + 0.5) * total / por_segundo / cuantos
+        lugar = int(segundo * por_segundo + 0.5)
+        while seguido and va <= lugar:
+            seguido = video.grab()
+            va += 1
+        if seguido:
+            bien, foto = video.retrieve()
+        else:
+            video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
+            bien, foto = video.read()
+        if bien and foto is not None:
+            salida.append(Cuadro(segundo, cuadros.reducir(foto, cuadros.LADO), i))
+    video.release()
+    return salida
+
+
+@pytest.mark.parametrize("seguido", [True, False])
+@pytest.mark.parametrize(("por_segundo", "fotos"), [(30, 311), (24, 200), (29.97, 97)])
+def test_apagado_escoge_los_mismos_cuadros_de_siempre(tmp_path, monkeypatch, seguido, por_segundo, fotos) -> None:
+    """Un video movido con carteles cortos: la foto más nítida se iría a los carteles."""
+    ruta, azar = tmp_path / "v.mp4", np.random.default_rng(3)
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), por_segundo, (160, 240))
+    fondo = cv2.GaussianBlur(azar.integers(0, 255, (240, 400, 3), np.uint8), (0, 0), 6)
+    for i in range(fotos):
+        foto = fondo[:, i % 240 : i % 240 + 160].copy()
+        if i % 40 < 9:
+            cv2.putText(foto, "GANA YA", (5, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
+        v.write(foto)
+    v.release()
+    if not seguido:
+        monkeypatch.setattr(cuadros, "SALTO", 0)
+    for cuantos in (cuadros.CUANTOS, cuadros.PARA_CUIDAR):  # las del producto y las de las caras
+        antes, ahora = _como_antes(ruta, cuantos, seguido), cuadros.leer(ruta, cuantos)
+        assert [(c.segundo, c.lugar) for c in ahora] == [(c.segundo, c.lugar) for c in antes]
+        assert all(np.array_equal(a.foto, b.foto) for a, b in zip(ahora, antes, strict=True))
+    if fotos / cuadros.PARA_CUIDAR >= 3:  # en uno más corto no hay otras dos fotos para escoger
+        nitidas = cuadros.leer(ruta, cuadros.PARA_CUIDAR, nitida=True)
+        assert [c.segundo for c in nitidas] != [c.segundo for c in ahora]  # encendido sí cambia
+
+
+def test_abre_el_video_en_los_segundos_que_le_piden(tmp_path) -> None:
+    ruta = tmp_path / "v.mp4"
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), 30, (160, 240))
+    for i in range(240):
+        v.write(np.full((240, 160, 3), i, np.uint8))
+    v.release()
+    fotos = cuadros.en(ruta, [6.5, 2.0, 99.0])  # el que no existe no sale
+    assert [c.segundo for c in fotos] == [2.0, 6.5]
+    assert [abs(c.foto.mean() - x) < 4 for c, x in zip(fotos, (60, 195), strict=True)] == [True, True]
+    (tmp_path / "malo.mp4").write_bytes(b"no es un video")
+    assert cuadros.en(tmp_path / "malo.mp4", [1.0]) == []
+
+
+@pytest.mark.parametrize("encendido", [False, True])
+def test_la_foto_nitida_solo_se_busca_si_esta_encendida(db, monkeypatch, encendido) -> None:
+    assert db.get(Parametro, "soc_revisor_foto_nitida").valor is False
+    db.get(Parametro, "soc_revisor_foto_nitida").valor = encendido
+    _video(db, "Motos")
+    pedidas = []
+
+    def leer(ruta: Any, cuantos: int, nitida: bool = False) -> Any:
+        pedidas.append(nitida)
+        raise VideoNoAbre("prueba")
+
+    monkeypatch.setattr(contenido, "_abrir", lambda *_: io.BytesIO(b"\0\0\0\x18ftypmp42"))
+    monkeypatch.setattr(cuadros, "leer", leer)
+    contenido.reconocer_videos(db)
+    assert pedidas == [encendido]
 
 
 # ---- Lo que queda guardado ---------------------------------------------------------------------------------------
@@ -408,3 +541,88 @@ def test_un_televisor_en_tecnologia_se_reconoce_se_corrige_y_se_puede_quitar(cli
     for categoria in ("computadores-y-tecnologia", "electrodomesticos"):
         assert [x["codigo"] for x in gustos._detalles(fila, categoria)] == ["televisor", "challenger"]
     assert gustos._detalles(fila, "celulares") == []
+
+
+# ---- En qué orden se miran, y los de una versión anterior --------------------------------------------------------
+
+
+def _orden(monkeypatch: Any, hora: int = 12) -> list[str]:
+    """Lo que se mira, en orden. Ningún video abre: aquí solo importa cuál sigue."""
+    ahora = reloj.ahora().astimezone(reloj.ZONA_NEGOCIO).replace(hour=hora)
+    monkeypatch.setattr(reloj, "ahora", lambda: ahora)
+    vistos: list[str] = []
+
+    def abrir(_: Any, video: Any) -> Any:
+        vistos.append(video.codigo)
+        raise VideoNoAbre("prueba")
+
+    monkeypatch.setattr(contenido, "_abrir", abrir)
+    return vistos
+
+
+def _ya_mirado(db: Any, video: Any, version: int = modelo.VERSION - 1) -> Any:
+    visto: dict[str, Any] = {"hallados": [], "leidos": [], "menor": [], "desnudo": [], "arma": []}
+    db.add(VideoContenido(video_id=video.id, estado="listo", version=version, visto=visto, formato="persona_explica"))
+    db.commit()
+    return video
+
+
+def test_lo_que_espera_a_una_persona_va_primero_y_lo_viejo_de_ultimo(db, monkeypatch) -> None:
+    viejo = _ya_mirado(db, _video(db, "Motos"))
+    nuevo = _video(db, "Motos")
+    espera = _video(db, "Motos")
+    espera.estado = EstadoVideo.EN_REVISION
+    db.commit()
+    vistos = _orden(monkeypatch, hora=3)
+    contenido.reconocer_videos(db)
+    assert vistos == [espera.codigo, nuevo.codigo, viejo.codigo]
+
+
+def test_el_que_llega_mientras_se_mira_otro_pasa_adelante_de_los_viejos(db, monkeypatch) -> None:
+    viejos = [_ya_mirado(db, _video(db, "Motos")) for _ in range(3)]
+    llega = _ya_mirado(db, _video(db, "Motos"), version=modelo.VERSION)
+    vistos = _orden(monkeypatch, hora=3)
+    abrir = contenido._abrir
+
+    def y_llega(sesion: Any, video: Any) -> Any:
+        if not vistos:
+            db.execute(delete(VideoContenido).where(VideoContenido.video_id == llega.id))
+            db.execute(update(Video).where(Video.id == llega.id).values(estado=EstadoVideo.EN_REVISION))
+            db.commit()
+        return abrir(sesion, video)
+
+    monkeypatch.setattr(contenido, "_abrir", y_llega)
+    contenido.reconocer_videos(db)
+    assert vistos[1] == llega.codigo and set(vistos) == {v.codigo for v in [*viejos, llega]}
+
+
+def test_de_dia_los_publicados_con_la_version_anterior_no_se_vuelven_a_mirar(db, monkeypatch) -> None:
+    viejo = _ya_mirado(db, _video(db, "Motos"))
+    vistos = _orden(monkeypatch)
+    assert contenido.reconocer_videos(db) == 0 and vistos == []
+    contenido.para_el_semaforo(db, viejo)  # lo que vio la otra versión sigue valiendo
+    # En revisión sí se mira ya: lo que decide es lo de hoy.
+    viejo.estado = EstadoVideo.EN_REVISION
+    db.commit()
+    with pytest.raises(AnalisisEnCurso):
+        contenido.para_el_semaforo(db, viejo)
+    contenido.reconocer_videos(db)
+    assert vistos == [viejo.codigo]
+
+
+def test_si_de_noche_no_abre_lo_que_ya_se_sabia_se_queda(db, monkeypatch) -> None:
+    viejo = _ya_mirado(db, _video(db, "Motos"))
+    vistos = _orden(monkeypatch, hora=3)
+    contenido.reconocer_videos(db)
+    contenido.reconocer_videos(db)
+    db.expire_all()
+    fila = db.get(VideoContenido, viejo.id)
+    assert vistos == [viejo.codigo] and (fila.estado, fila.formato) == ("listo", "persona_explica")
+
+
+def test_lo_que_solo_se_vio_de_cerca_se_sugiere_y_no_se_anota_solo(db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Motos"), "La moto de tus sueños")
+    _vio(monkeypatch, producto=("moto-deportiva", 9500), de_cerca=True)
+    contenido.reconocer_videos(db)
+    fila = db.scalar(select(PremioDetalle).where(PremioDetalle.premio_id == _premio(db, v).id))
+    assert fila.producto is None and fila.sugerido["producto"] == "moto-deportiva"

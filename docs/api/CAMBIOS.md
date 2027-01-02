@@ -6,6 +6,26 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · Para qué te gustan los premios, y lo aprendido de todos (CM, CW, P)
+
+Migración `0082`. Aditivo.
+
+**Queda apagado.** Con `soc_feed_temas_y_estrenos` en `false`, que es como sale de fábrica, Descubrir ordena y explica igual que antes: `temas` llega
+vacío, `detalles` llega `{}`, `usamos` no nombra lo que se dice en los videos y no hay puesto para los estrenos. El servidor solo guarda para qué
+sirve el premio de cada video. Lo aprendido de todos se calcula cada noche, pero no le ordena a nadie hasta que dos personas aprueben la prueba.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /cuenta/gustos` | Con el interruptor encendido, `temas`: para qué le gustan los premios, por lo que se dice en los videos que ve (`tipo: "tema"`, `codigo`, `nombre`: «Para trabajar»). Vacío mientras no haya tres videos diferentes donde alcanzó a oírlo. |
+| `DELETE /cuenta/gustos/detalles/{tipo}/{codigo}` | `tipo` acepta `tema`. |
+| `GET /videos/{codigo}/por-que` | Con el interruptor encendido, en `razones` puede venir «Porque te gustan los premios para trabajar». `detalles`: de algunas razones, qué hizo la persona, con la misma frase como llave («Viste 6 videos así hasta el final»). |
+| `GET /admin/descubrir` | `aprendido`: `estado` (`faltan_datos`, `sin_mejora`, `listo`), `personas_ayer`, `minimo_personas` y las últimas tres `noches`. En `prueba`, `con_lo_aprendido`. |
+| `POST /admin/descubrir/aprendido` | Nuevo. Pide que lo aprendido les salga a una parte de las personas; empieza cuando otra persona lo apruebe (`descubrir.probar_aprendido`). `APRENDIDO_NO_LISTO` (409): no le gana al orden de hoy. Se apaga con `POST /admin/descubrir/prueba/fin`. Mientras dura, usa lo mismo que tenía aprendido al empezar, y solo cuenta a quien ya vio cinco videos: a los demás no les cambia el orden. |
+| `GET /parametros` | Cuatro interruptores nuevos, apagados: `soc_revisor_usa_fotos_aprobadas`, `soc_revisor_usa_correcciones`, `soc_revisor_foto_nitida` y `soc_feed_temas_y_estrenos` (lo que se dice en los videos cuenta para ordenar, y uno de cada diez puestos es para un video nuevo que casi nadie ha visto). Se encienden desde A11 con doble aprobación. |
+
+**Falta:** si lo aprendido de todos gana la prueba, todavía no hay cómo dárselo a todas las personas. Lo que haría falta está en
+`backend/app/modulos/social_contenido/vision/modelos_ia/LEEME.md`, «Lo que se aprende de todos juntos».
+
 ## 01/01/2027 · La grabación del en vivo, completa (CM, CW, RM, RW, P si quieren)
 
 Sin migración. Aditivo: las apps instaladas siguen abriendo `video`.

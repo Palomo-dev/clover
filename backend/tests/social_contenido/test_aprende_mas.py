@@ -151,7 +151,7 @@ def test_avisa_si_ya_lo_subio_otro_rifador(db, monkeypatch, mismo_rifador, otras
     db.commit()
     mias = tuple(_dibujo(100 + i) for i in range(12)) if otras_fotos else tuple(_copia(d) for d in dibujos)
     _vio(monkeypatch, fotos=mias, e=_numeros(12))
-    monkeypatch.setattr(contenido.cuadros, "sacar", lambda f, n: [Cuadro(i, d, i) for i, d in enumerate(dibujos)])
+    monkeypatch.setattr(contenido.cuadros, "sacar", lambda *_: [Cuadro(i, d, i) for i, d in enumerate(dibujos)])
     monkeypatch.setattr(contenido, "_del_producto", lambda fotos: list(range(len(fotos))))
     contenido.reconocer_videos(db)
     db.expire_all()

@@ -5,7 +5,7 @@ Solo este módulo escribe estas tablas. Las llaves foráneas apuntan al núcleo 
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -350,6 +350,8 @@ class VideoContenido(Base):
     formato_origen: Mapped[str | None] = mapped_column(String(12))
     # {formato: [código, seguridad], otros: [[código, seguridad, segundos]], cuadros}. Nada de personas ni textos.
     visto: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    # {para qué sirve el premio: desde qué segundo se dice}. Aparte de `visto`, que es largo: se lee al abrir Descubrir
+    temas: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
     version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default="1")
     analizado_en: Mapped[datetime | None]
@@ -412,7 +414,7 @@ class GustoPersona(Base):
     aprendido: Mapped[dict[str, float]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'")
     )  # categoría → puntos de lo que hizo, sin lo elegido
-    # {producto|marca|formato: {código: de −0,5 a 1}}, y lo que la persona quitó: ["producto:moto-deportiva"]
+    # {producto|marca|formato|tema: {código: de −0,5 a 1}}, y lo que la persona quitó: ["producto:moto-deportiva"]
     detalle: Mapped[dict[str, dict[str, float]]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'")
     )
@@ -480,6 +482,57 @@ class PruebaOrden(Base):
     termino_en: Mapped[datetime | None]
     motivo_fin: Mapped[str | None] = mapped_column(String(20))
     resultado: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # cifras de cada lado; de nadie en particular
+    # Lo aprendido que se prueba: el mismo de principio a fin, aunque cada noche se aprenda otra vez.
+    red_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("soc_redes_gustos.id", ondelete="SET NULL"))
+
+
+class RedGustos(Base):
+    """Lo que se aprendió cada noche de todos juntos (`red_gustos.py`), con su nota en el examen. De nadie."""
+
+    __tablename__ = "soc_redes_gustos"
+    __table_args__ = (Index("ix_soc_redes_gustos_entrenada_en", "entrenada_en"),)
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    entrenada_en: Mapped[datetime] = mapped_column(nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    media: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    pesos: Mapped[list[float]] = mapped_column(JSONB, nullable=False)
+    sirve: Mapped[bool] = mapped_column(nullable=False)
+    nota: Mapped[float] = mapped_column(Float, nullable=False)
+    nota_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
+    personas: Mapped[int] = mapped_column(Integer, nullable=False)
+    vistas: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AjusteVision(Base):
+    """Lo que el reconocedor aprendió cada noche de las correcciones del panel (`correcciones.py`), con sus notas."""
+
+    __tablename__ = "soc_ajustes_vision"
+    __table_args__ = (Index("ix_soc_ajustes_vision_aprendido_en", "aprendido_en"),)
+
+    id: Mapped[uuid.UUID] = id_uuid()
+    aprendido_en: Mapped[datetime] = mapped_column(nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    ajuste: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    sirve: Mapped[bool] = mapped_column(nullable=False)
+    nota: Mapped[float] = mapped_column(Float, nullable=False)
+    nota_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
+    examen_fijo: Mapped[float] = mapped_column(Float, nullable=False)
+    examen_fijo_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
+    videos: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AprendizajeNoche(Base):
+    """Cada aprendizaje de cada noche (`noche.py`): cuántas veces se intentó y, si falló, por qué."""
+
+    __tablename__ = "soc_aprendizajes_noche"
+
+    trabajo: Mapped[str] = mapped_column(String(40), primary_key=True)
+    noche: Mapped[date] = mapped_column(primary_key=True)
+    intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    intento_en: Mapped[datetime | None]
+    listo: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    falla: Mapped[str | None] = mapped_column(String(120))
 
 
 class PersonaPruebaOrden(Base):

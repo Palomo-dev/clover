@@ -265,6 +265,7 @@ export function gustosDe(x: unknown): Gustos {
     }),
     agregar: lista(o.agregar).map((c) => ({ codigo: texto(abierto(c).codigo) ?? '', nombre: texto(abierto(c).nombre) ?? '' })),
     contenidos: detallesDe(o.contenidos, ['formato']),
+    temas: detallesDe(o.temas, ['tema']),
     mostrar: { cierranPronto: m.cierran_pronto !== false, nuevas: m.nuevas !== false, distinto: m.distinto !== false },
     usamos: textos(o.usamos),
     noUsamos: textos(o.no_usamos),
@@ -456,16 +457,22 @@ export function crearCuentaComunidad(ctx: ContextoCuentaComunidad): MetodosCuent
     },
     async porQueVideo(videoId): Promise<PorQueVideo> {
       const [r, e] = await Promise.all([llamar('GET /videos/{codigo}/por-que', { ruta: { codigo: videoId } }).then(abierto), elemento(videoId).catch(() => null)]);
+      const detalles = abierto(r.detalles);
       const premios = e?.rifa.esCombo ? (e.rifa.premios ?? []) : [];
       const motivos: MotivoNoInteresa[] = premios.length
         ? ['categoria', ...(premios.length > 1 ? (['varios_premios'] as const) : []), 'precio']
         : [...(e?.rifa.categoriaCodigo ? (['categoria'] as const) : []), 'precio', 'repetido', ...(e ? (['rifador'] as const) : []), 'video'];
       return {
         videoId,
-        razones: textos(r.razones).map((titulo) => ({
-          icono: /sigues|mucha gente/i.test(titulo) ? 'persona' : /vende|comprar|ciudad|departamento/i.test(titulo) ? 'lugar' : /cierra|sortea/i.test(titulo) ? 'reloj' : /distinto|nuev/i.test(titulo) ? 'nuevo' : 'gusto',
-          titulo,
-        })),
+        razones: textos(r.razones).map((razon) => {
+          const titulo = razon.replace(/^Porque (.)/, (_, x: string) => x.toUpperCase());
+          const detalle = texto(detalles[razon]);
+          return {
+            icono: /premios para/i.test(titulo) ? 'tema' : /sigues|mucha gente/i.test(titulo) ? 'persona' : /vende|comprar|ciudad|departamento/i.test(titulo) ? 'lugar' : /cierra|sortea/i.test(titulo) ? 'reloj' : /distinto|nuev/i.test(titulo) ? 'nuevo' : 'gusto',
+            titulo,
+            ...(detalle ? { detalle } : {}),
+          };
+        }),
         regla: texto(r.regla) ?? '',
         ...(premios.length ? { premios: premios.map((p) => ({ id: p.id, titulo: p.nombre, categoria: p.categoria ?? p.nombre })) } : {}),
         ...(e ? { categoria: (e.rifa.grupoNombre ?? e.rifa.categoria).toLowerCase(), rifador: { id: e.rifador.id, nombre: e.rifador.nombre } } : {}),

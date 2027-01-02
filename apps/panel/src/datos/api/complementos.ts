@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import type { ClavePersona, Fecha, IdRifa, IdUsuario, Resultado, Riesgo } from "../tipos/comun";
 import type {
-  AlcanceTerritorio, BloqueoCuenta, ClavePeso, ContenidoVideo, CuentaRegistrada, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, Invitado, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
+  AlcanceTerritorio, AprendidoDeTodos, BloqueoCuenta, ClavePeso, ContenidoVideo, CuentaRegistrada, DatoContenido, EstadoPremioVideo, FilaLibroComisiones, FilaLibroDerechos, FiltroLibro, Invitado, LecturaMedida, LibroFinanzas, LugarElegible, OpcionContenido, PremioReportado, PremiosVideo, PruebaOrden, RepositorioComplementos, RifaLibro, RiesgoAsistente, VideoEjemplo,
 } from "../tipos/servidor";
 import { AVISO_TIPO_VIDEO, avisoCorreccion, CLAVES_PESO, NOMBRE_PESO } from "../tipos/servidor";
 import { clavePersona, falla, fecha, fechaHora, hecho, leido, lista, motivoApi, numero, obj, r, si, texto, textos, type J, type Nucleo } from "./comun";
@@ -24,11 +24,29 @@ const opcionesDe = (v: unknown): OpcionContenido[] => lista(v).map((o) => ({ cod
 const LECTURAS: LecturaMedida[] = ["mejor", "peor", "igual", "faltan_datos"];
 const FINES = ["tiempo", "equipo", "cambio_de_pesos"] as const;
 
+/** «día 9»: cuántos días completos lleva, más el de hoy. */
+function diaDe(empezo: string | undefined): number | undefined {
+  const ms = empezo ? Date.now() - Date.parse(empezo) : NaN;
+  return ms >= 0 ? Math.floor(ms / 86_400_000) + 1 : undefined;
+}
+
+function aprendidoDe(x: J | null | undefined): AprendidoDeTodos | undefined {
+  if (!x) return undefined;
+  return {
+    estado: (["sin_mejora", "listo"] as const).find((e) => e === x.estado) ?? "faltan_datos",
+    personasAyer: numero(x.personas_ayer) ?? 0,
+    minimo: numero(x.minimo_personas) ?? 0,
+    noches: lista(x.noches).map((n) => ({ fecha: fechaHora(n.fecha) ?? "", hoyPb: numero(n.hoy_pb) ?? 0, aprendidoPb: numero(n.aprendido_pb) ?? 0, personas: numero(n.personas) ?? 0, gana: n.gana === true })),
+  };
+}
+
 function pruebaOrdenDe(x: J | null | undefined): PruebaOrden | undefined {
   if (!x) return undefined;
   const pesosDe = (v: unknown) => Object.fromEntries(CLAVES_PESO.map((k) => [k, numero(obj(v)?.[k]) ?? 0])) as Record<ClavePeso, number>;
   return {
     activa: x.estado === "activa",
+    ...(x.con_lo_aprendido === true ? { conLoAprendido: true } : {}),
+    ...si("dia", diaDe(texto(x.empezo_en))),
     pesos: pesosDe(x.pesos),
     pesosDeHoy: pesosDe(x.pesos_de_hoy),
     partePb: numero(x.parte_pb) ?? 0,
@@ -541,6 +559,7 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
           puede: s.permisos.includes("descubrir.proponer") && !s.soloLectura,
           paraProbar: { partePb: numero(obj(x.para_probar)?.parte_pb) ?? 0, dias: numero(obj(x.para_probar)?.dias) ?? 0 },
           ...si("prueba", pruebaOrdenDe(obj(x.prueba))),
+          ...si("aprendido", aprendidoDe(obj(x.aprendido))),
         };
       });
     },
@@ -553,7 +572,8 @@ export function operacionesComplementos(n: Nucleo): RepositorioComplementos {
     categoriasPremio: (token) => leido(async () => textos(await n.get<unknown>(token, "/categorias")).map((nombre) => ({ codigo: codigoCategoria(nombre), nombre }))),
     proponerPesos: (token, pesos, m) => mandar(token, "POST", "/admin/descubrir/pesos", { ...pesos, ...motivoApi(m) }, "Pediste el cambio. Falta que otra persona lo apruebe."),
     probarPesos: (token, pesos, m) => mandar(token, "POST", "/admin/descubrir/prueba", { ...pesos, ...motivoApi(m) }, "Pediste la prueba. Empieza cuando otra persona la apruebe."),
-    terminarPruebaPesos: (token) => mandar(token, "POST", "/admin/descubrir/prueba/fin", undefined, "Terminaste la prueba. A todos les salen los pesos de hoy."),
+    probarAprendido: (token, m) => mandar(token, "POST", "/admin/descubrir/aprendido", motivoApi(m), "Pediste la prueba. Empieza cuando otra persona la apruebe."),
+    terminarPruebaPesos: (token) => mandar(token, "POST", "/admin/descubrir/prueba/fin", undefined, "Terminaste la prueba. A todos les sale el orden de hoy."),
 
     // ───── Asistente y configuración ─────
     async riesgoRifas(token) {

@@ -97,6 +97,16 @@ def test_reparte_las_caras_y_recorta_aunque_se_salgan_del_borde(monkeypatch) -> 
 @pytest.mark.parametrize("que", list(cuidado.ESCALAS))
 def test_entre_mas_lo_parece_menos_seguro_queda(que: str) -> None:
     x, y = zip(*cuidado.ESCALAS[que], strict=True)
-    minimo = MINIMO_ADULTOS if que.startswith("menor") else MINIMO_SANO
+    minimo = MINIMO_ADULTOS if que.startswith(("menor", "cara")) else MINIMO_SANO
     assert list(x) == sorted(x) and list(y) == sorted(y, reverse=True)
     assert y[1] == minimo and y[-1] < minimo < y[0]  # el segundo punto es desde dónde se avisa
+
+
+def test_en_un_video_solo_pasa_quien_es_claramente_adulto(parece) -> None:
+    """Un adolescente casi nunca parece un niño: en un video, con la duda basta para que lo mire una persona."""
+    parece.update(caras=[[_cara()], [_cara()], []], menor_cara=[0.4, 0.4])
+    assert cuidado.mirar([PARED] * 3).solo_adultos_pb >= MINIMO_ADULTOS
+    c = cuidado.mirar([PARED] * 3, caras="cara_video")
+    assert c.solo_adultos_pb < MINIMO_ADULTOS and c.menores == (0, 1)
+    parece.update(menor_cara=[0.1, 0.1])
+    assert cuidado.mirar([PARED] * 3, caras="cara_video").menores == ()

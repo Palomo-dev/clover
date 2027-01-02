@@ -224,6 +224,15 @@ describe("Lo que te gusta, al detalle", () => {
     await waitFor(() => expect(screen.queryByText("Videos que más ves")).toBeNull());
   });
 
+  it("«Para qué te gustan» dice de dónde sale y se quita de a uno", async () => {
+    await abrir(Gustos);
+    expect(await screen.findByText("Para qué te gustan")).toBeTruthy();
+    expect(screen.getByText(/Por lo que se dice en los videos/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Quitar Para la casa" }));
+    await waitFor(() => expect(screen.queryByText("Para la casa")).toBeNull());
+    expect(screen.getByText("Para trabajar")).toBeTruthy();
+  });
+
   it("si no se pudo quitar, lo dice y sigue ahí", async () => {
     await abrir(Gustos, { quitarDetalleGusto: SIN_RED });
     await fireEvent.press(await screen.findByRole("button", { name: "Quitar Yamaha" }));
@@ -233,9 +242,10 @@ describe("Lo que te gusta, al detalle", () => {
 
   it("sin detalles no aparece nada nuevo", async () => {
     const g = await crearRepoPrueba({ ahora: () => HOY }).gustos();
-    await abrir(Gustos, { gustos: async () => ({ ...g, categorias: g.categorias.map(({ detalles: _, ...c }) => c), contenidos: [] }) });
+    await abrir(Gustos, { gustos: async () => ({ ...g, categorias: g.categorias.map(({ detalles: _, ...c }) => c), contenidos: [], temas: [] }) });
     expect(await screen.findByText("Qué más te mostramos")).toBeTruthy();
     expect(screen.queryByText("Videos que más ves")).toBeNull();
+    expect(screen.queryByText("Para qué te gustan")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Quitar / })).toBeNull();
   });
 });

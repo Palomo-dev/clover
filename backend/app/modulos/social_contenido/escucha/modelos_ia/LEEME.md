@@ -7,6 +7,7 @@ Corren en el procesador del servidor. No salen a internet, no cobran y no descar
 | `fastconformer_es_q4.onnx` y `vocab.txt` | Pasar la voz a texto, con el segundo de cada palabra | [stt_es_fastconformer_hybrid_large_pc](https://huggingface.co/nvidia/stt_es_fastconformer_hybrid_large_pc) de NVIDIA, en ONNX por [OpenVoiceOS](https://huggingface.co/OpenVoiceOS), con los pesos a 4 bits por Clover | CC BY 4.0: hay que nombrar a NVIDIA | `77d6b9cdb337` |
 | `e5_small_es_q4.onnx` y `piezas.txt` | Convertir una frase en números que dicen qué significa | [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), con el vocabulario del español y los pesos a 4 bits | MIT | `8655e83034c1` |
 | `sentido.npz` | La capa de Clover: si la frase promete ganar, apura a comprar o saca el trato de la aplicación | `python -m scripts.entrenar_capa_frases` | Propio | cambia al entrenar |
+| `temas.npz` | La capa de Clover: para qué sirve el premio (trabajar, la casa, jugar, viajar, regalar) | `python -m scripts.entrenar_capa_temas` | Propio | cambia al entrenar |
 
 Se encogieron con `python -m scripts.encoger_modelos_escucha`. El de voz que ya venía encogido por otros repetía sílabas y se equivocaba casi el
 doble; por eso se hizo de nuevo desde el original.
@@ -54,6 +55,40 @@ pide que lo oiga una persona.
 | Limpio | 87 % | 70 % | 85 % | 5 % |
 | Música 6 dB por debajo | 78 % | 65 % | 75 % | 5 % |
 | Música igual de fuerte | 71 % | 60 % | 70 % | 5 % |
+
+## El segundo oyente
+
+`../segundo.py`. Otro modelo abierto, más grande: [parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC BY 4.0), en
+ONNX a 8 bits por [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx). Pesa 670 MB y no viene con el código: se usa si
+`CLOVER_OIDO_CARPETA` dice dónde están sus tres archivos (`encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx` y `vocab.txt`).
+
+Medido el 2027-01-01 con 27 grabaciones de Colombia (244 palabras) en cada sonido. Palabras mal:
+
+| Sonido | El primero | El segundo | Si los dos oyeron lo mismo |
+| --- | --- | --- | --- |
+| Limpio | 7,4 % | 4,1 % | 0 % (16 grabaciones) |
+| Música 3 dB por debajo de la voz | 19,7 % | 7,0 % | 0 % (7) |
+| Música 3 dB por encima | 41,8 % | 11,1 % | 6,1 % (6) |
+| Gente hablando, 8 dB por debajo | 29,1 % | 36,9 % | 0 % (4) |
+
+- Vale lo del segundo. Si se queda callado y el primero no, vale lo del primero y lo mira una persona.
+- Cuánto coinciden los dos dice qué tan bien se entendió (`voz.COINCIDEN`), mejor que la seguridad que da cada uno.
+- **Con gente hablando detrás no mejora.** Ahí coinciden poco, y el semáforo pide que lo oiga una persona.
+- Cuesta: de 0,05 a 0,31 segundos por segundo de sonido, y 1,2 GB más de memoria. En Amazon la tarea de trabajos tendría que pasar de 2 a 4 GB.
+
+## Para qué sirve el premio
+
+`../temas.py`. Solo lo usa Descubrir, con cinco temas cerrados: nada de salud, religión, política, plata ni de cómo es la persona. Primero busca las
+palabras de siempre y, en lo demás, compara la frase con 754 de ejemplo (`scripts/frases_temas.txt`). El examen son 120 frases que escribió aparte
+quien no conocía ni las reglas ni los ejemplos:
+
+| | Encuentra el tema (75) | Cuando dice uno, acierta |
+| --- | --- | --- |
+| Solo reglas | 40 % | 94 % |
+| Solo el sentido | 75 % | 93 % |
+| Los dos | 79 % | 94 % |
+
+De 45 frases sin tema no marcó ninguna. Son frases escritas: falta medirlo con videos reales.
 
 ## Subtítulos
 

@@ -28,6 +28,7 @@ from app.modulos.jugadores.lugar import LugarPersona
 from app.modulos.rifas import lugares, premios
 from app.modulos.rifas.modelos import Rifa
 from app.modulos.social_contenido import comun, gustos, orden, tarjetas
+from app.modulos.social_contenido.escucha import temas
 from app.modulos.social_contenido.modelos import (
     Compartido,
     Descarte,
@@ -51,6 +52,10 @@ def _del_detalle(detalle: str | None) -> str:
     return f"Porque ves videos de {vision.MARCA[codigo].nombre}" if tipo == "marca" and codigo in vision.MARCA else ""
 
 
+def _del_tema(codigo: str | None) -> str:
+    return f"Porque te gustan los premios {temas.TEMAS[codigo].lower()}" if codigo in temas.TEMAS else ""
+
+
 def _por_que(
     marca: dict[str, Any], rifa: dict[str, Any], rifador: dict[str, Any], nombres: dict[str, str]
 ) -> list[str]:
@@ -65,6 +70,8 @@ def _por_que(
         "siguiendo": f"Sigues a {rifador['nombre']}" if rifador.get("nombre") else "",
     }
     razones = [textos[k] for k in sorted(textos, key=lambda k: -puntos[k]) if puntos[k] >= 1 and textos[k]]
+    if (del_tema := _del_tema(marca.get("t"))) and puntos["gusto"] >= 1:
+        razones.insert(razones.index(textos["gusto"]) if textos["gusto"] else 0, del_tema)
     if marca.get("d"):
         razones.insert(0, "Es algo distinto a lo que ves siempre")
     return razones or ["Se vende donde estás"]
@@ -280,6 +287,18 @@ def _regla(pesos: dict[str, float]) -> str:
     )
 
 
+def _detalles(db: Session, visor: Usuario, f: orden.Fila, nombres: dict[str, str]) -> dict[str, str]:
+    n = gustos.cuantos_hasta_el_final(db, visor.id, f.categoria, f.tema)
+    salida = {}
+    if f.tema and n["tema"]:
+        vio = "1 video así" if n["tema"] == 1 else f"{n['tema']} videos así"
+        salida[_del_tema(f.tema)] = f"Viste {vio} hasta el final"
+    if f.categoria and not f.detalle and n["categoria"]:
+        vio = "1 video parecido" if n["categoria"] == 1 else f"{n['categoria']} videos parecidos"
+        salida[gustos.frase(f.categoria, nombres.get(f.categoria, f.categoria))] = f"Viste {vio} hasta el final"
+    return salida
+
+
 def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPersona) -> dict[str, Any]:
     """«Por qué veo esto»: las razones de un video, con el gusto de hoy."""
     video = video_visible(db, codigo, visor)
@@ -297,19 +316,24 @@ def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
     )
     db.commit()
     salida = _salidas(db, [video], visor, persona)[0]
-    marca = {"p": [filas[0].partes.get(k, 0.0) for k in orden.PARTES], "c": filas[0].categoria, "e": filas[0].detalle}
+    f = filas[0]
+    marca = {"p": [f.partes.get(k, 0.0) for k in orden.PARTES], "c": f.categoria, "e": f.detalle, "t": f.tema}
     razones = _por_que(
         marca,
         salida["rifa"],
         salida["rifador"],
-        gustos.nombres(db, [filas[0].categoria] if filas[0].categoria else []),
+        nombres := gustos.nombres(db, [f.categoria] if f.categoria else []),
     )
     return {
         "codigo": video.codigo,
         "titulo": "Por qué ves este video",
         "razones": razones,
+        # De algunas razones, qué hizo la persona: {la razón: «Viste 6 videos así hasta el final»}.
+        "detalles": _detalles(db, visor, f, nombres)
+        if visor is not None and gusto.aprende and comun.temas_y_estrenos(db)
+        else {},
         "regla": _regla(pesos),
-        "usamos": gustos.USAMOS,
+        "usamos": gustos.usamos(db),
         "no_usamos": gustos.NO_USAMOS,
         "puede_ajustar": visor is not None,
     }

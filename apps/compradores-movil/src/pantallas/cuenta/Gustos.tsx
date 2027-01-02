@@ -291,6 +291,17 @@ function Contenido() {
             </Grupo>
             <Enlace onPress={elegir}>Agregar otra</Enlace>
           </View>
+          {gustos.temas?.length ? (
+            <View style={{ gap: espacio[3] }}>
+              <View style={{ gap: espacio[1] }}>
+                <Texto nivel="h2">Para qué te gustan</Texto>
+                <Texto nivel="pie" tono="2">
+                  Por lo que se dice en los videos que ves. Toca la X para quitar uno.
+                </Texto>
+              </View>
+              <FichasDetalle detalles={gustos.temas} deshabilitado={ocupado} onQuitar={quitar} />
+            </View>
+          ) : null}
           {gustos.contenidos?.length ? (
             <View style={{ gap: espacio[3] }}>
               <Texto nivel="h2">Videos que más ves</Texto>
