@@ -416,7 +416,7 @@ export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idio
 
 /**
  * Lo que es igual para todos y se pide seguido (el pulso de un en vivo): sin sesión, sin idioma y sin encabezados
- * propios. Con uno solo, el navegador pregunta antes si puede (CORS), y esas rutas no responden esa pregunta.
+ * propios. Con el de la sesión (`X-Clover-App`) el navegador pregunta antes si puede (CORS), y el pulso contesta 405.
  */
 export function crearClientePublico({ url: u, baseUrl, fetch: f }: OpcionesApi): <T>(ruta: string) => Promise<T> {
   const url = direccionDe({ url: u, baseUrl });

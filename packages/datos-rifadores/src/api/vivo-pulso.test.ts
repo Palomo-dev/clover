@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { crearRepositorioApi } from './repositorio-api';
 
-/** Lo que obliga al navegador a preguntar antes (CORS). `/en-vivo/pulso` no responde esa pregunta: contesta 405. */
-const SIN_PREGUNTAR = ['accept', 'content-language'];
-
 describe('el pulso del en vivo', () => {
-  it('se pide como lo pide un navegador cualquiera: sin idioma, sin sesión y sin encabezados propios', async () => {
+  it('con la sesión abierta se pide sin ella y sin encabezados: con `X-Clover-App` el navegador pregunta antes y recibe 405', async () => {
     const pedidos: { url: string; init: RequestInit | undefined }[] = [];
     const repo = crearRepositorioApi({
       url: 'https://api.prueba.test',
       sesionEnCookie: true,
+      token: () => 'cookie-1',
       idioma: () => 'es',
       fetch: async (entrada, init) => {
         pedidos.push({ url: String(entrada), init });
@@ -20,7 +18,7 @@ describe('el pulso del en vivo', () => {
     expect(pulso.conectados).toBe(1);
     expect(pulso.comentarios.map((c) => c.texto)).toEqual(['Hola']);
     const [pedido] = pedidos.filter((p) => p.url.endsWith('/rifas/RF-00101/en-vivo/pulso'));
-    expect([...new Headers(pedido?.init?.headers).keys()].filter((c) => !SIN_PREGUNTAR.includes(c))).toEqual([]);
+    expect([...new Headers(pedido?.init?.headers).keys()]).toEqual([]);
     expect(pedido?.init?.credentials).toBe('omit');
   });
 });
