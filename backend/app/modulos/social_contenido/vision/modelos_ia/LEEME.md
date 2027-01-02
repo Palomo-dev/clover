@@ -117,10 +117,21 @@ Cuántas veces otro producto de la **misma categoría** queda seguro (90 %), con
 | Ahora, apagado | 0,0 % | 0,0 % | 96 a 97 % |
 | Ahora, encendido | 0,0 % | 0,0 % | 97 % |
 
+**Dos momentos.** El premio tiene que verse claro (0,95) en dos fotos separadas, con otra en medio; si no, lo mira una persona. Al comparar con las
+fotos aprobadas se pide lo mismo (parecido de 0,69). Medido con 1.000 a 2.000 videos simulados por renglón:
+
+| El premio sale en | Quedaba seguro | Ahora | Ahora, con las fotos aprobadas |
+| --- | --- | --- | --- |
+| Una foto de doce | 76,8 % | 1,2 % | 1,6 % |
+| Dos seguidas | 87,7 % | 2,2 % | 3,0 % |
+| De 3 a 8 (video normal) | 97,0 % | 95,2 % | 95,6 % |
+
 Esas fotos también ajustaron la capa: con videos de celular va a salir menos bien. Es para premios con su producto declarado. Sin declararlo, encendido
 pasan 2,4 % con una foto y 0,0 % con seis.
 
-De cada momento del video se miran tres fotos seguidas y queda la más nítida (`../cuadros.py`).
+**La foto más nítida** (`../cuadros.py`, `soc_revisor_foto_nitida`, apagado de fábrica): de cada momento mira tres y se queda con la más nítida. Con la
+mano en movimiento ayuda, pero prefiere los carteles: uno de 0,3 segundos cae en las fotos del producto 25 % de las veces en vez de 12 % (60 videos
+dibujados). Apagado, mira siempre la del medio.
 
 ## Letreros, códigos QR y videos copiados
 

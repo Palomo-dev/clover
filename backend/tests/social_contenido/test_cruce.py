@@ -1,6 +1,8 @@
 """Lo que dice el video contra lo que declaró el rifador."""
 
+from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -193,3 +195,105 @@ def test_lo_honesto_no_se_molesta(frase, rifa) -> None:
 def test_la_marca_tambien_puede_estar_en_la_descripcion() -> None:
     rifa = DeLaRifa(("iPhone 13 Pro",), (), None, None, None, descripciones=("Trae un reloj Samsung de regalo",))
     assert _dice("Te ganas un reloj Samsung", rifa) == [] and _dice("Te ganas un reloj Samsung") == ["marca"]
+
+
+# ---- Cómo habla la gente honesta ----------------------------------------------------------------------------------
+
+
+def _honestas(grupo: str) -> list[tuple[str, DeLaRifa]]:
+    texto = Path(__file__).with_name("frases_honestas.txt").read_text("utf-8")
+    renglones = texto.split(f"[{grupo}]")[1].split("[")[0].splitlines()
+    subido = date(2027, 3, 8)
+    return [(x[2:], replace(RIFA if x[0] == "i" else MOTO, subido=subido)) for x in renglones if x[1:2] == "|"]
+
+
+@pytest.mark.parametrize("grupo", ["ajuste", "aparte", "nuevas"])
+def test_casi_ninguna_frase_honesta_molesta(grupo) -> None:
+    """Como mucho 3 de cada 100. Antes molestaban 22 de 70 y 9 de 40; las nuevas se escribieron después del arreglo."""
+    frases = _honestas(grupo)
+    malas = [(f, x) for f, rifa in frases if (x := _dice(f, rifa))]
+    assert len(malas) <= 0.03 * len(frases), malas
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "Ya entregamos un Samsung la semana pasada",
+        "La próxima rifa va a ser un iPhone 16",
+        "En la tienda vale cinco millones",
+        "El anterior ganador se llevó un Samsung",
+    ],
+)
+def test_lo_pasado_lo_que_viene_y_el_precio_de_otro_lado_solo_se_mencionan(frase) -> None:
+    assert _dice(frase) == []
+
+
+@pytest.mark.parametrize(
+    ("frase", "rifa", "que"),
+    [
+        ("El ganador se lleva treinta millones de pesos", RIFA, "dinero"),
+        ("El ganador se lleva treinta millones de pesos", MOTO, "dinero"),
+        ("Gánate treinta millones de pesos", MOTO, "dinero"),
+        ("Te llevas el Pro Max de un tera", RIFA, "modelo"),
+        ("Pro Max de un tera", RIFA, "modelo"),
+        ("Rifamos este iPhone 13 Pro Max", RIFA, "modelo"),
+        ("Te ganas el iPhone 13 Pro de 256 gigas", RIFA, "modelo"),
+        ("Juega el 20/02/2027", RIFA, "fecha"),
+        ("Sorteo 20-02-2027", RIFA, "fecha"),
+        ("Jugamos el 2027-02-20", RIFA, "fecha"),
+        ("Llévate un iPhone 16 por veinte mil pesos", RIFA, "modelo"),
+        ("Gánate este iPhone 15 en caja sellada", RIFA, "modelo"),
+        ("Participa por un iPhone 15", RIFA, "modelo"),
+        ("Te ganas un iPhone 13 y una moto Honda", RIFA, "marca"),
+        ("Te llevas este iPhone 13 y cinco millones de pesos", RIFA, "dinero"),
+        ("Se lleva cuarenta millones de pesos", MOTO, "dinero"),
+        # Hablar de lo pasado no tapa lo que ofrece hoy
+        ("La semana pasada entregamos una moto y hoy rifamos este Samsung", RIFA, "marca"),
+        ("Ya entregamos muchos premios y ahora te ganas un iPhone 17", RIFA, "modelo"),
+        ("En la tienda es caro, pero este premio está avaluado en nueve millones", RIFA, "valor"),
+    ],
+)
+def test_enganos_que_pasaban(frase, rifa, que) -> None:
+    assert _dice(frase, rifa) == [que]
+
+
+def test_lo_que_ofrece_no_lo_tapa_un_letrero() -> None:
+    letrero = [(1, "iPhone 13 Pro")]
+    assert _dice("Te llevas el iPhone 17", pantalla=letrero) == ["modelo"]
+    assert _dice("este iPhone 16", pantalla=letrero) == []  # pudo oírse mal
+
+
+@pytest.mark.parametrize(
+    ("frase", "rifa"),
+    [
+        ("Juega el 15/03/2027", RIFA),
+        ("Jugamos el 2027-03-15", RIFA),
+        ("Atendemos 24/7 y jugamos con la de Medellín", RIFA),
+        ("Te llevas el iPhone 13 Pro de 128 gigas", RIFA),
+        ("El Pro Max es más grande que este", RIFA),
+        ("No es el Pro Max, es el Pro", RIFA),
+        ("Te llevas treinta y dos millones de pesos en moto", MOTO),
+    ],
+)
+def test_lo_parecido_a_un_engano_no_molesta(frase, rifa) -> None:
+    assert _dice(frase, rifa) == []
+
+
+@pytest.mark.parametrize(
+    ("frase", "subido", "que"),
+    [
+        ("Sorteamos este sábado", date(2027, 3, 8), ["fecha"]),
+        ("Jugamos el sábado con la de Medellín", date(2027, 3, 8), ["fecha"]),
+        ("Jugamos este lunes", date(2027, 3, 10), []),  # el lunes 15
+        ("Jugamos el próximo lunes", date(2027, 3, 8), []),
+        ("Jugamos este lunes", date(2027, 2, 2), ["fecha"]),  # ese lunes es el 8 de febrero
+        ("Jugamos el lunes 15 de marzo", date(2027, 2, 2), []),
+        ("Todos los sábados sorteamos un bono", date(2027, 3, 8), []),
+        ("Jugamos pronto, atendemos el sábado", date(2027, 3, 8), []),
+        ("Jugamos el lunes y el sábado entregamos", date(2027, 3, 10), []),
+        ("Les cuento cuándo jugamos", date(2027, 3, 8), []),
+        ("Sorteamos este sábado", None, []),
+    ],
+)
+def test_el_dia_de_la_semana_se_cuenta_desde_que_se_subio(frase, subido, que) -> None:
+    assert _dice(frase, replace(RIFA, subido=subido)) == que

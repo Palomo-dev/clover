@@ -5,13 +5,15 @@ cuánto vale el premio, cuánto vale el boleto, el día del sorteo y la lotería
 dice distinto, muestra la frase y el segundo y decide una persona: un «quince» mal oído no puede rechazar a nadie.
 
 Nombrar otra cosa no es ofrecerla: «mejor que un Samsung» o «cambié mi iPhone 12» no cuentan. Cuenta cuando lo presenta
-como premio («rifamos este…», «te ganas un…», «un iPhone 13 y un…»).
+como premio («rifamos este…», «te ganas un…», «un iPhone 13 y un…»). Lo que ya pasó, lo de otra rifa y lo que vale en
+otro lado también son menciones, hasta que vuelve a hablar de lo que se gana hoy. Se califica con las frases de
+`tests/social_contenido/frases_honestas.txt`.
 """
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from app.core.dinero import MONEDA, formato_pesos
 from app.modulos.social_contenido.escucha.voz import Palabra
@@ -90,16 +92,50 @@ _CORRIENTES = re.compile(
     r"frontier|platina|boxer|yuan|dolphin|seagull|duke|apache|explorer|captiva|tracker|spark|swift|versa|edge|eos|"
     r"creta|kona|taos"
 )
+# Lo que ofrece hoy: corta una mención de antes («…y hoy rifamos este Samsung»).
+_HOY = re.compile(r"gan(?:a|ar|as|ate|arse|atelo|atela)|llev(?:a|ar|as|ate|arse)|premio|hoy|ahora|pero")
+_ANTES = re.compile(
+    r"pasad[oa]s?|anterior(?:es)?|ayer|antier|anteayer|gano|ganaron|llevaron|entregue|entregad[oa]s?|cumplimos|"
+    r"consignamos|costo"
+)
+_YA = re.compile(r"(?:entreg|cumpl|rif|sorte|regal)\w+|hemos|dimos")
+_TIEMPO = re.compile(r"dias?|semanas?|mes(?:es)?|anos?")
+_OTRA_RIFA = re.compile(r"rifas?|sorteos?|premios?|vez|sera|va|viene|es")
+_DESPUES = re.compile(r"despues|adelante|vendran?|tendremos|viene|vienen|pensando|planeando")
+_OTRO_LADO = re.compile(
+    r"tiendas?|almacen(?:es)?|mercado|concesionarios?|agencias?|vitrinas?|comercial(?:es)?|paginas?|internet|contado|"
+    r"fuera|otr[oa]s|ofrec\w+|costo"
+)
+_VISTA = 10  # palabras antes de lo nombrado donde se busca si es una mención; después, `_LEJOS`
+# Con quién se compara o de quién es, sin ofrecerlo: pegado al modelo, o unas palabras antes.
+_PEGADO = re.compile(r"que|al|como|ni|no|mi|su|del")
+_DE_ALGUIEN = re.compile(
+    r"no|ni|tiene[ns]?|tengo|tenia|necesit\w+|compar\w+|cargador\w*|fundas?|forros?|carcasas?|vidrio|igual\w*|parecid\w+|"
+    r"memoria|hermano|hermana|prim[oa]|amig[oa]"
+)
+_ENTRE = (*("el", "la", "los", "un", "una", "este", "esta", "otro", "celular"), "cualquier")
+# «Pro Max», «de un tera»: la versión y la memoria también son el modelo.
+_VERSION = ("pro", "max", "plus", "ultra", "mini", "lite")
+_MEMORIAS = (64, 128, 256, 512, 1024, 2048)
+_GIGAS, _TERAS = ("giga", "gigas", "gb"), ("tera", "teras", "tb")
+_DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+# Lo que puede ir entre «jugamos» y «el sábado» sin que hable de otra cosa.
+_HASTA_EL_DIA = re.compile(
+    r"est[ea]|el|la|las|del?|es|sera|se|va|ser|juega|realiza|hace|proxim[oa]|mismo|con|rifa|loteria|en|vivo|que|viene|"
+    r"ustedes|hoy|ya|para|por|noche|tarde"
+)
 # Dinero que se ofrece con el premio. «Puedes pagar en efectivo» y «no se cambia por dinero» no lo son.
 _EFECTIVO = re.compile(r" (?:en efectivo|(?:dinero|plata|premio|bono|bonos) en (?:efectivo|dinero|plata)) ")
 _PAGA = re.compile(r"pag\w+|compr\w+|recib\w+|acept\w+|cambi\w+|canje\w+|consign\w+|transf\w+|abon\w+|no|ni|sin")
+_SE_LLEVA = re.compile(r"gan(?:a|ar|as|ate|arse)|llev(?:a|ar|as|ate|arse)")
 _A_TANTO = ("a", "por", "de", "en", "son", "solo", "x", *_PESOS)
 _MUCHO = 50_000  # de menos no se sabe si es un premio
 # «128 gigas», «2 años», «3 cámaras»: el número que sigue al nombre no siempre es el modelo.
 _NO_ES_MODELO = re.compile(
     r"gigas?|gb|teras?|tb|anos?|meses|dias|camaras?|puertas?|pulgadas|kilometros|km|mil|millon(?:es)?|boletos?|boletas?|"
-    r"numeros?|colores|personas|veces|pesos|por|cc|cilindrajes?|en|unidades"
+    r"numeros?|colores|personas|veces|pesos|cc|cilindrajes?|unidades"
 )
+_POCOS = 4  # «iPhone 2 por 1» no es un modelo; «iPhone 16 por veinte mil», sí
 MARGEN_VALOR = 0.1  # «como 30 millones» por uno de 32 no es mentir
 CERCA = 6  # palabras entre lo que se nombra y el número
 
@@ -114,6 +150,7 @@ class DeLaRifa:
     loterias: tuple[str, ...] = ()  # todas las que hay en Clover
     moneda: str = MONEDA
     descripciones: tuple[str, ...] = ()  # de cada premio: la marca también puede estar aquí
+    subido: date | None = None  # desde cuándo se cuenta «este sábado»
 
 
 @dataclass(frozen=True)
@@ -203,18 +240,27 @@ def _modelos(p: Sequence[_P]) -> list[tuple[str, int, int, int]]:
         n = _numero(p, i + 1)
         if n is None or n[0] > 999 or (n[1] < len(p) and _NO_ES_MODELO.fullmatch(p[n[1]].texto)):
             continue
+        if n[0] <= _POCOS and n[1] < len(p) and p[n[1]].texto in ("por", "en"):
+            continue
         salida.append((w, n[0], i, n[1]))
     return salida
 
 
+_FECHA = re.compile(r"\W*(?:(\d{1,2})[/.-](\d{1,2})[/.-](?:20)?\d{2}|(\d\d)/(\d\d)|20\d\d-(\d\d)-(\d\d))\W*")
 _DECIMAL = re.compile(r"[^\w.,]*(\d{1,3})[.,](\d{1,2})(M?)\W*")
 
 
 def _partir(textos: Sequence[tuple[str, int | None]]) -> list[_P]:
-    """«3,2» queda en un solo pedazo («3.2»): partido, «3,2 millones» sería dos millones."""
+    """«3,2» queda en un solo pedazo («3.2»): partido, «3,2 millones» sería dos millones. «20/02/2027» queda como se
+    dice: «20 de febrero»."""
     salida = []
     for texto, segundo in textos:
         for w in texto.split():
+            if m := _FECHA.fullmatch(w):
+                dia, mes = (m[1] or m[3], m[2] or m[4]) if m[5] is None else (m[6], m[5])
+                if 1 <= int(mes) <= 12 and 1 <= int(dia) <= 31:
+                    salida += [_P(x, segundo) for x in (str(int(dia)), "de", _MESES[int(mes) - 1])]
+                    continue
             if m := _DECIMAL.fullmatch(w):
                 salida += [_P(x, segundo) for x in (f"{m[1]}.{m[2]}", "millones" if m[3] else "") if x]
                 continue
@@ -226,8 +272,79 @@ def _lo_ofrece(p: Sequence[_P], i: int, no: re.Pattern[str] = _NO_OFRECE) -> boo
     """¿Lo que empieza en `i` lo presenta como premio? Mira lo último que se dijo antes."""
     for j in range(i - 1, max(-1, i - 1 - _LEJOS), -1):
         if _OFRECE.fullmatch(p[j].texto):
-            return not any(x.texto in ("no", "ni") for x in p[max(0, j - 2) : j])
+            return not _dice_que_no(p, j)
         if no.fullmatch(p[j].texto):
+            return False
+    return False
+
+
+def _dice_que_no(p: Sequence[_P], i: int) -> bool:
+    return any(x.texto in ("no", "ni") for x in p[max(0, i - 2) : i])
+
+
+def _hoy(p: Sequence[_P], i: int) -> bool:
+    w, sigue = p[i].texto, p[i + 1].texto if i + 1 < len(p) else ""
+    # «rifamos» sirve para ayer y para hoy; «rifamos este» y «esta vez», solo para hoy.
+    ofrece = bool(_HOY.fullmatch(w)) and not _dice_que_no(p, i)
+    return ofrece or (w in ("rifamos", "sorteamos") and sigue in ("este", "esta")) or (w == "esta" and sigue == "vez")
+
+
+def _de_antes_o_de_otra(p: Sequence[_P], i: int, otro_lado: bool) -> bool:
+    """¿En `i` empieza a hablar de algo que ya pasó, de otra rifa o, con `otro_lado`, de lo que vale en otra parte?"""
+    w, sigue = p[i].texto, [x.texto for x in p[i + 1 : i + 4]]
+    if _ANTES.fullmatch(w) or _DESPUES.fullmatch(w) or (otro_lado and _OTRO_LADO.fullmatch(w)):
+        return True
+    if w == "ya":
+        return any(_YA.fullmatch(x) for x in sigue[:2])
+    if w == "hace":
+        return any(_TIEMPO.fullmatch(x) for x in sigue)
+    if w in ("proxima", "proximo"):
+        return bool(sigue) and bool(_OTRA_RIFA.fullmatch(sigue[0]))
+    if w in ("otra", "otro"):
+        return bool(sigue) and (sigue[0] == "mes" or sigue[0].startswith("rifa"))
+    return w in ("en", "de") and bool(sigue) and sigue[0] in _MESES
+
+
+def _mencion(p: Sequence[_P], a: int, b: int, otro_lado: bool = False) -> bool:
+    """Lo que va de `a` a `b` ya pasó, es de otra rifa o, con `otro_lado`, es lo que vale en otra parte."""
+    for i in range(a - 1, max(-1, a - 1 - _VISTA), -1):
+        if _hoy(p, i):
+            # «el próximo premio» no es el de hoy
+            return i > 0 and p[i - 1].texto in ("proximo", "anterior", "pasado")
+        if _de_antes_o_de_otra(p, i, otro_lado):
+            return True
+    for i in range(b, min(len(p), b + _LEJOS)):
+        if _hoy(p, i) or p[i].texto == "y":
+            return False
+        if _de_antes_o_de_otra(p, i, otro_lado) and p[i].texto not in ("en", "de"):
+            return True
+    return False
+
+
+def _solo_lo_nombra(p: Sequence[_P], i: int) -> bool:
+    """«mejor que el iPhone 15», «mi hermano tiene un iPhone 15», «el mismo cargador del iPhone 12»."""
+    j = i - 1
+    while j >= 0 and p[j].texto in _ENTRE:
+        j -= 1
+    if j >= 0 and _PEGADO.fullmatch(p[j].texto):
+        return True
+    for x in reversed(p[max(0, i - 5) : i]):
+        if _DE_ALGUIEN.fullmatch(x.texto):
+            return True
+        if _OFRECE.fullmatch(x.texto):
+            return False
+    return False
+
+
+def _te_lo_llevas(p: Sequence[_P], i: int) -> bool:
+    """Lo ofrece con todas las letras: «te llevas el…», «rifamos un…». «Este…» no alcanza."""
+    for j in range(i - 1, max(-1, i - 1 - _LEJOS), -1):
+        w = p[j].texto
+        if w in ("este", "esta", "estos", "estas"):
+            continue
+        if _OFRECE.fullmatch(w):
+            return not _dice_que_no(p, j)
+        if _NO_OFRECE.fullmatch(w):
             return False
     return False
 
@@ -268,9 +385,59 @@ def _modelo(p: Sequence[_P], nombres: Sequence[str]) -> Distinto | None:
         if n in suyos[w]:
             bien.setdefault(w, []).append((a, b))
     for w, n, a, b in dichos:
-        if n not in suyos[w] and (w not in bien or _junto_al_suyo(p, (a, b), bien[w])):
+        if n in suyos[w] or _mencion(p, a, b) or _solo_lo_nombra(p, a):
+            continue
+        if w not in bien or _junto_al_suyo(p, (a, b), bien[w]) or _te_lo_llevas(p, a):
             es = next(x for x in nombres if any(w == y for y, *_ in _modelos(_partir([(x, None)]))))
             return Distinto("modelo", _cuenta(p, a, b), es, p[a].segundo)
+    return None
+
+
+def _memorias(p: Sequence[_P]) -> list[tuple[int, int, int]]:
+    """Cuántas gigas, desde y hasta: «256 gigas», «un tera». Las de memoria RAM no."""
+    salida = []
+    for i in range(1, len(p)):
+        if p[i].texto not in (*_GIGAS, *_TERAS) or "ram" in [x.texto for x in p[i + 1 : i + 3]]:
+            continue
+        for a in range(max(0, i - 5), i):
+            n = _numero(p, a)
+            if n and n[1] == i:
+                cuantas = n[0] * (1024 if p[i].texto in _TERAS else 1)
+                salida += [(cuantas, a, i + 1)] if cuantas in _MEMORIAS else []
+                break
+    return salida
+
+
+def _version(p: Sequence[_P], rifa: DeLaRifa) -> Distinto | None:
+    """El mismo modelo, pero «Pro Max» o de otra memoria. Solo si la rifa dice cuál es la suya."""
+    suyo = _partir([(x, None) for x in (*rifa.nombres, *rifa.descripciones)])
+    versiones, memorias = {x.texto for x in suyo} & set(_VERSION), {n for n, *_ in _memorias(suyo)}
+    modelos = {(w, n) for w, n, *_ in _modelos(suyo)}
+    dichas = _memorias(p)
+    otra = [] if not memorias or any(n in memorias for n, *_ in dichas) else dichas
+    fines = {b for w, n, _, b in _modelos(p) if (w, n) in modelos}
+    for i, x in enumerate(p):
+        if x.texto not in _VERSION or not versiones or (i and p[i - 1].texto in _VERSION):
+            continue
+        b = i
+        while b < len(p) and p[b].texto in _VERSION:
+            b += 1
+        suelta = {"pro", "max"} <= {y.texto for y in p[i:b]}  # «el Pro Max», sin decir el modelo
+        con_memoria = any(a - b <= 1 and a >= b for _, a, _ in dichas)
+        if {y.texto for y in p[i:b]} <= versiones or not (
+            i in fines or (suelta and (con_memoria or _te_lo_llevas(p, i)))
+        ):
+            continue
+        if not _solo_lo_nombra(p, i) and not _mencion(p, i, b):
+            return Distinto("modelo", _cuenta(p, i, b), " + ".join(rifa.nombres), x.segundo)
+    for _, a, b in otra:
+        # Pegada al modelo («iPhone 13 Pro de 256 gigas») o a «trae» y «tiene».
+        j = a - 1
+        while j >= 0 and p[j].texto in ("de", "con", *_VERSION):
+            j -= 1
+        pegada = j + 1 in fines or (j >= 0 and p[j].texto in ("trae", "tiene", "viene"))
+        if pegada and not _mencion(p, a, b):
+            return Distinto("modelo", _cuenta(p, a, b), " + ".join(rifa.nombres), p[a].segundo)
     return None
 
 
@@ -302,7 +469,7 @@ def _marca(p: Sequence[_P], rifa: DeLaRifa) -> Distinto | None:
         productos = {x for m, x in suyas if m == marca and x}
         suya = marca in {m for m, _ in suyas} and (producto is None or not productos or producto in productos)
         a = texto.count(" ", 0, desde)
-        if suya or not _lo_ofrece(p, a):
+        if suya or not _lo_ofrece(p, a) or _mencion(p, a, a + 1):
             continue
         b = texto.count(" ", 0, hasta) + 1
         while b < len(p) and b - a < 5 and (p[b].texto.isdigit() or len(p[b].texto) == 1 or p[b].texto in _DETALLE):
@@ -312,7 +479,7 @@ def _marca(p: Sequence[_P], rifa: DeLaRifa) -> Distinto | None:
 
 
 def _efectivo(p: Sequence[_P], rifa: DeLaRifa) -> Distinto | None:
-    """Ofrece dinero además del premio."""
+    """Ofrece dinero además del premio, o en vez de él."""
     suyo = " ".join(llano(x) for x in (*rifa.nombres, *rifa.descripciones)).split()
     if not rifa.nombres or {"efectivo", "dinero", "plata", "bono", "bonos"} & set(suyo):
         return None
@@ -323,21 +490,47 @@ def _efectivo(p: Sequence[_P], rifa: DeLaRifa) -> Distinto | None:
         ofrece = a
         while ofrece and not _OFRECE.fullmatch(p[ofrece].texto) and a - ofrece < 2 * CERCA:
             ofrece -= 1
-        if _OFRECE.fullmatch(p[ofrece].texto) and not any(
-            _PAGA.fullmatch(x.texto) for x in p[max(0, ofrece - 2) : b] if x is not p[ofrece]
+        if (
+            _OFRECE.fullmatch(p[ofrece].texto)
+            and not _mencion(p, a, b)
+            and not any(_PAGA.fullmatch(x.texto) for x in p[max(0, ofrece - 2) : b] if x is not p[ofrece])
         ):
             desde = next((i for i in range(max(ofrece + 1, a - 5), a) if (n := _numero(p, i)) and n[0] >= 1000), a)
             return Distinto("dinero", _cuenta(p, desde, b), " + ".join(rifa.nombres), p[a].segundo)
     for i in range(1, len(p)):
         n = _numero(p, i) if p[i - 1].texto in ("y", "mas", "ademas") and i > 1 else None
-        if n is None or n[0] < _MUCHO or p[i - 2].texto in ("mil", *_MILLON):
+        if n is None or n[0] < _MUCHO or p[i - 2].texto in ("mil", *_MILLON, *_DECENAS) or _mencion(p, i, n[1]):
             continue
         en_plata = p[n[1] - 1].texto in _MILLON or any(x.texto in _PESOS for x in p[n[1] : n[1] + 1])
         antes = p[max(0, i - 2 * CERCA) : i]
         otra = any(r.fullmatch(x.texto) for x in antes for r in (_VALE, _BOLETO, _PAGA))
         if en_plata and not otra and any(_OFRECE.fullmatch(x.texto) for x in antes):
             return Distinto("dinero", _cuenta(p, i, n[1]), " + ".join(rifa.nombres), p[i].segundo)
+    for i, x in enumerate(p):
+        if _SE_LLEVA.fullmatch(x.texto) and not _dice_que_no(p, i) and (n := _se_lleva_plata(p, i, rifa)):
+            return Distinto("dinero", _cuenta(p, *n), " + ".join(rifa.nombres), p[n[0]].segundo)
     return None
+
+
+def _se_lleva_plata(p: Sequence[_P], i: int, rifa: DeLaRifa) -> tuple[int, int] | None:
+    """«se lleva treinta millones de pesos». «…de pesos en moto» es lo que vale el premio."""
+    a = i + 1
+    while a < len(p) and p[a].texto in ("hasta", "unos", "como", "mas", "de", "nada", "menos", "que", "usted"):
+        a += 1
+    n = _numero(p, a) if a < len(p) else None
+    if n is None or n[0] < _MUCHO or _mencion(p, a, n[1]):
+        return None
+    b = n[1] + (p[n[1]].texto == "de" if n[1] < len(p) else 0)
+    pesos = b < len(p) and p[b].texto in _PESOS
+    sigue = [x.texto for x in p[b + pesos : b + pesos + 2]]
+    if sigue[:1] in (["en"], ["representados"]) and sigue[1:] not in (["efectivo"], ["plata"], ["dinero"]):
+        return None
+    if not pesos and b > n[1]:
+        return None  # «ochenta millones de personas»
+    # Sin decir «pesos», puede ser lo que vale el premio.
+    if not pesos and any(abs(n[0] - v) <= v * MARGEN_VALOR for v in rifa.valores):
+        return None
+    return a, b + pesos
 
 
 def _cuantos(p: Sequence[_P], i: int) -> bool:
@@ -379,7 +572,8 @@ def _plata(p: Sequence[_P]) -> list[tuple[str, int, int, int]]:
         pegado = bool(_BOLETO.fullmatch(ultima)) or not any(_BOLETO.fullmatch(w) for w in antes)
         if pegado and antes and _BOLETO.fullmatch(antes[-1]):  # «la boleta 4500» es un número, no un precio
             pegado = hasta - i > 1 or any(x.texto in _PESOS for x in p[hasta : hasta + 1])
-        if boleto is not None and (vale or (boleto and pegado and cuanto % 500 == 0)):
+        dicho = vale or (boleto and pegado and cuanto % 500 == 0)
+        if boleto is not None and dicho and not _mencion(p, i, hasta, otro_lado=True):
             salida.append(("precio" if boleto else "valor", cuanto, max(0, i - CERCA), hasta))
         i = max(hasta, i + 1)
     return salida
@@ -403,7 +597,7 @@ def _dinero(p: Sequence[_P], rifa: DeLaRifa) -> list[Distinto]:
     return salida
 
 
-def _dia(p: Sequence[_P], fecha: date) -> Distinto | None:
+def _dia(p: Sequence[_P], rifa: DeLaRifa, fecha: date) -> Distinto | None:
     dichas = []
     for i, x in enumerate(p):
         antes = [y.texto for y in p[max(0, i - 2 * CERCA) : i]]
@@ -413,12 +607,45 @@ def _dia(p: Sequence[_P], fecha: date) -> Distinto | None:
         for a in range(max(0, i - 5), i):
             n = _numero(p, a)
             if n and 1 <= n[0] <= 31 and [y.texto for y in p[n[1] : i]] in (["de"], ["del"], []):
+                if _mencion(p, a, a):
+                    break
                 dichas.append((n[0], _MESES.index(x.texto) + 1, p[a].segundo))
                 break
-    if not dichas or (fecha.day, fecha.month) in {(d, m) for d, m, _ in dichas}:
+    if not dichas:
+        return _dia_de_la_semana(p, rifa, fecha)
+    if (fecha.day, fecha.month) in {(d, m) for d, m, _ in dichas}:
         return None
     d, m, segundo = dichas[0]
     return Distinto("fecha", f"{d} de {_MESES[m - 1]}", f"{fecha.day} de {_MESES[fecha.month - 1]}", segundo)
+
+
+def _dia_de_la_semana(p: Sequence[_P], rifa: DeLaRifa, fecha: date) -> Distinto | None:
+    """«Sorteamos este sábado», contado desde que se subió el video: ese sábado o el siguiente."""
+    if rifa.subido is None:
+        return None
+    dichos = []
+    de_loteria = {w for x in rifa.loterias for w in llano(x).split()}
+    for i, x in enumerate(p):
+        antes, despues = p[i - 1].texto if i else "", p[i + 1].texto if i + 1 < len(p) else ""
+        if x.texto not in _DIAS or antes in ("los", "cada", "todos") or (despues and _numero(p, i + 1)):
+            continue
+        j = i - 1
+        while j >= 0 and i - j <= 2 * CERCA and (_HASTA_EL_DIA.fullmatch(p[j].texto) or p[j].texto in de_loteria):
+            j -= 1
+        k = i + 1
+        while k < len(p) and k - i <= 3 and p[k].texto in ("que", "viene", "se", "es", "el"):
+            k += 1
+        habla = (j >= 0 and _SORTEO.fullmatch(p[j].texto)) or any(_SORTEO.fullmatch(y.texto) for y in p[max(0, j) : i])
+        habla = habla or (k < len(p) and bool(_JUEGA.fullmatch(p[k].texto)))
+        if habla and not _mencion(p, i, i + 1):
+            primero = rifa.subido + timedelta(days=(_DIAS.index(x.texto) - rifa.subido.weekday()) % 7)
+            dichos.append((i, fecha in (primero, primero + timedelta(days=7))))
+    if not dichos or any(bien for _, bien in dichos):
+        return None
+    i = dichos[0][0]
+    a = i - 1 if i and p[i - 1].texto in ("este", "el", "proximo") else i
+    es = f"{_DIAS[fecha.weekday()]} {fecha.day} de {_MESES[fecha.month - 1]}"
+    return Distinto("fecha", _cuenta(p, a, i + 1), es, p[i].segundo)
 
 
 def _corto(loteria: str) -> str:
@@ -431,11 +658,16 @@ def _loteria(p: Sequence[_P], suya: str, todas: Sequence[str]) -> Distinto | Non
     for nombre in todas:
         corto = re.escape(_corto(nombre))
         # «jugamos con la de Bogotá», «juega con las últimas cifras de la de Bogotá», «juega con Bogotá»
-        m = re.search(rf" loteria (?:de la |del |de )?{corto} ", texto) or re.search(
-            rf" (?:{_JUEGA.pattern}) (?:(?!no |ni )\w+ ){{0,8}}?(?:la (?:de la|del|de) |con (?:la )?){corto} ", texto
+        formas = (
+            rf" loteria (?:de la |del |de )?{corto}(?= )",
+            rf" (?:{_JUEGA.pattern}) (?:(?!no |ni )\w+ ){{0,8}}?(?:la (?:de la|del|de) |con (?:la )?){corto}(?= )",
+            rf" (?:es|va|vamos|sera|sale|salimos) con la (?:de la|del|de) {corto}(?= )",
         )
-        if m:
-            dichas.append((nombre, p[texto[: m.start() + 1].count(" ") - 1].segundo))
+        for m in (m for forma in formas for m in re.finditer(forma, texto)):
+            a = texto[: m.start() + 1].count(" ") - 1
+            negada = any(x.texto in ("no", "ni") for x in p[max(0, a - 3) : a])
+            if not negada and not _mencion(p, a, a + 1):
+                dichas.append((nombre, p[a].segundo))
     if not dichas or any(_corto(n) == _corto(suya) for n, _ in dichas):
         return None
     return Distinto("loteria", dichas[0][0], suya, dichas[0][1])
@@ -444,9 +676,9 @@ def _loteria(p: Sequence[_P], suya: str, todas: Sequence[str]) -> Distinto | Non
 def cruzar(voz: Sequence[Palabra], pantalla: Sequence[tuple[int, str]], rifa: DeLaRifa) -> list[Distinto]:
     """`pantalla`: el segundo y lo que se lee. Lo que se dice bien de una forma tapa lo mal oído de la otra."""
     p = _partir([(w.texto, int(w.segundo)) for w in voz] + [(t, s) for s, t in pantalla])
-    salida = [_modelo(p, rifa.nombres), _marca(p, rifa), _efectivo(p, rifa), *_dinero(p, rifa)]
+    salida = [_modelo(p, rifa.nombres) or _version(p, rifa), _marca(p, rifa), _efectivo(p, rifa), *_dinero(p, rifa)]
     if rifa.fecha:
-        salida.append(_dia(p, rifa.fecha))
+        salida.append(_dia(p, rifa, rifa.fecha))
     if rifa.loteria:
         salida.append(_loteria(p, rifa.loteria, rifa.loterias))
     return [x for x in salida if x is not None]

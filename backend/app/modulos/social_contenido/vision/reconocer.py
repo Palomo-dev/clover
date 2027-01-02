@@ -31,6 +31,8 @@ DE_CERCA = 6  # cuántas fotos, como mucho: cada una son cinco miradas más
 PEDAZO = 0.6
 ESQUINAS = ((0.0, 0.0), (0.4, 0.0), (0.0, 0.4), (0.4, 0.4), (0.2, 0.2))
 SEGURO_DE_CERCA = 0.9
+SE_VE_CLARO = 0.95  # de cada momento. Con 0,5, una foto cualquiera hacía de segundo momento 15 de cada 100 veces
+UN_MOMENTO_PB = 5000  # tope si el premio sale en un solo momento: un cartel o una foto que pasó
 CONTRADICE_PB = 5000  # desde aquí, ver otro producto de la categoría manda el video a una persona
 
 
@@ -57,6 +59,7 @@ class Visto:
     # Con cuánto se puede dar por seguro sin que lo mire nadie: solo con la foto entera, y cero si ve otro producto.
     seguras: dict[str, int] = field(default_factory=dict)
     de_cerca: set[str] = field(default_factory=set)  # premios cuyo producto solo se vio por pedazos: se sugiere
+    un_momento: set[str] = field(default_factory=set)  # premios que salen en un solo momento: los mira una persona
     contrario: dict[str, Hallazgo] = field(default_factory=dict)  # el producto que sí se ve, si es otro
     # Lo que dice el parecido con sus fotos aprobadas: desde, hasta y seguridad, que es cero si se ve otro producto.
     fotos: dict[str, tuple[int, int, int]] = field(default_factory=dict)
@@ -103,6 +106,7 @@ def mirar(
     visto.seguras = {
         i: 0 if i in visto.contrario else min(x[2], solas.get(i, (0, 0, 0))[2]) for i, x in visto.partes.items()
     }
+    visto.un_momento = _en_un_momento(enteros, premios) & set(visto.partes)
     letras, visto.letreros, visto.pantalla = _letreros(cuadros, todos or cuadros, duracion)
     visto.marcas = _marcas([*letras, (texto.llano(dice), 0.0)], premios)
     visto.otros = _otros(enteros, segundos, {p.categoria for p in premios})
@@ -186,19 +190,11 @@ def que_es(parecidos: np.ndarray, categoria: str | None) -> tuple[Hallazgo | Non
 def _partes(
     parecidos: np.ndarray, segundos: np.ndarray, duracion: int, premios: list[Premio]
 ) -> dict[str, tuple[int, int, int]]:
-    """En qué segundos sale cada premio. Dos premios que se ven igual (dos celulares) no se separan: lo dice alguien."""
-    grupos: dict[str, tuple[int, ...]] = {}
-    for p in premios:
-        cols = _columnas({p.categoria})
-        if p.producto and catalogo.PRODUCTO[p.producto].frases:
-            cols = [i for i in cols if catalogo.visibles()[i].codigo == p.producto]
-        grupos[p.id] = tuple(cols)
-    usadas = [c for cols in grupos.values() for c in cols]
-    if any(not cols for cols in grupos.values()) or len(usadas) != len(set(usadas)):
+    """En qué segundos sale cada premio."""
+    repartidos = _repartir(parecidos, premios)
+    if repartidos is None:
         return {}
-    ids = list(grupos)
-    por_premio = np.stack([parecidos[:, list(grupos[i])].max(axis=1) for i in ids] + [parecidos[:, -1]], axis=1)
-    p = modelo.proporciones(por_premio)
+    ids, p = repartidos
     cual = p.argmax(axis=1)
     medio = duracion / len(segundos) / 2
     salida = {}
@@ -212,6 +208,33 @@ def _partes(
         hasta = min(duracion, max(desde + 1, round(float(segundos[t[-1]]) + medio)))
         salida[ident] = (desde, hasta, _pb(float(p[t, n].mean())))
     return salida
+
+
+def _en_un_momento(parecidos: np.ndarray, premios: list[Premio]) -> set[str]:
+    """Los premios que no se ven claro en dos fotos separadas, con otra en medio. Dos seguidas son el mismo momento."""
+    repartidos = _repartir(parecidos, premios)
+    if repartidos is None:
+        return set()
+    ids, p = repartidos
+    veces = [np.flatnonzero(p[:, n] >= SE_VE_CLARO) for n in range(len(ids))]
+    return {i for i, v in zip(ids, veces, strict=True) if not len(v) or v[-1] - v[0] < 2}
+
+
+def _repartir(parecidos: np.ndarray, premios: list[Premio]) -> tuple[list[str], np.ndarray] | None:
+    """Por foto, cuánto es de cada premio; la última columna, de ninguno. Dos premios que se ven igual (dos celulares)
+    no se separan: lo dice alguien."""
+    grupos: dict[str, tuple[int, ...]] = {}
+    for p in premios:
+        cols = _columnas({p.categoria})
+        if p.producto and catalogo.PRODUCTO[p.producto].frases:
+            cols = [i for i in cols if catalogo.visibles()[i].codigo == p.producto]
+        grupos[p.id] = tuple(cols)
+    usadas = [c for cols in grupos.values() for c in cols]
+    if any(not cols for cols in grupos.values()) or len(usadas) != len(set(usadas)):
+        return None
+    ids = list(grupos)
+    por_premio = np.stack([parecidos[:, list(grupos[i])].max(axis=1) for i in ids] + [parecidos[:, -1]], axis=1)
+    return ids, modelo.proporciones(por_premio)
 
 
 def _cambio(antes: np.ndarray, ahora: np.ndarray) -> bool:

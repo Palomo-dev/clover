@@ -14,8 +14,8 @@ from app.modulos.social_contenido import contenido, correcciones
 from app.modulos.social_contenido.modelos import VideoPremio
 from app.modulos.social_contenido.vision import catalogo, fotos_premio, modelo, reconocer
 from app.modulos.social_contenido.vision.cuadros import Cuadro
-from tests.fabricas import crear_rifador
-from tests.social_contenido.ayudas import rifa_en_venta, subir_archivo, video_directo
+from tests.fabricas import cabeceras, crear_rifador
+from tests.social_contenido.ayudas import moderador, rifa_en_venta, subir_archivo, video_directo
 from tests.social_contenido.test_vision_contenido import _vio
 
 SEGUNDOS = np.arange(12) * 2.5 + 1.25
@@ -85,13 +85,15 @@ class Ensayo:
         self.de = {c: str(fijo.categoria[x[0]]) for c, x in self.fotos.items()}
         self.azar = np.random.default_rng(7)
 
-    def video(self, cuantas: int, otro: bool) -> tuple[reconocer.Premio, np.ndarray, np.ndarray]:
+    def video(
+        self, cuantas: int, otro: bool, veces: int | None = None
+    ) -> tuple[reconocer.Premio, np.ndarray, np.ndarray]:
         """El premio, sus fotos aprobadas y el video. `otro`: sale otro producto de la misma categoría."""
         parejas = [(a, b) for a in self.fotos for b in self.fotos if (a != b) == otro and self.de[a] == self.de[b]]
         premio, sale = parejas[self.azar.integers(len(parejas))]
         suyas = self.fotos[premio]
         aprobadas = self.azar.choice(suyas, min(cuantas, len(suyas) // 2), replace=False)
-        veces = self.azar.integers(3, 9)
+        veces = veces or int(self.azar.integers(3, 9))
         desde = self.azar.integers(0, 13 - veces)
         video = self.azar.choice(np.flatnonzero(self.categoria != self.de[premio]), 12)
         video[desde : desde + veces] = self.azar.choice(np.setdiff1d(self.fotos[sale], aprobadas), veces)
@@ -108,7 +110,7 @@ class Ensayo:
         visto.fotos = contenido.parecidas(e, SEGUNDOS, 30, {"p": aprobadas}, [premio], visto.contrario)
         # Así decidía antes de comparar con fotos y de mirar de cerca.
         antes = reconocer._partes(modelo.productos(e), SEGUNDOS, 30, [premio]).get("p", (0, 0, 0))[2]
-        v = {"seguras": {"p": 0 if visto.contrario else visto.seguras.get("p", 0)}, "fotos": visto.fotos}
+        v = {"seguras": {"p": contenido._sin_dudas(visto, "p", 0)}, "fotos": visto.fotos}
         return antes, contenido._segura(v, "p", False, 0), contenido._segura(v, "p", True, 0)
 
 
@@ -126,6 +128,14 @@ def test_otro_producto_de_la_categoria_no_pasa_por_parecerse(monkeypatch, ensayo
     suyas = np.array([ensayo.mirar(monkeypatch, *ensayo.video(cuantas, otro=False)) for _ in range(300)])
     antes, apagado, encendido = (suyas >= 9000).mean(axis=0)
     assert encendido >= apagado >= antes - 0.02 and encendido >= 0.93
+
+
+@pytest.mark.parametrize("veces", [1, 2])
+def test_verlo_un_solo_momento_no_basta(monkeypatch, ensayo, veces) -> None:
+    """Con una sola foto de doce quedaba seguro casi siempre. Dos seguidas son el mismo momento."""
+    notas = np.array([ensayo.mirar(monkeypatch, *ensayo.video(1, False, veces)) for _ in range(400)])
+    antes, apagado, encendido = (notas >= 8500).mean(axis=0)
+    assert antes > 0.7 and apagado <= 0.05 and encendido <= 0.05
 
 
 def test_apagado_nunca_esta_mas_seguro_que_antes(monkeypatch, ensayo) -> None:
@@ -188,6 +198,31 @@ def test_reconoce_un_premio_que_no_esta_en_el_catalogo(cliente, db, monkeypatch)
     db.get(Parametro, "soc_revisor_usa_fotos_aprobadas").valor = False
     db.commit()
     assert contenido.para_el_semaforo(db, video).premios[0].seguridad_pb == 0
+
+
+def test_la_ficha_dice_lo_mismo_que_el_semaforo(cliente, db, monkeypatch) -> None:
+    """Al apagar el interruptor el semáforo bajaba a cero y la ficha seguía en «reconocido» con 98 %."""
+    _encender(db)
+    video, _ = _con_foto(cliente, db)
+    _ve(monkeypatch, 0.8)
+    contenido.reconocer_videos(db)
+    _, t = moderador(db)
+
+    def ficha() -> tuple[int, str, int]:
+        db.expire_all()
+        panel = cliente.get(f"/admin/videos/{video.codigo}/premios", headers=cabeceras(t)).json()
+        (p,) = panel["premios"]
+        assert p["seguridad_pb"] == contenido.para_el_semaforo(db, video).premios[0].seguridad_pb
+        return p["seguridad_pb"], p["estado"], panel["faltan"]
+
+    assert ficha() == (9800, "reconocido", 0)
+    db.get(Parametro, "soc_revisor_usa_fotos_aprobadas").valor = False
+    db.commit()
+    assert ficha() == (0, "por_confirmar", 1)
+    # Lo que ya confirmó una persona no cambia con el interruptor.
+    _parte(db, video).estado = "confirmado"
+    db.commit()
+    assert ficha()[1:] == ("confirmado", 0)
 
 
 def test_de_fabrica_el_parecido_solo_se_le_cuenta_a_quien_revisa(cliente, db, monkeypatch) -> None:

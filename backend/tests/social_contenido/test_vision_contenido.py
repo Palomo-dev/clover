@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select, update
 
 from app.core import reloj
 from app.core.analisis import AnalisisEnCurso
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import contenido, gustos
 from app.modulos.social_contenido.escucha import voz
@@ -42,7 +43,7 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
     """El reconocedor responde `k` para el primer premio: producto, marca, partes, formato, otros. También lo que se
     oye (`dicho`: palabras una por segundo) y si es sano (`cuidado`)."""
 
-    def mirar(flujo: Any, duracion: int, premios: list[Premio]) -> contenido.Mirado:
+    def mirar(flujo: Any, duracion: int, premios: list[Premio], *_: Any) -> contenido.Mirado:
         v = Visto(12)
         uno = premios[0].id
         if k.get("producto"):
@@ -53,6 +54,8 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
         v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
         if k.get("de_cerca"):
             v.de_cerca.add(uno)
+        if k.get("un_momento"):
+            v.un_momento.add(uno)
         if k.get("contrario"):
             v.contrario[uno] = Hallazgo(*k["contrario"])
         v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
@@ -174,9 +177,9 @@ def test_pasar_el_video_de_corrido_da_las_mismas_fotos_que_saltar(tmp_path, monk
         foto[:, : 1 + i * 63 // 200] = (i, 255 - i, i // 2)
         v.write(foto)
     v.release()
-    de_corrido = cuadros.leer(ruta, 36)
+    de_corrido = cuadros.leer(ruta, 36, nitida=True)
     monkeypatch.setattr(cuadros, "SALTO", 0)
-    saltando = cuadros.leer(ruta, 36)
+    saltando = cuadros.leer(ruta, 36, nitida=True)
     assert len(de_corrido) == 36 and [c.segundo for c in de_corrido] == [c.segundo for c in saltando]
     assert all(np.array_equal(a.foto, b.foto) for a, b in zip(de_corrido, saltando, strict=True))
 
@@ -190,9 +193,72 @@ def test_de_cada_momento_se_queda_con_la_foto_mas_nitida(tmp_path) -> None:
     for i in range(120):
         v.write(nitida if i % 30 >= 20 else borrosa)  # la del medio de cada segundo sale movida
     v.release()
-    fotos = cuadros.leer(ruta, 4)
+    fotos = cuadros.leer(ruta, 4, nitida=True)
     assert [round(c.segundo, 2) for c in fotos] == [0.77, 1.77, 2.77, 3.77]
     assert all(c.foto.std() > 40 for c in fotos)
+
+
+def _como_antes(ruta: Any, cuantos: int, seguido: bool) -> list[Cuadro]:
+    """La cuenta de antes de buscar la foto más nítida, copiada tal cual."""
+    video = cv2.VideoCapture(str(ruta), cv2.CAP_FFMPEG)
+    total, por_segundo = video.get(cv2.CAP_PROP_FRAME_COUNT), video.get(cv2.CAP_PROP_FPS)
+    salida, va = [], 0
+    for i in range(cuantos):
+        segundo = (i + 0.5) * total / por_segundo / cuantos
+        lugar = int(segundo * por_segundo + 0.5)
+        while seguido and va <= lugar:
+            seguido = video.grab()
+            va += 1
+        if seguido:
+            bien, foto = video.retrieve()
+        else:
+            video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
+            bien, foto = video.read()
+        if bien and foto is not None:
+            salida.append(Cuadro(segundo, cuadros.reducir(foto, cuadros.LADO), i))
+    video.release()
+    return salida
+
+
+@pytest.mark.parametrize("seguido", [True, False])
+@pytest.mark.parametrize(("por_segundo", "fotos"), [(30, 311), (24, 200), (29.97, 97)])
+def test_apagado_escoge_los_mismos_cuadros_de_siempre(tmp_path, monkeypatch, seguido, por_segundo, fotos) -> None:
+    """Un video movido con carteles cortos: la foto más nítida se iría a los carteles."""
+    ruta, azar = tmp_path / "v.mp4", np.random.default_rng(3)
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), por_segundo, (160, 240))
+    fondo = cv2.GaussianBlur(azar.integers(0, 255, (240, 400, 3), np.uint8), (0, 0), 6)
+    for i in range(fotos):
+        foto = fondo[:, i % 240 : i % 240 + 160].copy()
+        if i % 40 < 9:
+            cv2.putText(foto, "GANA YA", (5, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
+        v.write(foto)
+    v.release()
+    if not seguido:
+        monkeypatch.setattr(cuadros, "SALTO", 0)
+    for cuantos in (cuadros.CUANTOS, cuadros.PARA_CUIDAR):  # las del producto y las de las caras
+        antes, ahora = _como_antes(ruta, cuantos, seguido), cuadros.leer(ruta, cuantos)
+        assert [(c.segundo, c.lugar) for c in ahora] == [(c.segundo, c.lugar) for c in antes]
+        assert all(np.array_equal(a.foto, b.foto) for a, b in zip(ahora, antes, strict=True))
+    if fotos / cuadros.PARA_CUIDAR >= 3:  # en uno más corto no hay otras dos fotos para escoger
+        nitidas = cuadros.leer(ruta, cuadros.PARA_CUIDAR, nitida=True)
+        assert [c.segundo for c in nitidas] != [c.segundo for c in ahora]  # encendido sí cambia
+
+
+@pytest.mark.parametrize("encendido", [False, True])
+def test_la_foto_nitida_solo_se_busca_si_esta_encendida(db, monkeypatch, encendido) -> None:
+    assert db.get(Parametro, "soc_revisor_foto_nitida").valor is False
+    db.get(Parametro, "soc_revisor_foto_nitida").valor = encendido
+    _video(db, "Motos")
+    pedidas = []
+
+    def leer(ruta: Any, cuantos: int, nitida: bool = False) -> Any:
+        pedidas.append(nitida)
+        raise VideoNoAbre("prueba")
+
+    monkeypatch.setattr(contenido, "_abrir", lambda *_: io.BytesIO(b"\0\0\0\x18ftypmp42"))
+    monkeypatch.setattr(cuadros, "leer", leer)
+    contenido.reconocer_videos(db)
+    assert pedidas == [encendido]
 
 
 # ---- Lo que queda guardado ---------------------------------------------------------------------------------------

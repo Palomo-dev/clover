@@ -315,6 +315,13 @@ PARAMETROS: list[dict[str, Any]] = [
         "descripcion": "Revisor de videos: mirar con lo que aprendió de las correcciones del panel. Apagado, aprende y "
         "se califica cada noche, pero no se usa.",
     },
+    {
+        "clave": "soc_revisor_foto_nitida",
+        "valor": False,
+        "unidad": "sí/no",
+        "descripcion": "Revisor de videos: de cada momento, mirar la foto más nítida de tres. Apagado, mira siempre la "
+        "del medio.",
+    },
     {"clave": "soc_video_duracion_minima", "valor": 15, "unidad": "segundos", "descripcion": "R20: duración mínima."},
     {"clave": "soc_video_duracion_maxima", "valor": 60, "unidad": "segundos", "descripcion": "R20: duración máxima."},
     {

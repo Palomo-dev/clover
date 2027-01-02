@@ -73,7 +73,7 @@ def examinar(carpeta: Path) -> dict[str, list[bool | float]]:
             partes = contenido.parecidas(m.e, m.segundos_e, duracion, {"p": aprobadas}, [premio], m.visto.contrario)
             fotos_pb = partes.get("p", (0, 0, 0))[2]
         # Como decide de fábrica, y como decidiría con `soc_revisor_usa_fotos_aprobadas` encendido.
-        seguridad = 0 if "p" in m.visto.contrario else m.visto.seguras.get("p", 0)
+        seguridad = contenido._sin_dudas(m.visto, "p", 0)
         cuentas["segundos por video"].append(time.perf_counter() - comienzo)
         seguro, sale = seguridad >= PREMIO_PB, fila["sale"] == "si"
         if seguro:

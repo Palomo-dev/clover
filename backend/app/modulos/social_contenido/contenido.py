@@ -62,9 +62,11 @@ from app.modulos.social_contenido.vision import (
 from app.trabajos import sigue
 
 log = structlog.get_logger("clover.contenido")
-# Dos interruptores apagados de fábrica deciden si lo nuevo cuenta para dar por seguro un premio: el parecido con las
-# fotos aprobadas y lo aprendido de las correcciones. Apagados, solo cuenta lo que se ve en la foto entera.
+# Tres interruptores apagados de fábrica deciden si lo nuevo cuenta para dar por seguro un premio: el parecido con las
+# fotos aprobadas, lo aprendido de las correcciones y buscar la foto más nítida. Apagados, solo cuenta lo que se ve en
+# la foto entera de cada momento.
 CON_FOTOS = "soc_revisor_usa_fotos_aprobadas"
+NITIDA = "soc_revisor_foto_nitida"
 SIRVE_DESDE = 5  # lo que vio esta versión todavía se entiende
 NOCHE = range(1, 5)  # horas de Colombia en que se vuelven a mirar los publicados
 INTENTOS = 3
@@ -139,9 +141,9 @@ class Mirado:
     segundos_e: tuple[float, ...] = ()  # de cada fila de `e`
 
 
-def _mirar(flujo: BinaryIO, duracion: int, esperados: list[reconocer.Premio]) -> Mirado:
+def _mirar(flujo: BinaryIO, duracion: int, esperados: list[reconocer.Premio], nitida: bool = False) -> Mirado:
     with conversion.copiar(flujo) as ruta:
-        fotos = cuadros.leer(ruta, cuadros.PARA_CUIDAR)
+        fotos = cuadros.leer(ruta, cuadros.PARA_CUIDAR, nitida)
         e = modelo.convertir([c.foto for c in fotos])
         try:
             oido = voz.escuchar(ruta)
@@ -264,13 +266,14 @@ def _copiado_de(db: Session, video: Video, mirado: Mirado) -> str | None:
         .join(VideoContenido, VideoContenido.video_id == Video.id)
         .where(Video.id.in_(cerca), VideoContenido.vector_cuadros.is_not(None))
     ).all()
+    nitida = comun.parametro(db, NITIDA) is True
     dudosos = [(v, p) for v, c in otros if (p := copias.parejas(mirado.e, copias.abrir(c, modelo.LARGO)))]
     for otro, cuales in sorted(dudosos, key=lambda x: -len(x[1]))[:ABRIR]:
         codigo = otro.codigo
         try:
             with _abrir(db, otro) as flujo:
                 db.commit()
-                fotos = cuadros.sacar(flujo, cuadros.PARA_CUIDAR)
+                fotos = cuadros.sacar(flujo, cuadros.PARA_CUIDAR, nitida)
         except (ErrorClover, cuadros.VideoNoAbre, OSError):  # el otro ya no está o no abre: no hay con qué comparar
             db.rollback()
             continue
@@ -316,7 +319,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
     ya: set[uuid.UUID] = set()
     while len(ya) < maximo and sigue() and (ident := _por_mirar(db, ya)) is not None:
         ya.add(ident)
-        ajuste = correcciones.listo(db)
+        ajuste, nitida = correcciones.listo(db), comun.parametro(db, NITIDA) is True
         video = db.get(Video, ident)
         if video is None:
             continue
@@ -328,7 +331,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
         try:
             with _abrir(db, video) as flujo, modelo.con_ajuste(ajuste):
                 db.commit()
-                mirado = _mirar(flujo, duracion, esperados)
+                mirado = _mirar(flujo, duracion, esperados, nitida)
             _comparar(mirado, duracion, aprobadas, esperados)
             copia = _copiado_de(db, video, mirado)
         except (ErrorClover, cuadros.VideoNoAbre, conversion.VideoNoSirve, OSError) as e:
@@ -406,7 +409,8 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
         },
         "codigos": list(mirado.codigos),
         "copia": copia,
-        "seguras": {i: 0 if i in visto.contrario else visto.seguras.get(i, x[2]) for i, x in visto.partes.items()},
+        "seguras": {i: _sin_dudas(visto, i, x[2]) for i, x in visto.partes.items()},
+        "un_momento": sorted(visto.un_momento),
         "fotos": {i: list(x) for i, x in visto.fotos.items()},
         "contrario": {i: h.codigo for i, h in visto.contrario.items()},
         "voz": None if oido is None else {"habla": oido.habla, "claro_pb": oido.claro_pb},
@@ -430,6 +434,14 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
     con_fotos = comun.parametro(db, CON_FOTOS) is True
     for premio_id in db.scalars(select(PremioRifa.id).where(PremioRifa.rifa_id == video.rifa_id)).all():
         _anotar_premio(db, video, premio_id, visto, minimo, _segura(fila.visto, str(premio_id), con_fotos, 0))
+
+
+def _sin_dudas(visto: reconocer.Visto, premio_id: str, seguridad: int) -> int:
+    """Cero si se ve otro producto; con tope si el premio sale en un solo momento."""
+    if premio_id in visto.contrario:
+        return 0
+    segura = visto.seguras.get(premio_id, seguridad)
+    return min(segura, reconocer.UN_MOMENTO_PB) if premio_id in visto.un_momento else segura
 
 
 def _segura(v: dict[str, Any], premio_id: str, con_fotos: bool, antes: int) -> int:
@@ -484,6 +496,29 @@ def _anotar_premio(
     fila.estado = _E.RECONOCIDO if segura >= minimo else _E.POR_CONFIRMAR
 
 
+def como_van(db: Session, video: Video) -> dict[uuid.UUID, VideoPremio]:
+    """Lo guardado de cada premio, suelto de la sesión y con la seguridad de hoy: apagar o encender un interruptor vale
+    también para lo que ya se miró. Lo que dijo una persona no cambia. Lo usan la ficha y el semáforo."""
+    f = db.get(VideoContenido, video.id)
+    con_fotos = comun.parametro(db, CON_FOTOS) is True
+    minimo = comun.parametro(db, "soc_reconocer_minimo_pb")
+    salida = {}
+    for x in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id)):
+        seguridad, estado = x.seguridad_pb, x.estado
+        if f is not None and "seguras" in (f.visto or {}) and estado not in (_E.CONFIRMADO, _E.NO_APARECE):
+            seguridad = _segura(f.visto, str(x.premio_id), con_fotos, seguridad)
+            estado = _E.RECONOCIDO if seguridad >= minimo else _E.POR_CONFIRMAR
+        salida[x.premio_id] = VideoPremio(
+            video_id=x.video_id,
+            premio_id=x.premio_id,
+            desde=x.desde,
+            hasta=x.hasta,
+            seguridad_pb=seguridad,
+            estado=estado,
+        )
+    return salida
+
+
 def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
     """Lo que vio el reconocedor, con lo que no mide en None. `AnalisisEnCurso` si todavía no lo ha mirado. De uno ya
     publicado vale lo que vio la versión anterior."""
@@ -493,11 +528,9 @@ def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
     if f.estado != "listo":
         raise AnalisisNoDisponible(video.codigo)
     lista = db.scalars(select(PremioRifa.id).where(PremioRifa.rifa_id == video.rifa_id)).all()
-    filas = {x.premio_id: x for x in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id))}
-    con_fotos = comun.parametro(db, CON_FOTOS) is True
+    filas, con_fotos = como_van(db, video), comun.parametro(db, CON_FOTOS) is True
     vistos = tuple(
-        # Se vuelve a calcular: apagar el interruptor vale también para lo que ya se miró.
-        PremioVisto(str(i), x.desde, x.hasta, min(x.seguridad_pb, _segura(f.visto, str(i), con_fotos, x.seguridad_pb)))
+        PremioVisto(str(i), x.desde, x.hasta, x.seguridad_pb)
         for i in lista
         if (x := filas.get(i)) is not None and x.desde is not None and x.hasta is not None
     )
@@ -510,6 +543,8 @@ def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
     minimo = comun.parametro(db, "soc_reconocer_minimo_pb")
     if lista and all(v.get("fotos", {}).get(str(i), (0, 0, 0))[2] >= minimo for i in lista):
         detalles["premio"] = "Se parece a sus fotos aprobadas."
+    if v.get("un_momento"):
+        detalles["premio"] = f"Solo se ve en un momento del video. {detalles.get('premio', '')}".strip()
     oyo = v.get("voz")
     habla = oyo is None or oyo["habla"]
     claro = oyo["claro_pb"] if oyo is not None else None
@@ -557,6 +592,7 @@ def _distinto(db: Session, video: Video, rifa: Rifa) -> list[str]:
         loteria=loterias.get(rifa.loteria_codigo or ""),
         loterias=tuple(loterias.values()),
         moneda=rifa.moneda,
+        subido=reloj.en_zona(video.recibido_en).date(),
         descripciones=tuple(x for x in (rifa.descripcion, *(p.descripcion for p in lista)) if x),
     )
     que = cruce.cruzar(voces, [(x["inicio"], x["texto"]) for x in a.get("letreros") or []], de_la_rifa)

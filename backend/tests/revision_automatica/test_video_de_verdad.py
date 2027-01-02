@@ -100,6 +100,25 @@ def test_si_dice_otro_modelo_o_otro_precio_lo_mira_una_persona(cliente, db, monk
     )
 
 
+def test_si_dice_que_juega_otro_dia_de_la_semana_lo_mira_una_persona(cliente, db, monkeypatch) -> None:
+    _, _, rifa, video = _con_video(cliente, db)
+    otro = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")[
+        (reloj.en_zona(rifa.fecha_sorteo).weekday() + 2) % 7
+    ]
+    r = _revisado(db, video, monkeypatch, dicho=f"Jugamos este {otro} con ustedes")
+    assert (
+        claves(r) == {"coincide": "amarillo"}
+        and f"«este {otro}".replace("é", "e").replace("á", "a") in (_razon(r, "coincide")["detalle"])
+    )
+
+
+def test_si_el_premio_sale_un_solo_momento_lo_dice(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho=SE_ENTIENDE, un_momento=True)
+    assert claves(r) == {"premio": "amarillo"} and r.accion == Accion.A_UNA_PERSONA
+    assert "Solo se ve en un momento del video." in _razon(r, "premio")["detalle"]
+
+
 def test_un_menor_lo_mira_una_persona_y_un_arma_lo_frena(cliente, db, monkeypatch) -> None:
     *_, video = _con_video(cliente, db)
     r = _revisado(db, video, monkeypatch, cuidado=Cuidado(4000, 9950, (3, 7), (), ()))
