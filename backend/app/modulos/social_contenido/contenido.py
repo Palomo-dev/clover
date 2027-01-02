@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from typing import Any, BinaryIO
 
 import numpy as np
@@ -152,7 +153,9 @@ def _mirar(flujo: BinaryIO, duracion: int, esperados: list[reconocer.Premio], ni
         # El producto se reconoce con las mismas fotos con que se midió; las demás buscan lo que no puede salir.
         suyas = _del_producto(fotos)
         dice = " ".join(p.texto for p in oido.palabras) if oido is not None and oido.habla else ""
-        visto = reconocer.mirar([fotos[i] for i in suyas], duracion, esperados, e[suyas], fotos, dice)
+        visto = reconocer.mirar(
+            [fotos[i] for i in suyas], duracion, esperados, e[suyas], fotos, dice, e, partial(cuadros.en, ruta)
+        )
         revisado = cuidado.mirar([c.foto for c in fotos], e, "cara_video")
         codigos = sorted({int(c.segundo) for c in fotos if qr.ajeno(c.foto)})
     segundos = tuple(int(c.segundo) for c in fotos)

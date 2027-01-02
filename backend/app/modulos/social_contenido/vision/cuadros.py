@@ -3,6 +3,7 @@
 import os
 import shutil
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -54,6 +55,23 @@ def sacar(flujo: BinaryIO, cuantos: int = CUANTOS, nitida: bool = False) -> list
         return leer(copia.name, cuantos, nitida)
     finally:
         os.unlink(copia.name)
+
+
+def en(ruta: str | Path, segundos: Sequence[float]) -> list[Cuadro]:
+    """Las fotos de esos segundos, en orden. Las que no abren no salen."""
+    video = cv2.VideoCapture(str(ruta), cv2.CAP_FFMPEG)
+    try:
+        salida = []
+        for segundo in sorted(segundos):
+            video.set(cv2.CAP_PROP_POS_MSEC, segundo * 1000)
+            bien, foto = video.read()
+            if bien and foto is not None:
+                salida.append(Cuadro(segundo, reducir(foto, LADO)))
+        return salida
+    except cv2.error:
+        return []
+    finally:
+        video.release()
 
 
 def _nitidez(foto: Foto) -> float:

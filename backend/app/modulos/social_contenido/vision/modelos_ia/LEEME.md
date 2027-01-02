@@ -117,14 +117,20 @@ Cuántas veces otro producto de la **misma categoría** queda seguro (90 %), con
 | Ahora, apagado | 0,0 % | 0,0 % | 96 a 97 % |
 | Ahora, encendido | 0,0 % | 0,0 % | 97 % |
 
-**Dos momentos.** El premio tiene que verse claro (0,95) en dos fotos separadas, con otra en medio; si no, lo mira una persona. Al comparar con las
-fotos aprobadas se pide lo mismo (parecido de 0,69). Medido con 1.000 a 2.000 videos simulados por renglón:
+**Cuánto se ve.** El premio tiene que verse claro (0,95) en tres de las doce fotos, no todas seguidas en un instante, o al menos 2 segundos seguidos; si
+no, lo mira una persona. Los segundos se miden con las 36 fotos que ya se convirtieron para cuidar a las personas y, si no alcanza, con 6 más alrededor
+de donde salió. Nunca sube la nota: solo evita bajarla. Al comparar con las fotos aprobadas se piden dos momentos (parecido de 0,69). Medido con 400 a
+500 videos simulados por casilla, apagado. De los premios, cuántos siguen seguros de los que el reconocedor ya daba; de los carteles, cuántos quedan
+seguros de todos:
 
-| El premio sale en | Quedaba seguro | Ahora | Ahora, con las fotos aprobadas |
+| Se ve | Video de 15 s | De 30 s | De 60 s |
 | --- | --- | --- | --- |
-| Una foto de doce | 76,8 % | 1,2 % | 1,6 % |
-| Dos seguidas | 87,7 % | 2,2 % | 3,0 % |
-| De 3 a 8 (video normal) | 97,0 % | 95,2 % | 95,6 % |
+| Cartel, 1 segundo | 0,8 % | 1,2 % | 0,2 % |
+| Premio, 3 segundos | 97,3 % | 95,6 % | 74,5 % |
+| Premio, 5 segundos | 99,2 % | 99,1 % | 97,8 % |
+| Premio, 8 segundos | 99,6 % | 99,6 % | 99,3 % |
+
+Las 6 fotos de más tardan 3,6 segundos en un video vertical de 720 y 4,3 en uno de 1080 (dos hilos), y solo se miran si hay duda.
 
 Esas fotos también ajustaron la capa: con videos de celular va a salir menos bien. Es para premios con su producto declarado. Sin declararlo, encendido
 pasan 2,4 % con una foto y 0,0 % con seis.

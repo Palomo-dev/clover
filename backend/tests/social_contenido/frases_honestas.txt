@@ -1,6 +1,6 @@
 # Lo que dice un rifador honesto, una frase por renglón. «i»: rifa de un iPhone 13 Pro de 128 GB ($ 3.200.000, boleto de
 # $ 20.000, 15 de marzo, Lotería de Medellín). «m»: de una moto Yamaha MT-03 ($ 32.000.000, boleto de $ 80.000).
-# Las de «ajuste» se usaron para escribir `cruce.py`; las de «aparte» y «nuevas», para calificarlo.
+# Las de «ajuste» y «vecinas» se usaron para escribir `cruce.py`; las de «aparte», «nuevas» y «vecinas_aparte», para calificarlo.
 [ajuste]
 i|El mes pasado le entregamos un Xiaomi a doña Marta en Bello
 i|Ya le cumplimos a Carlos con su Samsung Galaxy y ahora vamos con este iPhone 13
@@ -154,3 +154,58 @@ m|Por ahí vi una Honda en cuarenta millones
 m|Lleva más de ochenta millones de personas enamoradas
 m|El impuesto del año vale trescientos mil
 m|Ochenta mil la boleta y se va para la casa en moto
+[vecinas]
+i|El iPhone 17 viene el otro año, por ahora este
+i|La semana que viene les muestro un Samsung
+i|El mes que viene rifamos un iPhone 16
+i|La rifa que viene es de una Honda
+i|El que viene es un iPhone 17, este es el 13
+i|Viene otra rifa con un iPhone 15, estén pendientes
+i|Este iPhone 13 Pro viene sellado en su caja
+i|Viene con su cargador y su caja original
+i|En la tienda vale cinco millones y aquí lo saca por veinte mil
+i|Boletas a veinte mil en nuestra página
+i|En la página de la marca vale cuatro millones y medio
+i|Cómprela en nuestra página, la boleta a veinte mil
+i|En otras páginas cobran la boleta a cincuenta mil
+i|Una tienda del centro lo vende en cuatro millones doscientos
+i|Por internet lo encuentra en cuatro millones y sin garantía
+i|La próxima semana empezamos con un Xiaomi
+i|Entre a nuestra página y escoja su número
+i|Viene la Navidad y qué mejor que un iPhone 13 Pro
+i|Para el año que viene tenemos pensado un iPhone 17
+m|Esta Yamaha viene con papeles al día
+m|La moto que viene después es una Honda
+m|El otro mes viene una Suzuki, pero hoy es la MT 03
+m|En el concesionario vale treinta y cinco millones con papeles
+m|Las boletas a ochenta mil en la página y en la tienda
+[vecinas_aparte]
+i|El próximo celular que viene es un iPhone 16
+i|Ya viene el Samsung, eso es para mayo
+i|El domingo que viene les cuento del iPhone 17
+i|En la tienda de mi primo está en cinco millones
+i|Este viene de fábrica con ciento veintiocho gigas
+i|Compre en la página, no en la tienda, y paga veinte mil
+i|Las páginas piratas le venden la boleta a diez mil, no caiga
+i|Mire que en la página oficial está en cinco millones
+m|Viene una Honda para diciembre, ahí les aviso
+m|La Yamaha viene con sus dos llaves
+m|En internet sale a treinta y seis millones la misma moto
+m|La boleta cuesta ochenta mil, la tiene en la tienda y en la página
+[otras]
+i|La caja viene con el cable, el iPhone 13 Pro y la factura
+i|Ahora no, pero viene un iPhone 16 más adelante
+i|En la tienda la boleta vale lo mismo, veinte mil
+i|El sábado que viene no hay en vivo
+i|Este año que viene arrancamos con un Samsung
+i|Búsquelo en cualquier tienda, vale cuatro millones ochocientos
+i|Mírelo en otra tienda y vale cinco millones
+i|La boleta de otras rifas vale cien mil
+i|Viene un Xiaomi, pero eso es otro cuento
+i|Eso en la tienda le vale seis millones con todo
+i|Visite una tienda y verá que vale cinco millones
+i|Los iPhone 17 que vienen cuestan el triple
+m|En la agencia vale treinta y seis millones, aquí ochenta mil
+m|La que viene es una Suzuki
+m|Viene con manual y dos llaves, es la MT 03
+m|En la página de Yamaha vale treinta y siete millones

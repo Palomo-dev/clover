@@ -1,5 +1,6 @@
 """El video se compara con las fotos del premio que ya aprobó una persona."""
 
+import io
 from typing import Any
 
 import cv2
@@ -92,7 +93,7 @@ class Ensayo:
         parejas = [(a, b) for a in self.fotos for b in self.fotos if (a != b) == otro and self.de[a] == self.de[b]]
         premio, sale = parejas[self.azar.integers(len(parejas))]
         suyas = self.fotos[premio]
-        aprobadas = self.azar.choice(suyas, min(cuantas, len(suyas) // 2), replace=False)
+        aprobadas = self.de_la_rifa = self.azar.choice(suyas, min(cuantas, len(suyas) // 2), replace=False)
         veces = veces or int(self.azar.integers(3, 9))
         desde = self.azar.integers(0, 13 - veces)
         video = self.azar.choice(np.flatnonzero(self.categoria != self.de[premio]), 12)
@@ -136,6 +137,77 @@ def test_verlo_un_solo_momento_no_basta(monkeypatch, ensayo, veces) -> None:
     notas = np.array([ensayo.mirar(monkeypatch, *ensayo.video(1, False, veces)) for _ in range(400)])
     antes, apagado, encendido = (notas >= 8500).mean(axis=0)
     assert antes > 0.7 and apagado <= 0.05 and encendido <= 0.05
+
+
+class EnsayoEnSegundos(Ensayo):
+    """Lo mismo, con el trabajo completo y el tiempo de verdad. El premio se ve `dura` segundos seguidos y lo agarra al
+    menos una de las doce fotos. Un cartel es siempre la misma foto; un premio, una distinta cada vez."""
+
+    def segundo_a_segundo(self, monkeypatch: Any, largo: int, dura: float, cartel: bool) -> tuple[int, int, int, int]:
+        """Seguridad antes de los dos momentos, apagado y encendido, y cuántas fotos de más miró."""
+        premio, aprobadas, _ = self.video(1, False, 1)
+        sale = next(c for c in self.fotos if catalogo.visibles()[c].codigo == premio.producto)
+        suyas = np.setdiff1d(self.fotos[sale], self.de_la_rifa)
+        fondo = np.flatnonzero(self.categoria != self.de[sale])
+        doce = (np.arange(12) + 0.5) * largo / 12
+        while True:
+            empieza = self.azar.uniform(0, largo - dura)
+            if ((doce >= empieza) & (doce < empieza + dura)).any():
+                break
+        la_misma = self.azar.choice(suyas)
+
+        def en(segundos: Any) -> list[Cuadro]:
+            return [
+                Cuadro(float(s), np.full((10, 10, 3), round(s * 1000), np.int32), i) for i, s in enumerate(segundos)
+            ]
+
+        def convertir(fotos: Any) -> np.ndarray:
+            filas = []
+            for f in fotos:
+                if len(f) < 10:  # un pedazo: mirando de cerca siempre cree ver el premio
+                    filas.append(aprobadas[0])
+                elif empieza <= f[0, 0, 0] / 1000 < empieza + dura:
+                    filas.append(self.e[la_misma if cartel else self.azar.choice(suyas)])
+                else:
+                    filas.append(self.e[self.azar.choice(fondo)])
+            return np.stack(filas)
+
+        de_mas: list[float] = []
+        monkeypatch.setattr(reconocer, "_letreros", lambda *_: ([], "", []))
+        monkeypatch.setattr(reconocer, "_formato", lambda *_: reconocer.Hallazgo("otro", 0))
+        monkeypatch.setattr(contenido.cuidado, "mirar", lambda *_: None)
+        monkeypatch.setattr(contenido.qr, "ajeno", lambda *_: False)
+        monkeypatch.setattr(contenido.voz, "escuchar", lambda *_: None)
+        monkeypatch.setattr(contenido.cuadros, "leer", lambda *_: en((np.arange(36) + 0.5) * largo / 36))
+        monkeypatch.setattr(contenido.cuadros, "en", lambda _, s: de_mas.extend(s) or en(s), raising=False)
+        monkeypatch.setattr(modelo, "convertir", convertir)
+        m = contenido._mirar(io.BytesIO(b"\0\0\0\x18ftypmp42"), largo, [premio])
+        m.visto.fotos = contenido.parecidas(m.e, m.segundos_e, largo, {"p": aprobadas}, [premio], m.visto.contrario)
+        antes = reconocer._partes(modelo.productos(m.e), np.array(m.segundos_e), largo, [premio])
+        v = {"seguras": {"p": contenido._sin_dudas(m.visto, "p", 0)}, "fotos": m.visto.fotos}
+        return (
+            antes.get("p", (0, 0, 0))[2],
+            contenido._segura(v, "p", False, 0),
+            contenido._segura(v, "p", True, 0),
+            len(de_mas),
+        )
+
+
+@pytest.fixture(scope="module")
+def en_segundos() -> EnsayoEnSegundos:
+    return EnsayoEnSegundos()
+
+
+@pytest.mark.parametrize("largo", [15, 30, 60])
+def test_un_premio_que_se_ve_cinco_segundos_queda_seguro_y_un_cartel_no(monkeypatch, en_segundos, largo) -> None:
+    """Contando fotos y no segundos, un premio visible ocho segundos de sesenta siempre iba a una persona. De los
+    premios se cuentan los que el reconocedor ya daba por seguros: los demás van a una persona por otra razón."""
+    premio = np.array([en_segundos.segundo_a_segundo(monkeypatch, largo, 5, False) for _ in range(250)])
+    cartel = np.array([en_segundos.segundo_a_segundo(monkeypatch, largo, 1, True) for _ in range(250)])
+    assert (premio[premio[:, 0] >= 9000][:, 1:3] >= 9000).mean(axis=0).min() >= 0.9
+    assert (premio[:, 1] <= premio[:, 0]).all()  # durar varios segundos no sube la nota
+    assert (cartel[:, 1:3] >= 9000).mean(axis=0).max() <= 0.03
+    assert max(premio[:, 3].max(), cartel[:, 3].max()) <= 6
 
 
 def test_apagado_nunca_esta_mas_seguro_que_antes(monkeypatch, ensayo) -> None:

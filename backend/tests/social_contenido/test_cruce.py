@@ -207,12 +207,24 @@ def _honestas(grupo: str) -> list[tuple[str, DeLaRifa]]:
     return [(x[2:], replace(RIFA if x[0] == "i" else MOTO, subido=subido)) for x in renglones if x[1:2] == "|"]
 
 
-@pytest.mark.parametrize("grupo", ["ajuste", "aparte", "nuevas"])
+@pytest.mark.parametrize("grupo", ["ajuste", "aparte", "nuevas", "vecinas", "vecinas_aparte", "otras"])
 def test_casi_ninguna_frase_honesta_molesta(grupo) -> None:
     """Como mucho 3 de cada 100. Antes molestaban 22 de 70 y 9 de 40; las nuevas se escribieron después del arreglo."""
     frases = _honestas(grupo)
     malas = [(f, x) for f, rifa in frases if (x := _dice(f, rifa))]
     assert len(malas) <= 0.03 * len(frases), malas
+
+
+def _enganosas() -> list[tuple[str, str, DeLaRifa]]:
+    texto = Path(__file__).with_name("frases_enganosas.txt").read_text("utf-8")
+    partes = [x.split("|") for x in texto.splitlines() if "|" in x]
+    return [(frase, que, replace(RIFA if r == "i" else MOTO, subido=date(2027, 3, 8))) for r, que, frase in partes]
+
+
+@pytest.mark.parametrize(("frase", "que", "rifa"), _enganosas())
+def test_un_engano_sencillo_avisa(frase, que, rifa) -> None:
+    """«Viene sellado» y «en nuestra página» no vuelven mención lo que se ofrece."""
+    assert _dice(frase, rifa) == [que]
 
 
 @pytest.mark.parametrize(

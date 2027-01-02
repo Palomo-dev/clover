@@ -244,6 +244,19 @@ def test_apagado_escoge_los_mismos_cuadros_de_siempre(tmp_path, monkeypatch, seg
         assert [c.segundo for c in nitidas] != [c.segundo for c in ahora]  # encendido sí cambia
 
 
+def test_abre_el_video_en_los_segundos_que_le_piden(tmp_path) -> None:
+    ruta = tmp_path / "v.mp4"
+    v = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), 30, (160, 240))
+    for i in range(240):
+        v.write(np.full((240, 160, 3), i, np.uint8))
+    v.release()
+    fotos = cuadros.en(ruta, [6.5, 2.0, 99.0])  # el que no existe no sale
+    assert [c.segundo for c in fotos] == [2.0, 6.5]
+    assert [abs(c.foto.mean() - x) < 4 for c, x in zip(fotos, (60, 195), strict=True)] == [True, True]
+    (tmp_path / "malo.mp4").write_bytes(b"no es un video")
+    assert cuadros.en(tmp_path / "malo.mp4", [1.0]) == []
+
+
 @pytest.mark.parametrize("encendido", [False, True])
 def test_la_foto_nitida_solo_se_busca_si_esta_encendida(db, monkeypatch, encendido) -> None:
     assert db.get(Parametro, "soc_revisor_foto_nitida").valor is False

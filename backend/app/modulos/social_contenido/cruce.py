@@ -99,13 +99,21 @@ _ANTES = re.compile(
     r"consignamos|costo"
 )
 _YA = re.compile(r"(?:entreg|cumpl|rif|sorte|regal)\w+|hemos|dimos")
+_DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
 _TIEMPO = re.compile(r"dias?|semanas?|mes(?:es)?|anos?")
 _OTRA_RIFA = re.compile(r"rifas?|sorteos?|premios?|vez|sera|va|viene|es")
-_DESPUES = re.compile(r"despues|adelante|vendran?|tendremos|viene|vienen|pensando|planeando")
+_DESPUES = re.compile(r"despues|adelante|vendran?|tendremos|pensando|planeando")
+# «Viene» es lo que sigue («la rifa que viene», «viene otra», «viene el otro año»), salvo que diga cómo llega: «viene
+# sellado», «viene con papeles».
+_LO_QUE_VIENE = re.compile(rf"{_TIEMPO.pattern}|{_OTRA_RIFA.pattern}|el|la|los|las|{'|'.join(_DIAS)}")
+_VIENE_OTRA = re.compile(r"un|una|otr[oa]s?|el|la|es|sera|despues|luego|pronto|cuest\w+|val\w+")
 _OTRO_LADO = re.compile(
     r"tiendas?|almacen(?:es)?|mercado|concesionarios?|agencias?|vitrinas?|comercial(?:es)?|paginas?|internet|contado|"
     r"fuera|otr[oa]s|ofrec\w+|costo"
 )
+# «En nuestra página» y «cómprela en la tienda» dicen dónde se compra, no lo que vale en otro lado.
+_NUESTRO = re.compile(r"nuestr[oa]s?|mi|mis|nosotros|esta")
+_VAYA = re.compile(r"compr\w+|mir\w+|entr[ea]\w*|busqu\w+|registr\w+|visit\w+|escoj\w+|consig\w+|particip\w+|ver\w*|ve")
 _VISTA = 10  # palabras antes de lo nombrado donde se busca si es una mención; después, `_LEJOS`
 # Con quién se compara o de quién es, sin ofrecerlo: pegado al modelo, o unas palabras antes.
 _PEGADO = re.compile(r"que|al|como|ni|no|mi|su|del")
@@ -118,7 +126,6 @@ _ENTRE = (*("el", "la", "los", "un", "una", "este", "esta", "otro", "celular"), 
 _VERSION = ("pro", "max", "plus", "ultra", "mini", "lite")
 _MEMORIAS = (64, 128, 256, 512, 1024, 2048)
 _GIGAS, _TERAS = ("giga", "gigas", "gb"), ("tera", "teras", "tb")
-_DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
 # Lo que puede ir entre «jugamos» y «el sábado» sin que hable de otra cosa.
 _HASTA_EL_DIA = re.compile(
     r"est[ea]|el|la|las|del?|es|sera|se|va|ser|juega|realiza|hace|proxim[oa]|mismo|con|rifa|loteria|en|vivo|que|viene|"
@@ -128,7 +135,7 @@ _HASTA_EL_DIA = re.compile(
 _EFECTIVO = re.compile(r" (?:en efectivo|(?:dinero|plata|premio|bono|bonos) en (?:efectivo|dinero|plata)) ")
 _PAGA = re.compile(r"pag\w+|compr\w+|recib\w+|acept\w+|cambi\w+|canje\w+|consign\w+|transf\w+|abon\w+|no|ni|sin")
 _SE_LLEVA = re.compile(r"gan(?:a|ar|as|ate|arse)|llev(?:a|ar|as|ate|arse)")
-_A_TANTO = ("a", "por", "de", "en", "son", "solo", "x", *_PESOS)
+_A_TANTO = ("a", "esta", "desde", "por", "de", "en", "son", "solo", "x", *_PESOS)
 _MUCHO = 50_000  # de menos no se sabe si es un premio
 # «128 gigas», «2 años», «3 cámaras»: el número que sigue al nombre no siempre es el modelo.
 _NO_ES_MODELO = re.compile(
@@ -289,11 +296,36 @@ def _hoy(p: Sequence[_P], i: int) -> bool:
     return ofrece or (w in ("rifamos", "sorteamos") and sigue in ("este", "esta")) or (w == "esta" and sigue == "vez")
 
 
-def _de_antes_o_de_otra(p: Sequence[_P], i: int, otro_lado: bool) -> bool:
+def _viene_otra(p: Sequence[_P], i: int) -> bool:
+    antes, sigue = [x.texto for x in p[max(0, i - 2) : i]], [x.texto for x in p[i + 1 : i + 3]]
+    if antes[-1:] == ["ya"] or not sigue or _VIENE_OTRA.fullmatch(sigue[0]):
+        return True
+    if antes[-1:] == ["que"] and len(antes) == 2 and _LO_QUE_VIENE.fullmatch(antes[0]):
+        return True
+    return sigue[0] in ("en", "para") and sigue[1:] != [] and (sigue[1] in _MESES or sigue[1] in ("el", "navidad"))
+
+
+def _en_otro_lado(p: Sequence[_P], i: int, es_boleto: bool) -> bool:
+    """¿El sitio que nombra en `i` es donde vale otra cosa? La boleta que se vende «en la página» es la suya."""
+    if p[i].texto.startswith(("otr", "ofrec", "costo", "contado", "fuera")):
+        return True
+    antes = [x.texto for x in p[max(0, i - 4) : i]]
+    if antes[-1:] and antes[-1] in ("una", "otra", "otro", "cualquier"):
+        return True
+    if any(_NUESTRO.fullmatch(x) for x in antes[-1:]) or any(_VAYA.fullmatch(x) for x in antes):
+        return False
+    return not es_boleto or not {"en", "por", "a"} & set(antes[-2:])
+
+
+def _de_antes_o_de_otra(p: Sequence[_P], i: int, otro_lado: bool, es_boleto: bool = False) -> bool:
     """¿En `i` empieza a hablar de algo que ya pasó, de otra rifa o, con `otro_lado`, de lo que vale en otra parte?"""
     w, sigue = p[i].texto, [x.texto for x in p[i + 1 : i + 4]]
-    if _ANTES.fullmatch(w) or _DESPUES.fullmatch(w) or (otro_lado and _OTRO_LADO.fullmatch(w)):
+    if _ANTES.fullmatch(w) or _DESPUES.fullmatch(w):
         return True
+    if otro_lado and _OTRO_LADO.fullmatch(w):
+        return _en_otro_lado(p, i, es_boleto)
+    if w in ("viene", "vienen"):
+        return _viene_otra(p, i)
     if w == "ya":
         return any(_YA.fullmatch(x) for x in sigue[:2])
     if w == "hace":
@@ -305,18 +337,18 @@ def _de_antes_o_de_otra(p: Sequence[_P], i: int, otro_lado: bool) -> bool:
     return w in ("en", "de") and bool(sigue) and sigue[0] in _MESES
 
 
-def _mencion(p: Sequence[_P], a: int, b: int, otro_lado: bool = False) -> bool:
+def _mencion(p: Sequence[_P], a: int, b: int, otro_lado: bool = False, es_boleto: bool = False) -> bool:
     """Lo que va de `a` a `b` ya pasó, es de otra rifa o, con `otro_lado`, es lo que vale en otra parte."""
     for i in range(a - 1, max(-1, a - 1 - _VISTA), -1):
         if _hoy(p, i):
             # «el próximo premio» no es el de hoy
             return i > 0 and p[i - 1].texto in ("proximo", "anterior", "pasado")
-        if _de_antes_o_de_otra(p, i, otro_lado):
+        if _de_antes_o_de_otra(p, i, otro_lado, es_boleto):
             return True
     for i in range(b, min(len(p), b + _LEJOS)):
         if _hoy(p, i) or p[i].texto == "y":
             return False
-        if _de_antes_o_de_otra(p, i, otro_lado) and p[i].texto not in ("en", "de"):
+        if _de_antes_o_de_otra(p, i, otro_lado, es_boleto) and p[i].texto not in ("en", "de"):
             return True
     return False
 
@@ -573,7 +605,7 @@ def _plata(p: Sequence[_P]) -> list[tuple[str, int, int, int]]:
         if pegado and antes and _BOLETO.fullmatch(antes[-1]):  # «la boleta 4500» es un número, no un precio
             pegado = hasta - i > 1 or any(x.texto in _PESOS for x in p[hasta : hasta + 1])
         dicho = vale or (boleto and pegado and cuanto % 500 == 0)
-        if boleto is not None and dicho and not _mencion(p, i, hasta, otro_lado=True):
+        if boleto is not None and dicho and not _mencion(p, i, hasta, otro_lado=True, es_boleto=boleto):
             salida.append(("precio" if boleto else "valor", cuanto, max(0, i - CERCA), hasta))
         i = max(hasta, i + 1)
     return salida

@@ -7,6 +7,7 @@ De las personas solo se mira si hay una cara en la foto, para saber si alguien e
 guarda su cara y no se dice nada de cómo es.
 """
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import cv2
@@ -32,6 +33,9 @@ PEDAZO = 0.6
 ESQUINAS = ((0.0, 0.0), (0.4, 0.0), (0.0, 0.4), (0.4, 0.4), (0.2, 0.2))
 SEGURO_DE_CERCA = 0.9
 SE_VE_CLARO = 0.95  # de cada momento. Con 0,5, una foto cualquiera hacía de segundo momento 15 de cada 100 veces
+SEGUIDO = 2.0  # segundos que tiene que verse: un cartel de un instante no llega
+ALREDEDOR = 3.5  # si no se sabe cuánto duró, se miran más fotos a estos segundos de donde salió
+DE_MAS = 6  # cuántas, como mucho, en todo el video
 UN_MOMENTO_PB = 5000  # tope si el premio sale en un solo momento: un cartel o una foto que pasó
 CONTRADICE_PB = 5000  # desde aquí, ver otro producto de la categoría manda el video a una persona
 
@@ -80,9 +84,13 @@ def mirar(
     e: np.ndarray | None = None,
     todos: list[Cuadro] | None = None,
     dice: str = "",
+    e_todos: np.ndarray | None = None,
+    mas: Callable[[list[float]], list[Cuadro]] | None = None,
 ) -> Visto:
     """`e`: las mismas fotos ya convertidas por `modelo.convertir`, si se tienen. `todos`: más fotos del mismo video,
-    para no perderse un letrero corto. `dice`: lo que se oye, que cuenta como un lugar más donde está la marca."""
+    para no perderse un letrero corto. `dice`: lo que se oye, que cuenta como un lugar más donde está la marca.
+    `e_todos`: las de `todos`, convertidas. `mas`: abre el video en otros segundos, para saber cuánto duró lo que salió
+    un momento."""
     visto = Visto(len(cuadros))
     e = modelo.convertir([c.foto for c in cuadros]) if e is None else e
     segundos = np.array([c.segundo for c in cuadros])
@@ -106,7 +114,13 @@ def mirar(
     visto.seguras = {
         i: 0 if i in visto.contrario else min(x[2], solas.get(i, (0, 0, 0))[2]) for i, x in visto.partes.items()
     }
-    visto.un_momento = _en_un_momento(enteros, premios) & set(visto.partes)
+    # Con dos fotos claras, una puede ser otra cosa: si se puede medir cuánto duró, se mide.
+    se_mide = bool(todos) and e_todos is not None
+    visto.un_momento = _en_un_momento(enteros, premios, 3 if se_mide else 2) & set(visto.partes)
+    if visto.un_momento and todos and e_todos is not None:
+        dudosos = {i for i in visto.un_momento if visto.seguras[i] > UN_MOMENTO_PB}
+        son = [c.segundo for c in todos]
+        visto.un_momento -= _duran(son, modelo.productos(e_todos), premios, dudosos, mas)
     letras, visto.letreros, visto.pantalla = _letreros(cuadros, todos or cuadros, duracion)
     visto.marcas = _marcas([*letras, (texto.llano(dice), 0.0)], premios)
     visto.otros = _otros(enteros, segundos, {p.categoria for p in premios})
@@ -210,14 +224,69 @@ def _partes(
     return salida
 
 
-def _en_un_momento(parecidos: np.ndarray, premios: list[Premio]) -> set[str]:
-    """Los premios que no se ven claro en dos fotos separadas, con otra en medio. Dos seguidas son el mismo momento."""
+def _en_un_momento(parecidos: np.ndarray, premios: list[Premio], fotos: int) -> set[str]:
+    """Los premios que no se ven claro en `fotos` fotos, dos de ellas separadas, con otra en medio. Dos seguidas son el
+    mismo momento."""
     repartidos = _repartir(parecidos, premios)
     if repartidos is None:
         return set()
     ids, p = repartidos
     veces = [np.flatnonzero(p[:, n] >= SE_VE_CLARO) for n in range(len(ids))]
-    return {i for i, v in zip(ids, veces, strict=True) if not len(v) or v[-1] - v[0] < 2}
+    return {i for i, v in zip(ids, veces, strict=True) if len(v) < fotos or v[-1] - v[0] < 2}
+
+
+def _duran(
+    segundos: Sequence[float],
+    parecidos: np.ndarray,
+    premios: list[Premio],
+    dudosos: set[str],
+    mas: Callable[[list[float]], list[Cuadro]] | None,
+) -> set[str]:
+    """De los `dudosos`, los que se ven claro al menos `SEGUIDO` segundos. Primero con las fotos que ya se convirtieron;
+    si no alcanza, con otras alrededor de donde sale."""
+    repartidos = _repartir(parecidos, premios)
+    if repartidos is None:
+        return set()
+    ids, p = repartidos
+    t = np.array(segundos)
+    duran = {i for i in dudosos if _seguido(t, p[:, ids.index(i)])}
+    faltan = sorted(dudosos - duran)
+    if mas is None:
+        return duran
+    for i in faltan:
+        n = ids.index(i)
+        otras = mas(_alrededor(t, p[:, n], DE_MAS // len(faltan)))
+        nuevas = _repartir(modelo.productos(modelo.convertir([c.foto for c in otras])), premios) if otras else None
+        if nuevas is None:
+            continue
+        juntos = np.concatenate([t, [c.segundo for c in otras]])
+        orden = np.argsort(juntos)
+        if _seguido(juntos[orden], np.concatenate([p[:, n], nuevas[1][:, n]])[orden]):
+            duran.add(i)
+    return duran
+
+
+def _seguido(segundos: np.ndarray, p: np.ndarray) -> bool:
+    """¿Se ve claro en tres fotos o más que abarcan `SEGUIDO` segundos, y en la mayoría de las que hay en medio?"""
+    claras = p >= SE_VE_CLARO
+    donde = np.flatnonzero(claras)
+    return any(
+        segundos[b] - segundos[a] >= SEGUIDO and claras[a : b + 1].sum() >= 3 and claras[a : b + 1].mean() > 0.5
+        for a in donde
+        for b in donde[donde > a]
+    )
+
+
+def _alrededor(segundos: np.ndarray, p: np.ndarray, cuantas: int) -> list[float]:
+    """A mitad de los huecos más grandes que quedan cerca de donde mejor se ve."""
+    centro = segundos[int(p.argmax())]
+    cerca = [float(s) for s in segundos[np.abs(segundos - centro) <= ALREDEDOR]]
+    salida: list[float] = []
+    while len(salida) < cuantas and len(cerca) > 1:
+        i = int(np.diff(cerca).argmax())
+        salida.append((cerca[i] + cerca[i + 1]) / 2)
+        cerca.insert(i + 1, salida[-1])
+    return salida
 
 
 def _repartir(parecidos: np.ndarray, premios: list[Premio]) -> tuple[list[str], np.ndarray] | None:
