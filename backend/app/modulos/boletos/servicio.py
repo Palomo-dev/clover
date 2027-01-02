@@ -1553,7 +1553,9 @@ def pagar_reserva(
         )
     datos = None
     if cobro:
-        datos = pagos.DatosDeCobro(**{k: cobro[k] for k in ("token", "cuotas", "celular", "banco", "persona")})
+        datos = pagos.DatosDeCobro(
+            **{k: cobro[k] for k in ("token", "cuotas", "celular", "banco", "persona")}, ip=cobro.get("ip")
+        )
         pagos.exigir_datos(medio, datos)
     _reserva_del_dueno(db, reserva_id, usuario, None)
     codigo_pago.dejar(db, _ultimo_pago(db, reserva_id))  # cerró la hoja del código y eligió otra vez

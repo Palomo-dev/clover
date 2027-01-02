@@ -5,8 +5,10 @@ BANCOS` o a `avisos/canales.py: PUSH` y `SMS`, va aquí su mesa; sin ella la sui
 La mesa finge el otro lado (sus servidores), no el adaptador: `se_cae` corta la red, no reemplaza el método."""
 
 import json
+import time
 from collections.abc import Callable
 from typing import Any, ClassVar
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import SecretStr
 from sqlalchemy.orm import object_session
@@ -16,8 +18,9 @@ from app.modulos.acceso.notificador_correo import Respuesta
 from app.modulos.avisos import canales
 from app.modulos.avisos.proveedores import ConfigCelular, PushExpo, SmsInfobip, SmsTwilio
 from app.modulos.dinero_entrega import proveedores as b
+from app.modulos.pagos import mercadopago, wompi
 from app.modulos.pagos import pasarela as p
-from app.modulos.pagos import wompi
+from app.modulos.pagos.mercadopago import PasarelaMercadoPago
 from app.modulos.pagos.wompi import PasarelaWompi
 from tests.proveedores.falsos import BancoDePrueba, CanalDePrueba, PasarelaDePrueba, PushDePrueba, SmsDePrueba
 
@@ -252,6 +255,175 @@ class MesaWompi:
         monkeypatch.setattr(wompi, "transporte_urllib", no_contesta)
 
 
+class MesaMercadoPago:
+    """Finge los servidores de Mercado Pago. Sus avisos solo traen un número: lo que dicen está en `pagos`."""
+
+    clase = PasarelaMercadoPago
+    llaves: ClassVar[dict[str, str]] = {
+        "mercadopago_llave_publica": "TEST-publica-de-mentira",
+        "mercadopago_llave_privada": "TEST-privada-de-mentira",
+        "mercadopago_secreto_avisos": "secreto-de-mentira",
+    }
+    _estados: ClassVar[dict[str, str]] = {"aprobado": "approved", "rechazado": "rejected"}
+
+    def __init__(self) -> None:
+        self.limpiar_lo_dicho()
+
+    def limpiar_lo_dicho(self) -> None:
+        self.pagos: dict[str, dict[str, Any]] = {}
+        self.devueltos: dict[str, dict[str, Any]] = {}  # por la llave que evita repetir
+        self.reclamos: dict[str, dict[str, Any]] = {}
+        self.pedidas: list[tuple[str, str, dict[str, str]]] = []
+        self.cobros: list[dict[str, Any]] = []
+        self.paginas: list[dict[str, Any]] = []
+        self.al_cobrar: Callable[[dict[str, Any]], Respuesta] | None = None
+        self.al_devolver: Callable[[str], Respuesta] | None = None
+        self.etiquetas: Any = ["normal", "test_user"]  # de quién es la llave, si empieza por APP_USR-
+        self.primeros = "401354"
+        self.medios = [
+            self._tarjeta("visa", "credit_card", "^4", "^(4009|4575)"),
+            self._tarjeta("debvisa", "debit_card", "^(4009|4575)", None),
+            {**self._tarjeta("codensa", "credit_card", "^590712", None), "additional_info_needed": ["issuer_id"]},
+            {
+                "id": "pse",
+                "payment_type_id": "bank_transfer",
+                "status": "active",
+                "financial_institutions": [
+                    {"id": "1040", "description": "Banco Agrario"},
+                    {"id": "1007", "description": "Bancolombia"},
+                    {"id": "1052", "description": "Banco AV Villas"},
+                ],
+            },
+        ]
+
+    def limpiar(self) -> None:
+        self.limpiar_lo_dicho()
+        mercadopago._ES_DE_PRUEBA.olvidar()
+        mercadopago._MEDIOS.olvidar()
+        for nombre, valor in self.llaves.items():
+            setattr(obtener_settings(), nombre, SecretStr(valor))
+        mercadopago.transporte_urllib = self.red  # nunca sale a internet
+
+    @staticmethod
+    def _tarjeta(id_: str, tipo: str, si: str, no: str | None) -> dict[str, Any]:
+        reglas = [{"bin": {"pattern": si, "exclusion_pattern": no, "installments_pattern": si}}]
+        return {"id": id_, "payment_type_id": tipo, "status": "active", "settings": reglas}
+
+    def red(self, metodo: str, url: str, cabeceras: dict[str, str], cuerpo: bytes, _espera: float) -> Respuesta:
+        self.pedidas.append((metodo, url, cabeceras))
+        sitio = urlsplit(url)
+        assert (sitio.scheme, sitio.hostname) == ("https", "api.mercadopago.com")
+        partes = sitio.path.strip("/").split("/")
+        if partes == ["users", "me"]:
+            return self._responde(200, {"id": 1, "tags": self.etiquetas})
+        if partes == ["checkout", "preferences"]:
+            self.paginas.append(json.loads(cuerpo))
+            n = len(self.paginas)
+            return self._responde(
+                201,
+                {
+                    "id": f"pref-{n}",
+                    "init_point": f"https://www.mercadopago.com.co/checkout/v1/redirect?pref_id={n}",
+                    "sandbox_init_point": f"https://sandbox.mercadopago.com.co/checkout/v1/redirect?pref_id={n}",
+                },
+            )
+        if partes == ["v1", "payment_methods"]:
+            return self._responde(200, self.medios)
+        if partes == ["v1", "payment_methods", "installments"]:
+            return self._responde(200, [{"payment_method_id": "codensa", "issuer": {"id": 205, "name": "Codensa"}}])
+        if partes[:2] == ["v1", "card_tokens"]:
+            return self._responde(200, {"id": partes[2], "first_six_digits": self.primeros})
+        if partes[:2] == ["v1", "chargebacks"]:
+            return self._busca(self.reclamos, partes[2])
+        if partes == ["v1", "payments", "search"]:
+            referencia = parse_qs(sitio.query)["external_reference"][0]
+            suyos = [x for x in self.pagos.values() if x["external_reference"] == referencia]
+            return self._responde(200, {"results": suyos})
+        if partes[-1] == "refunds":
+            return self._devolver(partes[2], cabeceras["X-Idempotency-Key"], json.loads(cuerpo))
+        if "refunds" in partes:
+            return self._busca({str(x["id"]): x for x in self.devueltos.values()}, partes[4])
+        if metodo == "POST":
+            return self._cobrar(json.loads(cuerpo))
+        return self._busca(self.pagos, partes[2])
+
+    @staticmethod
+    def _responde(estado: int, datos: Any) -> Respuesta:
+        return Respuesta(estado, json.dumps(datos).encode())
+
+    def _busca(self, donde: dict[str, dict[str, Any]], id_: str) -> Respuesta:
+        return self._responde(200, donde[id_]) if id_ in donde else Respuesta(404, b"{}")
+
+    def _cobrar(self, cuerpo: dict[str, Any]) -> Respuesta:
+        self.cobros.append(cuerpo)
+        if self.al_cobrar:
+            return self.al_cobrar(cuerpo)
+        pago = self._anotar(cuerpo["external_reference"], "pending", cuerpo["transaction_amount"])
+        if cuerpo["payment_method_id"] == "pse":
+            pago["transaction_details"] = {"external_resource_url": "https://banco.test/aprobar"}
+        return self._responde(201, pago)
+
+    def _devolver(self, pago: str, llave: str, cuerpo: dict[str, Any]) -> Respuesta:
+        if self.al_devolver:
+            return self.al_devolver(pago)
+        if llave not in self.devueltos:
+            p = self.pagos[pago]
+            valor = cuerpo.get("amount", p["transaction_amount"])
+            self.devueltos[llave] = {"id": 900 + len(self.devueltos), "amount": valor, "status": "approved"}
+            p["transaction_amount_refunded"] = p.get("transaction_amount_refunded", 0) + valor
+            if p["transaction_amount_refunded"] >= p["transaction_amount"]:
+                p["status"] = "refunded"
+        return self._responde(201, self.devueltos[llave])
+
+    def _anotar(self, referencia: str, estado: str, monto: int) -> dict[str, Any]:
+        id_ = str(10_000_000 + int.from_bytes(referencia[3:].encode()[:6]))
+        self.pagos[id_] = {
+            "id": int(id_),
+            "status": estado,
+            "external_reference": referencia,
+            "transaction_amount": float(monto),
+            "transaction_amount_refunded": 0,
+            "currency_id": "COP",
+            "live_mode": False,
+        }
+        return self.pagos[id_]
+
+    def pone(self, pago: Any, estado: str, monto: int | None = None) -> dict[str, Any]:
+        return self._anotar(pago.referencia, estado, monto or pago.monto)
+
+    def firmado(self, aviso: dict[str, Any], ts: int | None = None, secreto: str | None = None) -> Correo:
+        ts = ts or int(time.time())
+        firma = mercadopago.firma_aviso(
+            str(aviso["data"]["id"]), "pedido-1", str(ts), secreto or self.llaves["mercadopago_secreto_avisos"]
+        )
+        return json.dumps(aviso).encode(), {"X-Signature": f"ts={ts},v1={firma}", "X-Request-Id": "pedido-1"}
+
+    def de_pago(self, p: dict[str, Any], **firma: Any) -> Correo:
+        aviso = {"id": 1, "live_mode": False, "type": "payment", "action": "payment.updated"}
+        return self.firmado({**aviso, "data": {"id": str(p["id"])}}, **firma)
+
+    def aviso(self, _evento: str, pago: Any, resultado: str, monto: int | None = None) -> Correo:
+        return self.de_pago(self.pone(pago, self._estados[resultado], monto))
+
+    def aviso_desconocido(self, _evento: str, pago: Any) -> Correo:
+        return self.de_pago(self.pone(pago, "algo_nuevo"))
+
+    def tocado(self, correo: Correo) -> Correo:
+        """Solo firma el número del pago: tocarlo es cambiarlo por otro."""
+        aviso = json.loads(correo[0])
+        aviso["data"]["id"] += "1"
+        return json.dumps(aviso).encode(), correo[1]
+
+    def dice(self, pago: Any, resultado: str) -> None:
+        self.pone(pago, self._estados.get(resultado, resultado))
+
+    def se_cae(self, monkeypatch: Any) -> None:
+        def no_contesta(*_: Any) -> Any:
+            raise TimeoutError("no contesta")
+
+        monkeypatch.setattr(mercadopago, "transporte_urllib", no_contesta)
+
+
 # ---- Bancos -------------------------------------------------------------------------------------------------------
 
 
@@ -391,7 +563,12 @@ class MesaPorInternet:
         )
 
 
-PASARELAS = {"simulada": MesaPasarelaSimulada(), "prueba": MesaPasarelaDePrueba(), "wompi": MesaWompi()}
+PASARELAS = {
+    "simulada": MesaPasarelaSimulada(),
+    "prueba": MesaPasarelaDePrueba(),
+    "wompi": MesaWompi(),
+    "mercadopago": MesaMercadoPago(),
+}
 BANCOS = {"simulado": MesaBancoSimulado(), "prueba": MesaBancoDePrueba()}
 CANALES = {
     ("push", "prueba"): MesaCanal(PushDePrueba),

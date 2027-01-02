@@ -224,6 +224,34 @@ def test_en_aws_wompi_toma_sus_llaves_de_un_secreto_que_ya_existe() -> None:
             assert "clover-secreto-mensajes" in donde and f":wompi_{x}::" in donde
 
 
+def test_en_aws_mercado_pago_se_enciende_solo_o_con_wompi() -> None:
+    plantilla = _plantilla("40-tarea-api.yaml")
+    assert plantilla["Parameters"]["UsaMercadoPago"]["Default"] == "no"
+    campos = ("llave_publica", "llave_privada", "secreto_avisos")
+    leeme = (PLANTILLAS.parent / "LEEME.md").read_text("utf-8")
+    assert all(f"`mercadopago_{c}`" in leeme for c in campos)
+
+    def vale(x: dict | str, prendidas: set[str]) -> str:
+        while isinstance(x, dict):
+            condicion, si, no = x["If"]
+            x = si if condicion in prendidas else no
+        return x
+
+    for tarea in ("Tarea", "TareaTrabajos"):
+        [c] = plantilla["Resources"][tarea]["Properties"]["ContainerDefinitions"]
+        [cual] = [e["Value"] for e in c["Environment"] if e.get("Name") == "CLOVER_PASARELA"]
+        assert vale(cual, set()) == "simulada"
+        assert vale(cual, {"ConWompi"}) == "wompi"
+        assert vale(cual, {"ConMercadoPago"}) == "mercadopago"
+        assert vale(cual, {"ConMercadoPago", "ConWompi"}) == "mercadopago:3,wompi:1"
+        suyos = [s["If"][1] for s in c["Secrets"] if "If" in s and s["If"][0] == "ConMercadoPago"]
+        de_donde = {s["Name"]: str(s["ValueFrom"]) for s in suyos}
+        assert set(de_donde) == {f"CLOVER_MERCADOPAGO_{x.upper()}" for x in campos}
+        for x in campos:
+            donde = de_donde[f"CLOVER_MERCADOPAGO_{x.upper()}"]
+            assert "clover-secreto-mensajes" in donde and f":mercadopago_{x}::" in donde
+
+
 def test_en_aws_se_puede_conectar_el_en_vivo_propio_y_viene_apagado() -> None:
     from app.modulos.en_vivo.estudio import ConfigSala, ConfigVideo
 

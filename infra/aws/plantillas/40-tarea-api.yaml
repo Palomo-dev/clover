@@ -53,6 +53,11 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Si sus cuatro llaves ya estan en clover/mensajes. Sin ellas la tarea no arranca. En ensayo, las de pruebas.
+  UsaMercadoPago:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: Si sus tres llaves ya estan en clover/mensajes. Con UsaWompi=si, de cada cuatro pagos nuevos le tocan tres.
   UsaMux:
     Type: String
     Default: "no"
@@ -122,6 +127,7 @@ Conditions:
   ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
+  ConMercadoPago: !Equals [!Ref UsaMercadoPago, "si"]
   ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
 
 Resources:
@@ -201,7 +207,11 @@ Resources:
             - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
-            - { Name: CLOVER_PASARELA, Value: !If [ConWompi, wompi, simulada] }
+            - Name: CLOVER_PASARELA
+              Value: !If
+                - ConMercadoPago
+                - !If [ConWompi, "mercadopago:3,wompi:1", mercadopago]
+                - !If [ConWompi, wompi, simulada]
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
@@ -246,6 +256,18 @@ Resources:
             - !If
               - ConWompi
               - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_secreto_integridad::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMercadoPago
+              - { Name: CLOVER_MERCADOPAGO_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":mercadopago_llave_publica::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMercadoPago
+              - { Name: CLOVER_MERCADOPAGO_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":mercadopago_llave_privada::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMercadoPago
+              - { Name: CLOVER_MERCADOPAGO_SECRETO_AVISOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":mercadopago_secreto_avisos::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConAsistente
@@ -383,7 +405,11 @@ Resources:
             - { Name: CLOVER_S3_ESTILO_RUTA, Value: "false" }
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
-            - { Name: CLOVER_PASARELA, Value: !If [ConWompi, wompi, simulada] }
+            - Name: CLOVER_PASARELA
+              Value: !If
+                - ConMercadoPago
+                - !If [ConWompi, "mercadopago:3,wompi:1", mercadopago]
+                - !If [ConWompi, wompi, simulada]
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
@@ -428,6 +454,18 @@ Resources:
             - !If
               - ConWompi
               - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_secreto_integridad::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMercadoPago
+              - { Name: CLOVER_MERCADOPAGO_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":mercadopago_llave_publica::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMercadoPago
+              - { Name: CLOVER_MERCADOPAGO_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":mercadopago_llave_privada::"]] }
+              - !Ref AWS::NoValue
+            - !If
+              - ConMercadoPago
+              - { Name: CLOVER_MERCADOPAGO_SECRETO_AVISOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":mercadopago_secreto_avisos::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConAsistente

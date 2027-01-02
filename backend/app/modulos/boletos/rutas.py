@@ -274,9 +274,8 @@ def pagar(
     apartados.limitar_ritmo(db, request, usuario, "pagos")
     ubicacion = cuerpo.ubicacion.model_dump() if cuerpo.ubicacion else None
     jugadores.validar_ubicacion(db, ubicacion)
-    iniciado = servicio.pagar_reserva(
-        db, reserva_id, usuario, cuerpo.medio, ubicacion, cuerpo.cobro.model_dump() if cuerpo.cobro else None
-    )
+    cobro = {**cuerpo.cobro.model_dump(), "ip": request.client and request.client.host} if cuerpo.cobro else None
+    iniciado = servicio.pagar_reserva(db, reserva_id, usuario, cuerpo.medio, ubicacion, cobro)
     pago = pagos_servicio.obtener_pago(db, iniciado["referencia"])
     jugadores.registrar_ubicacion(db, "pago", reserva_id, pago.id, usuario.id, ubicacion)
     db.commit()

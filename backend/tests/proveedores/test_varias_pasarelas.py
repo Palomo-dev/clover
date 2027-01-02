@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.core import reloj
 from app.core.config import obtener_settings
+from app.core.errores import ErrorClover
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.dinero_entrega import conciliacion, contracargos
 from app.modulos.dinero_entrega.modelos import Contracargo, LineaCorte
@@ -55,6 +56,44 @@ def test_se_reparten_al_azar_entre_las_dos(dos):
     veces = [pasarela.para_cobrar("pse").nombre for _ in range(400)]
     assert set(veces) == {"prueba", "segunda"}
     assert 120 < veces.count("prueba") < 280  # repetida en la lista no pesa doble
+
+
+def test_a_la_que_pesa_mas_le_tocan_mas(dos, monkeypatch):
+    monkeypatch.setattr(obtener_settings(), "pasarela", "prueba:3, segunda:1")
+    veces = [pasarela.para_cobrar("pse").nombre for _ in range(4000)]
+    assert 2800 < veces.count("prueba") < 3200  # tres de cada cuatro
+    # La que acaba de fallar se salta, pese lo que pese.
+    assert {pasarela.para_cobrar("pse", ["prueba"]).nombre for _ in range(40)} == {"segunda"}
+    assert {p.nombre for p in pasarela.en_turno("pse", ["prueba"])} == {"prueba", "segunda"}
+
+
+@pytest.mark.parametrize(
+    ("puesto", "pesos"),
+    [
+        ("wompi", {"wompi": 1}),
+        ("simulada", {"simulada": 1}),
+        ("", {}),
+        (" MercadoPago : 3 , wompi:1, wompi:9", {"mercadopago": 3, "wompi": 1}),
+        ("mercadopago:3,wompi", {"mercadopago": 3, "wompi": 1}),
+        # Mal escrito no se adivina: ese nombre no existe, así que no cobra y producción lo avisa.
+        ("wompi:0,mercadopago:mucho,bold:", {"wompi:0": 1, "mercadopago:mucho": 1, "bold:": 1}),
+    ],
+)
+def test_los_pesos_se_leen_de_la_lista(puesto, pesos):
+    assert pasarela.pesos(puesto) == pesos
+    assert pasarela.nombres(puesto) == list(pesos)
+
+
+def test_la_que_no_esta_lista_le_deja_el_turno_a_la_otra(dos, monkeypatch):
+    def sin_llaves(_self):
+        raise ErrorClover("PASARELA_NO_CONFIGURADA", "Sin llaves.", 503)
+
+    monkeypatch.setattr(PasarelaDePrueba, "exigir_listo", sin_llaves)
+    monkeypatch.setattr(SegundaPasarela, "exigir_listo", lambda _self: None)
+    assert {pasarela.para_cobrar("pse").nombre for _ in range(40)} == {"segunda"}
+    with pytest.raises(ErrorClover) as e:
+        pasarela.para_cobrar("nequi")  # solo la primera tiene ese medio
+    assert e.value.codigo == "PASARELA_NO_CONFIGURADA"
 
 
 def test_solo_le_toca_a_quien_acepta_ese_medio(dos, monkeypatch):
