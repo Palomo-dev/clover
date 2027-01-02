@@ -90,7 +90,7 @@ def firma_aviso(id_: str, peticion: str, ts: str, secreto: str) -> str:
     return hmac.new(secreto.encode(), texto.encode(), hashlib.sha256).hexdigest()
 
 
-def _pesos(valor: Any) -> int | None:
+def _leer_monto(valor: Any) -> int | None:
     """None si no son pesos enteros: Clover nunca redondea lo que cobró otro."""
     numero = isinstance(valor, int | float) and not isinstance(valor, bool)
     return int(valor) if numero and valor == int(valor) else None
@@ -330,7 +330,7 @@ class PasarelaMercadoPago:
         banco = (p.get("transaction_details") or {}).get("external_resource_url")
         return EstadoCobro(
             resultado,
-            _pesos(p.get("transaction_amount")),
+            _leer_monto(p.get("transaction_amount")),
             str(p.get("currency_id") or ""),
             str(p["id"]),
             _MOTIVO.get(estado) if resultado == "rechazado" else None,
@@ -445,7 +445,7 @@ class PasarelaMercadoPago:
         if p.get("status") != "charged_back" or not referencia.startswith("PG-"):
             return Aviso(f"{evento}-{p.get('status')}"[:120], IGNORADO)
         reclamo = self._leer(self._pedir("GET", f"/v1/chargebacks/{id_}"))
-        monto = _pesos(reclamo.get("amount"))
+        monto = _leer_monto(reclamo.get("amount"))
         return Aviso(
             evento, "contracargo", {"referencia_contracargo": id_, "pago_referencia": referencia, "monto": monto}
         )
@@ -460,7 +460,7 @@ class PasarelaMercadoPago:
         if p.get("external_reference") != orden.pago_referencia:
             raise OrdenRechazada("Ese pago de Mercado Pago es de otra compra.")
         # Sin valor devuelve todo lo que cobró; con él, una parte.
-        cuerpo = {} if _pesos(p.get("transaction_amount")) == orden.valor else {"amount": orden.valor}
+        cuerpo = {} if _leer_monto(p.get("transaction_amount")) == orden.valor else {"amount": orden.valor}
         r = self._pedir("POST", f"/v1/payments/{suyo}/refunds", cuerpo, orden.referencia)
         if r.estado in _NO_ACEPTO - {401, 403}:
             if p.get("transaction_amount_refunded"):  # pudo ser esta misma, en un intento que no se alcanzó a anotar
@@ -469,7 +469,7 @@ class PasarelaMercadoPago:
         dicho = self._leer(r, 200, 201)
         if dicho.get("status") in ("rejected", "cancelled"):
             raise OrdenRechazada("Mercado Pago no pudo devolver el pago.")
-        if _pesos(dicho.get("amount")) != orden.valor:
+        if _leer_monto(dicho.get("amount")) != orden.valor:
             raise ValueError("Mercado Pago dice que devolvió otro valor.")
         return str(dicho["id"])
 
@@ -478,7 +478,7 @@ class PasarelaMercadoPago:
         if not _ID.fullmatch(pago) or not _ID.fullmatch(suya):
             raise LookupError("Ese no es un identificador de Mercado Pago.")
         dice = self._leer(self._pedir("GET", f"/v1/payments/{pago}/refunds/{suya}"))
-        if str(dice.get("id")) != suya or _pesos(dice.get("amount")) != orden.valor:
+        if str(dice.get("id")) != suya or _leer_monto(dice.get("amount")) != orden.valor:
             raise ValueError("Mercado Pago respondió otra cosa.")
         finales = {"approved": "hecha", "rejected": "fallida", "cancelled": "fallida"}
         return finales.get(str(dice.get("status")), "pendiente")
@@ -505,7 +505,7 @@ class PasarelaMercadoPago:
             cobro = {"approved", "in_mediation", "charged_back"} | ({"refunded"} if estado in en_devolucion else set())
             if p.get("status") not in cobro:
                 continue
-            monto = _pesos(p.get("transaction_amount"))
+            monto = _leer_monto(p.get("transaction_amount"))
             if monto is None:
                 raise ValueError("Mercado Pago no dice cuánto cobró.")
             moneda = str(p.get("currency_id") or MONEDA)
