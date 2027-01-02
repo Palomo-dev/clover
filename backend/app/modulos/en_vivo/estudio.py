@@ -58,6 +58,7 @@ CODIFICACION = {
 }
 TOPE_CUIDAR = 22.0  # segundos para mirar y arreglar, contando todo: menos que la marca de `servicio.SALIENDO`
 TOPE_CORTE = 8.0  # para que quien corta tenga respuesta antes de diez segundos; lo que falte lo insiste el trabajo
+CLARAMENTE = 15  # segundos de más para preferir otra grabación: los dos caminos no empiezan en el mismo momento
 ENTRADAS = 2  # permisos seguidos sin lograr entrar a la sala propia: el siguiente es de la de repuesto
 
 
@@ -275,9 +276,10 @@ class Sala:
         vistas = self._llamar("Egress", "ListEgress", {"egress_id": mezcla}, {"roomRecord": True}).get("items") or []
         return any(i.get("status", "EGRESS_STARTING") in VIVAS for i in vistas)
 
-    def activas(self) -> list[dict[str, Any]]:
-        """Las mezclas que están corriendo, de todos los en vivos."""
-        vistas = self._llamar("Egress", "ListEgress", {"active": True}, {"roomRecord": True}).get("items") or []
+    def activas(self, sala: str = "") -> list[dict[str, Any]]:
+        """Las mezclas que están corriendo, de todos los en vivos o solo las de esa sala."""
+        cuales = {"active": True, **({"room_name": sala} if sala else {})}
+        vistas = self._llamar("Egress", "ListEgress", cuales, {"roomRecord": True}).get("items") or []
         return [i for i in vistas if i.get("status", "EGRESS_STARTING") in VIVAS]
 
     def parar(self, mezcla: str) -> None:
@@ -301,7 +303,10 @@ class Empaque:
         c = config_video()
         return bool(c.video_url and c.video_llave.get_secret_value())
 
-    def _llamar(self, metodo: str, ruta: str, cuerpo: Any = None, aceptar: tuple[int, ...] = ()) -> Any:
+    def _llamar(
+        self, metodo: str, ruta: str, cuerpo: Any = None, aceptar: tuple[int, ...] = (), si_no: Any = None
+    ) -> Any:
+        """Con un estado de `aceptar`, devuelve `si_no`."""
         if not self.listo:
             raise ErrorAdaptador("El empaque no está configurado.")
         c = config_video()
@@ -316,7 +321,7 @@ class Empaque:
         except (OSError, http.client.HTTPException) as e:
             raise ErrorAdaptador("El empaque no respondió.") from e
         if r.estado in aceptar:
-            return None
+            return si_no
         try:
             dicho = json.loads(r.cuerpo or b"null")
         except ValueError as e:
@@ -344,8 +349,8 @@ class Empaque:
         self._llamar("POST", f"/senales/{id_senal}/cerrar", aceptar=(404,))
 
     def grabacion(self, id_senal: str) -> dict[str, Any] | None:
-        """`None` mientras se arma; `{}` si no quedó."""
-        d = self._llamar("GET", f"/senales/{id_senal}/grabacion")
+        """`None` mientras se arma; `{}` si no quedó. Si no contesta, se queja: eso no es que no haya."""
+        d = self._llamar("GET", f"/senales/{id_senal}/grabacion", aceptar=(404,), si_no={})
         return dict(d) if d is not None else None
 
     def borrar(self, id_senal: str) -> None:
@@ -389,6 +394,49 @@ def _a_la_vez(pasos: list[Callable[[], Any]], tope: float) -> None:
         raise ErrorAdaptador(str(fallas[0]) or type(fallas[0]).__name__) from fallas[0]
 
 
+# ---- la grabación ------------------------------------------------------------------------------------------------
+
+PROPIA = "propia:"  # así se anotan los archivos del empaque; los demás son de Mux
+
+
+class _Quedo(NamedTuple):
+    """Lo que hay en un sitio: las partes en orden, todos sus archivos, y si falta por saber de alguna."""
+
+    partes: list[dict[str, Any]]
+    archivos: list[str]
+    falta: bool
+
+
+def _dura(partes: list[dict[str, Any]]) -> int:
+    return sum(int(p["duracion_segundos"]) for p in partes)
+
+
+def _gana(una: list[dict[str, Any]], otra: list[dict[str, Any]]) -> bool:
+    """¿Es claramente más completa?"""
+    return _dura(una) - _dura(otra) > CLARAMENTE or _dura(una) > 2 * _dura(otra)
+
+
+def _escoger(mux: _Quedo, propia: _Quedo) -> dict[str, Any]:
+    """`video` es un solo enlace, porque las apps abren uno: la parte más larga que haya, la de Mux si son parecidas.
+    `partes` va solo si lo más completo quedó en varias: todas, en orden."""
+    de_mux, suya = (
+        [max(q.partes, key=lambda p: int(p["duracion_segundos"]))] if q.partes else [] for q in (mux, propia)
+    )
+    una, otra = (propia, mux) if suya and (not de_mux or _gana(suya, de_mux)) else (mux, propia)
+    video = suya if una is propia else de_mux
+    partes = otra.partes if _gana(otra.partes, una.partes) else una.partes
+    falta = mux.falta or propia.falta
+    if not video and not falta:
+        return {}
+    return {
+        **(video[0] if video else {}),
+        "archivos": [*mux.archivos, *propia.archivos],
+        **({"partes": partes} if len(partes) > 1 else {}),
+        **({"propia": suya[0]} if suya else {}),
+        **({"falta": True} if falta else {}),
+    }
+
+
 # ---- los estudios ------------------------------------------------------------------------------------------------
 
 
@@ -424,7 +472,31 @@ class EstudioLiveKit:
     def _empezar(self, datos: dict[str, Any]) -> dict[str, Any]:
         return {"transmision": self._sala(datos).transmitir(datos["sala"], self._destino(datos["senal"]))}
 
+    def _parar_sueltas(self, datos: dict[str, Any]) -> bool | None:
+        """Las mezclas de esa sala que nadie anotó, porque la API se apagó mientras las empezaba: ocupan el lugar de las
+        que siguen y transmiten a una señal que nadie conoce. Cada sala es de un solo en vivo: no se toca lo de otro.
+        Devuelve si había; `None`: la sala no contestó."""
+        suyas = {datos.get("transmision"), (datos.get("propio") or {}).get("mezcla")}
+        sala = self._sala(datos)
+        try:
+            activas = [i for i in sala.activas(datos["sala"]) if i.get("room_name") == datos["sala"]]
+        except ErrorAdaptador as e:
+            log.warning("en_vivo_fallo", donde="mezclas_sin_dueno", motivo=str(e))
+            return None
+        sueltas = [str(i["egress_id"]) for i in activas if i.get("egress_id") and i["egress_id"] not in suyas]
+        for mezcla in sueltas:
+            log.warning("en_vivo_mezcla_sin_dueno")
+            self._parar(datos, mezcla)
+        return bool(sueltas)
+
+    def _parar(self, datos: dict[str, Any], mezcla: str) -> None:
+        try:
+            self._sala(datos).parar(mezcla)
+        except ErrorAdaptador:
+            log.info("en_vivo_mezcla_no_responde")
+
     def salir(self, datos: dict[str, Any], minutos: int) -> dict[str, Any]:
+        sueltas = self._parar_sueltas(datos)
         d = self._reparto._llamar(
             "POST",
             "/live-streams",
@@ -442,7 +514,7 @@ class EstudioLiveKit:
         )
         datos = {**datos, "senal": d["id"], "ver": d["playback_ids"][0]["id"]}
         try:
-            return {**datos, **self._empezar(datos)}
+            return {**datos, **self._empezar({**datos, "sueltas": sueltas})}
         except ErrorAdaptador:
             with plazo(None):
                 self._reparto.cerrar(datos["senal"])
@@ -500,30 +572,67 @@ class EstudioLiveKit:
 
     # ---- grabación
 
-    def grabacion(self, datos: dict[str, Any]) -> dict[str, Any] | None:
-        """La más larga que quedó; `None` si todavía se está armando; `{}` si no quedó ninguna."""
-        listas = []
-        for a in self._reparto.grabaciones(datos["senal"]) if datos.get("senal") else []:
-            if a.get("status") == "errored":
-                continue
-            if a.get("status") != "ready" or a.get("is_live"):
-                return None
-            listas.append(a)
-        if not listas:
-            return {}
-        mejor = max(listas, key=lambda a: float(a.get("duration") or 0))
-        if not mejor.get("playback_ids"):
-            ruta = f"/assets/{mejor['id']}/playback-ids"
-            mejor = {**mejor, "playback_ids": [self._reparto._llamar("POST", ruta, {"policy": "public"})]}
-        return {
-            "video": url_vivo(mejor["playback_ids"][0]["id"]),
-            "duracion_segundos": round(float(mejor.get("duration") or 0)),
-            "archivos": [a["id"] for a in listas],
-        }
+    def grabacion(self, datos: dict[str, Any], ya: bool = False) -> dict[str, Any] | None:
+        """La más completa que quedó (`_escoger`). `None` si todavía se está armando; `{}` si no quedó ninguna. Con
+        `falta`, alguien no contestó: puede haber más y hay que volver a preguntar. Con `ya` no se espera más: lo que no
+        esté listo cuenta como que falta."""
+        mux = self._de_mux(datos, ya)
+        propia = self._de_lo_propio(datos, ya) if mux is not None else None
+        return None if mux is None or propia is None else _escoger(mux, propia)
 
-    def borrar(self, archivos: list[str]) -> None:
+    def _de_mux(self, datos: dict[str, Any], ya: bool) -> _Quedo | None:
+        listas, falta = [], False
+        try:
+            for a in self._reparto.grabaciones(datos["senal"]) if datos.get("senal") else []:
+                if a.get("status") == "errored":
+                    continue
+                if a.get("status") == "ready" and not a.get("is_live"):
+                    listas.append({**a, "playback_ids": a.get("playback_ids") or self._enlace_nuevo(a["id"])})
+                elif ya:
+                    falta = True
+                else:
+                    return None
+        except ErrorAdaptador as e:
+            if not ya:
+                raise
+            log.warning("en_vivo_fallo", donde="grabacion_mux", motivo=str(e))
+            falta = True
+        listas.sort(key=lambda a: int(a.get("created_at") or 0))
+        partes = [
+            {"video": url_vivo(a["playback_ids"][0]["id"]), "duracion_segundos": round(float(a.get("duration") or 0))}
+            for a in listas
+        ]
+        return _Quedo(partes, [a["id"] for a in listas], falta)
+
+    def _enlace_nuevo(self, archivo: str) -> list[dict[str, Any]]:
+        return [self._reparto._llamar("POST", f"/assets/{archivo}/playback-ids", {"policy": "public"})]
+
+    def _de_lo_propio(self, datos: dict[str, Any], ya: bool) -> _Quedo | None:
+        """Aquí no hay a quién preguntarle, pero si salió por el empaque, allá puede haber quedado."""
+        archivos = [f"{PROPIA}{x}" for x in datos.get("propias") or []]
+        return _Quedo([], archivos, bool(archivos))
+
+    def borrar(self, archivos: list[str]) -> list[str]:
+        """Devuelve lo que no se pudo borrar: sigue ahí y hay que insistir."""
+        quedan: list[str] = []
+        callados: set[bool] = set()  # al que no contestó no se le espera otra vez
         for a in archivos:
-            self._reparto._llamar("DELETE", f"/assets/{a}", aceptar=(404,))
+            propia = a.startswith(PROPIA)
+            try:
+                if propia in callados:
+                    quedan.append(a)
+                elif propia:
+                    self._borrar_propia(a.removeprefix(PROPIA))
+                else:
+                    self._reparto._llamar("DELETE", f"/assets/{a}", aceptar=(404,))
+            except ErrorAdaptador as e:
+                log.warning("en_vivo_fallo", donde="borrar", motivo=str(e))
+                callados.add(propia)
+                quedan.append(a)
+        return quedan
+
+    def _borrar_propia(self, id_senal: str) -> None:
+        raise ErrorAdaptador("El empaque no está configurado.")
 
 
 _HORA = re.compile(r"#EXT-X-PROGRAM-DATE-TIME:(\S+)")
@@ -640,12 +749,21 @@ class EstudioPropio(EstudioLiveKit):
             return self._seguir_en(datos, otra, destino)
 
     def _con_sitio(self, datos: dict[str, Any], destino: str) -> dict[str, Any] | None:
-        """Mux de uno va antes que lo propio de otro: se para una mezcla propia ajena y se entra en su lugar."""
+        """Primero, el lugar de las mezclas suyas que quedaron sin dueño. Si no alcanza, Mux de uno va antes que lo
+        propio de otro: se para una mezcla propia ajena y se entra en su lugar."""
+        sueltas = datos["sueltas"] if "sueltas" in datos else self._parar_sueltas(datos)
+        if sueltas is None:
+            return None  # la sala no contesta: el tiempo que queda es para la otra
+        if sueltas and (cambio := self._insistir(datos, destino)):
+            return cambio
         try:
-            if datos.get("donde") != "propia" or not self._hacer_sitio(datos["sala"]):
-                return None
+            if datos.get("donde") == "propia" and self._hacer_sitio(datos["sala"]):
+                return self._insistir(datos, destino)
         except ErrorAdaptador:
-            return None
+            pass
+        return None
+
+    def _insistir(self, datos: dict[str, Any], destino: str) -> dict[str, Any] | None:
         for _ in range(10):  # se demora un momento en soltar
             time.sleep(0.5)
             try:
@@ -782,7 +900,7 @@ class EstudioPropio(EstudioLiveKit):
             try:
                 s = self._empaque.senal(datos["propio"]["id"])
                 bien = s["estado"] == "activa" and s["atraso_ms"] < ATRASO * 1000
-                caminos["propio"] = {"llega": bien, "atraso_ms": s["atraso_ms"]}
+                caminos["propio"] = {"llega": bien, "atraso_ms": s["atraso_ms"], "espera": bool(s.get("espera"))}
             except ErrorAdaptador:
                 caminos["propio"] = {"llega": False, "atraso_ms": None, "sin_dato": True}
         return caminos
@@ -845,37 +963,24 @@ class EstudioPropio(EstudioLiveKit):
 
     # ---- grabación
 
-    def grabacion(self, datos: dict[str, Any]) -> dict[str, Any] | None:
-        """Vale la de Mux. La propia queda anotada al lado, y la reemplaza si Mux no dejó ninguna."""
-        g = super().grabacion(datos)
-        if g is None or not datos.get("propias"):
-            return g
-        listas = []
-        for id_senal in datos["propias"]:
+    def _de_lo_propio(self, datos: dict[str, Any], ya: bool) -> _Quedo | None:
+        propias, partes, falta = datos.get("propias") or [], [], False
+        for id_senal in propias:
             try:
                 una = self._empaque.grabacion(id_senal)
             except ErrorAdaptador as e:
                 log.warning("en_vivo_fallo", donde="grabacion_propia", motivo=str(e))
-                continue
-            if una is None:
+                falta = True
+                break
+            if una is None and not ya:
                 return None
             if una:
-                listas.append({"video": una["ver"], "duracion_segundos": una["duracion_segundos"]})
-        mejor = max(listas, key=lambda x: int(x["duracion_segundos"]), default=None)
-        if not g and mejor is None:
-            return {}
-        archivos = [*g.get("archivos", []), *(f"propia:{x}" for x in datos["propias"])]
-        return {**(g or mejor or {}), "archivos": archivos, **({"propia": mejor} if mejor else {})}
+                partes.append({"video": una["ver"], "duracion_segundos": una["duracion_segundos"]})
+            falta = falta or una is None
+        return _Quedo(partes, [f"{PROPIA}{x}" for x in propias], falta)
 
-    def borrar(self, archivos: list[str]) -> None:
-        super().borrar([a for a in archivos if not a.startswith("propia:")])
-        self._a_todas({"propias": [a[7:] for a in archivos if a.startswith("propia:")]}, self._empaque.borrar)
-
-    def _parar(self, datos: dict[str, Any], mezcla: str) -> None:
-        try:
-            self._sala(datos).parar(mezcla)
-        except ErrorAdaptador:
-            log.info("en_vivo_mezcla_no_responde")
+    def _borrar_propia(self, id_senal: str) -> None:
+        self._empaque.borrar(id_senal)
 
     def _soltar(self, datos: dict[str, Any]) -> None:
         self._apagar_anterior(datos)
@@ -924,11 +1029,11 @@ class EstudioSimulado:
     def pulso(self, datos: dict[str, Any], contenido: dict[str, Any]) -> bool:
         return False
 
-    def grabacion(self, datos: dict[str, Any]) -> dict[str, Any] | None:
+    def grabacion(self, datos: dict[str, Any], ya: bool = False) -> dict[str, Any] | None:
         return {}
 
-    def borrar(self, archivos: list[str]) -> None:
-        return None
+    def borrar(self, archivos: list[str]) -> list[str]:
+        return []
 
 
 _doble: Any = None

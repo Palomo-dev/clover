@@ -23,6 +23,8 @@ log = logging.getLogger("empaque")
 RATO = 60  # segundos en los que se cuenta cuánto video faltó
 BLOQUE = 30  # trozos por anotación: se reescribe la última, no toda la lista
 SIN_LLEGAR = 900  # segundos que se guarda el cupo a una señal que nunca llegó
+VUELVE = 15  # segundos: después de un apagón del empaque, la mezcla se vuelve a conectar sola
+ARMA = 30  # segundos que puede tardar el primer trozo desde que empieza a llegar
 
 
 def huella(clave: str) -> str:
@@ -39,7 +41,11 @@ class Senal:
         self._pulso: dict[str, Any] | None = None  # el que llegó antes de tiempo
         self._ultimo_pulso = 0.0
         self._armado = 0  # cuándo se armó el más nuevo que llegó
+        # El reloj, quien cierra y quien corta van en hilos distintos: `_cod` solo se cambia con `_cambio` tomado.
+        self._cambio = threading.Lock()
         self._cod: Codificador | None = None
+        self._cerrando = False  # desde aquí nadie prende otro
+        self._espera_hasta = 0.0
         self._tramo_nuevo, self._base_hora = False, 0.0
         self._ultima_lista = 0.0
         self._ritmo: tuple[float, float] | None = None  # (lo menos que se ha demorado en llegar, lo último)
@@ -79,7 +85,9 @@ class Senal:
         if datos is None:
             return None
         bloques = [b for b in almacen.anotadas(id_) if b.rsplit("/", 1)[-1].startswith("b")]
-        return cls(almacen, datos, [Trozo.de(f) for filas in varias(almacen.leer, bloques) for f in filas])
+        s = cls(almacen, datos, [Trozo.de(f) for filas in varias(almacen.leer, bloques) for f in filas])
+        s._espera_hasta = time.time() + VUELVE
+        return s
 
     def guardar(self) -> None:
         if not self._olvidada:
@@ -129,8 +137,8 @@ class Senal:
                 self._publicar()
         if self._pulso is not None:
             self.pulso(self._pulso)
-        if self._cod and (not self._cod.vivo or fuente != self._fuente):
-            cod, self._cod = self._cod, None
+        cod = self._cod
+        if cod is not None and (not cod.vivo or fuente != self._fuente) and self._quitar(cod):
             if cod.vivo:
                 cod.soltar(2)
             else:
@@ -138,15 +146,26 @@ class Senal:
             if fuente == self._fuente:
                 log.warning("codificador_se_detuvo", extra={"d": {"senal": self.id[:6], "dijo": list(cod.avisos)[-8:]}})
                 self._reintento = ahora + 1
-        if fuente and not self._cod and ahora >= self._reintento:
-            if fuente != self._fuente:
-                self._llegadas.clear()
-            self._fuente, self._tramo_nuevo, self._ritmo = fuente, True, None
-            self._cod = Codificador(lectura, self._empezar, self._salir)
+        with self._cambio:
+            if fuente and self._cod is None and not self._cerrando and ahora >= self._reintento:
+                if fuente != self._fuente:
+                    self._llegadas.clear()
+                    self._espera_hasta = ahora + ARMA
+                self._fuente, self._tramo_nuevo, self._ritmo = fuente, True, None
+                self._cod = Codificador(lectura, self._empezar, self._salir)
         if fuente:
             self._marcar_cortada(None)
         elif self.d["desde"] and not self.d["cortada"]:
             self._marcar_cortada(ahora)
+
+    def _quitar(self, este: Codificador | None = None) -> Codificador | None:
+        """Lo suelta y lo entrega a quien lo va a apagar: solo a uno. Con `este`, solo si sigue siendo ese."""
+        with self._cambio:
+            cod = self._cod
+            if este is not None and cod is not este:
+                return None
+            self._cod = None
+            return cod
 
     def pulso(self, datos: dict[str, Any]) -> None:
         """Máximo uno por segundo, aunque la API mande más: el más nuevo sale apenas se pueda."""
@@ -282,6 +301,8 @@ class Senal:
             "ultimo_trozo_en": round(ultimo.hora + ultimo.dura, 3) if ultimo else None,
             "calidades": list(d["calidades"]),
             "atraso_ms": self.atraso_ms(ahora),
+            # Todavía no sale nada, pero va bien: le está llegando, o la mezcla está por volver a conectarse.
+            "espera": self.abierta and not self._llegadas and ahora < self._espera_hasta,
         }
 
     # ---- terminar
@@ -290,8 +311,9 @@ class Senal:
         """Nadie más entra, la lista queda terminada y la grabación se arma aparte. Repetirlo no daña."""
         if not self.abierta:
             return
-        if self._cod:
-            self._cod.soltar()
+        self._cerrando = True
+        if (cod := self._quitar()) is not None:
+            cod.soltar()
         with self._candado:
             if not self.abierta:
                 return
@@ -341,8 +363,8 @@ class Senal:
         se apaga en la mitad, al volver se termina de borrar en vez de seguir transmitiendo."""
         self.armada = time.time()
         self.d["cerrada"], self.d["clave"], self.d["borrar"] = self.d["cerrada"] or time.time(), "", True
-        cod, self._cod = self._cod, None
-        if cod:
+        self._cerrando = True
+        if (cod := self._quitar()) is not None:
             cod.matar()
         self._borrada = True
         try:

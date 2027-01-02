@@ -154,12 +154,12 @@ def _vestir(db: Session, ev: EnVivo, filas: list[Comentario], quitados: bool = F
     return salida
 
 
-def contenido_del_pulso(db: Session, ev: EnVivo) -> dict[str, Any]:
+def contenido_del_pulso(db: Session, ev: EnVivo, bajar: bool = True) -> dict[str, Any]:
     """Todo lo que dice el pulso, sin nada de quien mira. Lo usa la ruta, y sirve igual para dejarlo escrito en un
     archivo que reparta la red. Lo llama uno solo cada dos segundos: aquí también se ajusta la muestra."""
     if ev.estado != EstadoVivo.EN_VIVO:
         return {"en_vivo": False, "estado": ev.estado if ev.estado in SALIO else "nada", "comentarios": []}
-    gente, uno_de, me_gusta = multitud.medir(db, ev)
+    gente, uno_de, me_gusta = multitud.medir(db, ev, bajar)
     rifa = db.get_one(Rifa, ev.rifa_id, populate_existing=True)
     vendidos, disponibles = tarjetas.conteos(db, [rifa]).get(ev.rifa_id, (0, 0))
     return {
@@ -230,14 +230,14 @@ def _renovar(db: Session, ev: EnVivo, version: int) -> dict[str, Any]:
     return datos
 
 
-def _armar(db: Session, ev: EnVivo) -> tuple[float, int, dict[str, Any]]:
+def _armar(db: Session, ev: EnVivo, bajar: bool = True) -> tuple[float, int, dict[str, Any]]:
     """(a qué hora, con qué versión, el pulso). Si quitan un comentario mientras se arma, se arma otra vez: lo que sale
     de aquí lo guarda la red y lo ve toda la gente."""
     for intento in range(4):
         if intento:
             db.refresh(ev)
         armado, version = time.time(), multitud.version(db, ev.id)
-        datos = contenido_del_pulso(db, ev)
+        datos = contenido_del_pulso(db, ev, bajar)
         if multitud.version(db, ev.id) == version:
             break
     return armado, version, datos
@@ -257,21 +257,33 @@ def _entregar(ev_id: uuid.UUID, de_estudio: dict[str, Any], contenido: dict[str,
 
 
 def dejar_pulso(db: Session, ev_id: uuid.UUID) -> bool:
+    """Lo llama el proceso de los trabajos: no baja la muestra (`multitud.medir`)."""
     ev = db.get_one(EnVivo, ev_id, populate_existing=True)
-    armado, _, contenido = _armar(db, ev)
+    armado, _, contenido = _armar(db, ev, bajar=False)
     de_estudio = dict(ev.estudio)
     db.commit()  # nada queda ocupado mientras el empaque responde
     return _entregar(ev_id, de_estudio, contenido, armado)
+
+
+def _estado_grabacion(ev: EnVivo) -> str | None:
+    """Lo vencido se dice borrado desde ese mismo día, aunque el trabajo no haya pasado o no haya podido."""
+    estado = (ev.grabacion or {}).get("estado")
+    vencida = ev.grabacion_hasta is not None and ev.grabacion_hasta < reloj.hoy_bogota()
+    return "borrada" if estado == "vencida" or (vencida and estado in ("lista", "procesando")) else estado
 
 
 def _grabacion(ev: EnVivo | None) -> dict[str, Any] | None:
     g = ev.grabacion if ev else None
     if ev is None or not g:
         return None
-    lista = g.get("estado") == "lista"
+    estado = _estado_grabacion(ev)
+    video = g.get("video") if estado == "lista" else None
+    una = {"video": video, "duracion_segundos": g.get("duracion_segundos")}
     return {
-        "estado": g.get("estado"),
-        "video": g.get("video") if lista else None,
+        "estado": estado,
+        "video": video,
+        # Todo lo que quedó, en orden. `video` es solo una: la más larga.
+        "partes": (g.get("partes") or [una]) if video else [],
         "visible": not g.get("oculta"),
         "duracion_segundos": g.get("duracion_segundos"),
         "fecha": _iso(ev.inicio_en),
@@ -491,7 +503,7 @@ def _fila(db: Session, ev: EnVivo, rifa: Rifa, abiertos: int) -> dict[str, Any]:
         "reportes_abiertos": abiertos,
         "reporte_principal": _motivo(_mas_repetido(db, ev)) if abiertos else None,
         "recordatorios": db.scalar(select(func.count()).where(Recordatorio.en_vivo_id == ev.id)) or 0,
-        "grabacion": (ev.grabacion or {}).get("estado"),
+        "grabacion": _estado_grabacion(ev),
         "video": video,
         "video_respaldo": respaldo,
     }

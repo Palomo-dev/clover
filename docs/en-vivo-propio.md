@@ -73,11 +73,11 @@ El empaque escucha solo en la red interna. Todo va con `Authorization: Bearer <C
 | | |
 |---|---|
 | `POST /senales` `{minutos, grabar, llave}` | `201 {id, codigo, entrada, ver}`: `entrada` es la dirección RTMP con su clave, `ver` la pública. Repetirlo con la misma `llave` (16 a 64 letras o números) entrega la misma señal mientras siga abierta, con otra clave |
-| `GET /senales/{id}` | `{estado: esperando·activa·cortada·cerrada, desde, ultimo_trozo_en, calidades, atraso_ms}` |
+| `GET /senales/{id}` | `{estado: esperando·activa·cortada·cerrada, desde, ultimo_trozo_en, calidades, atraso_ms, espera}`. `espera`: todavía no sale video, pero va bien. Acaba de volver de un apagón (15 s) o ya le llega y arma el primer trozo (30 s): esa mezcla no se para |
 | `POST /senales/{id}/entrada` | `201 {entrada}`: otra clave para la misma señal; saca a la mezcla anterior. `409` si ya se cerró |
 | `PUT /senales/{id}/pulso` | `204`: deja el cuerpo como `pulso.json`, máximo uno por segundo. Con `armado_ms` bota el que se armó antes que el último que llegó |
 | `POST /senales/{id}/cerrar` | cierra la lista y arma la grabación; repetirlo no daña |
-| `GET /senales/{id}/grabacion` | `null` mientras se arma; `{}` si no quedó; `{ver, duracion_segundos, bytes}` |
+| `GET /senales/{id}/grabacion` | `null` mientras se arma; `{}` si no quedó; `{ver, duracion_segundos, bytes}`. `404` también es que no quedó; que no conteste, no |
 | `DELETE /senales/{id}` | cortar: deja de servirla y borra sus archivos. Si el empaque se apaga a la mitad, al volver termina de borrar |
 | `GET /salud` | `{ok, activas, cupo, libre_mb}`: `libre_mb` es `null` con `s3` |
 
@@ -91,6 +91,10 @@ se cambia cuando a ninguno de los dos le llega. Entre todo no se demora más de 
 dura 40: dos procesos no arreglan lo mismo a la vez. Cortar hace todo al tiempo y responde en 8 s; lo que falte, lo
 insiste `vigilar_en_vivos`, que tiene carril propio.
 
+**Mezclas sin dueño:** si la API se apaga mientras sale al aire, la mezcla que pidió queda prendida y sin anotar. Antes
+de salir, la API para las mezclas activas de esa misma sala que no conoce y espera hasta 5 s a que suelten el lugar. Así
+el reintento queda en la sala propia, haya o no LiveKit Cloud.
+
 **Mux va primero también entre varios en vivos:** si no hay mezcla libre para el Mux de uno, se para la mezcla propia de
 otro que también esté saliendo por Mux. A quien solo le quede lo propio no se le quita.
 
@@ -103,6 +107,26 @@ cambio le corta la imagen a quien ve bien. Solo pasan dos cosas: un `video_respa
 entró tarde; y la dirección propia cambia, si su señal se cerró después de dos minutos sin recibir nada. Quién recibe lo
 dicen los `…_llega`; el reproductor los usa para escoger al abrir o cuando ya se le congeló, nunca para mover a quien ve
 bien.
+
+## La grabación
+
+**Cuál se publica.** `video` es un solo enlace, porque las apps instaladas abren uno: la parte más larga que haya quedado.
+Si la de Mux y la propia son parecidas, la de Mux; la propia gana si dura más de 15 s más, o más del doble. `partes` trae
+todas las de la fuente más completa, en orden. Las partes de Mux no se unen: Mux no lo hace, y una lista propia con sus
+trozos dependería de enlaces que vencen.
+
+**No contestó no es «no hay».** Si el empaque o Mux no responden, se publica lo que haya, se anotan los archivos y se
+vuelve a preguntar cada 10 minutos el primer día y después cada hora, hasta que venza. `sin_grabacion` es solo cuando
+todos contestaron que no quedó nada.
+
+**Al vencer** (`vivo_dias_grabacion`, 90 días) la API deja de entregarla ese mismo día. Queda `vencida` en la base, y para
+las apps `borrada`, hasta que Mux y el empaque confirmen que borraron todo; si el empaque está apagado, se insiste cada
+hora. Lo propio nunca se le pide a Mux.
+
+**Regla de vencimiento en R2, por si el empaque no vuelve:** borrar a los **92 días** lo que empiece por `v/` en el balde
+público. Con 90 se borraría antes de tiempo: se entrega hasta el final del día 90 en Bogotá, que son hasta 91 días y 5
+horas desde que terminó. Si se sube `vivo_dias_grabacion`, primero se sube la regla, a los días nuevos más 2. La regla
+borra del balde, no de la caché de Cloudflare, donde la grabación puede durar un año (regla 3).
 
 ## Metas que se califican
 
@@ -222,7 +246,7 @@ comparten, y el empaque llegó a ir 30 s atrasado. En Amazon cada pieza tiene lo
 | Cámara a pantalla antes de atrasarse | Propio 7,3 a 10,5 s; Mux 7,6 a 16,8 s (7 corridas; en otra, lo propio empezó atrasado y dio 19 s) |
 | Cortar | El enlace propio deja de abrir a los 1,5 s y el de Mux a los 5,9 s. **Cumple** |
 | Apagar una mezcla | El otro camino ni se entera (quieto 0,2 s). El caído vuelve a los 29 s (Mux) y 35 s (propio) |
-| Apagar el empaque | Mux sigue igual; lo propio vuelve a los 45 s (meta 30); 0 trozos perdidos de 27 |
+| Apagar el empaque | Mux sigue igual; lo propio vuelve a los 45 s (meta 30); 0 trozos perdidos de 27. Unos 5 s eran nuestros: la API paraba la mezcla que ya se había vuelto a conectar. Corregido, falta medirlo otra vez |
 | 20 s sin internet | Vuelve solo, 16 s después de recuperarlo; la gente pierde 17 s de cámara |
 | Apagar la sala | Pasa a la de repuesto, pero la gente tardó 134 s: la de repuesto corría en los mismos 4 hilos y no contestaba |
 | Mala red | Baja de calidad, pero se quedó quieta 6 y 8 de cada 30 s (meta 3), con el empaque atrasado |
@@ -241,5 +265,5 @@ vencer, y un archivo que no existe no se guarda.
   gente sufre pausas, con 10.000 simulados durante 30 minutos desde varias redes. Después, 100.000.
 - **Empaque:** apagarlo 10 veces; vuelve las 10 en menos de 30 s sin perder lo grabado.
 - **Cortar:** 20 cortes; apaga los dos caminos y el enlace directo deja de abrir en 10 s.
-- **Grabación:** vale la de Mux hasta la etapa 3; después, la propia.
+- **Grabación:** vale la más completa; si son parecidas, la de Mux hasta la etapa 3 y después la propia.
 - **Dinero y permisos:** alerta de gasto en Mux, más cupo de Fargate, y confirmación escrita de Cloudflare y de Mux.

@@ -666,6 +666,80 @@ def test_al_prender_otro_codificador_el_que_murio_queda_matado(tmp_path, puerta)
     assert c.matado
 
 
+def test_cerrar_mientras_el_reloj_suelta_el_codificador_no_se_rompe(tmp_path, puerta, monkeypatch):
+    """El reloj y quien cierra van en hilos distintos: entre mirar si hay codificador y usarlo, el otro ya lo quitó."""
+    e = nuevo(almacen.Disco(str(tmp_path)), puerta)
+    s = e.crear({"minutos": 60})
+    puerta.llegan = {s["id"]: "uno"}
+    e.mirar()
+    Codificador.vivos[-1].dar(1)
+    c, faltan = Codificador.vivos[-1], [1]
+
+    def justo_ahi(_c: Any) -> bool:
+        """Apenas miran si hay codificador, la mezcla se va y el reloj lo suelta."""
+        if faltan:
+            faltan.clear()
+            puerta.llegan = {}
+            e.mirar()
+        return True
+
+    monkeypatch.setattr(Codificador, "__bool__", justo_ahi, raising=False)
+    assert e.cerrar(s["id"])["estado"] == "cerrada" and not c.vivo
+
+
+def test_mientras_se_cierra_el_reloj_no_prende_otro_codificador(tmp_path, puerta, monkeypatch):
+    """Cerrar espera hasta 5 segundos a que ffmpeg termine: el que se prendiera en ese rato no lo apagaba nadie."""
+    e = nuevo(almacen.Disco(str(tmp_path)), puerta)
+    s = e.crear({"minutos": 60})
+    puerta.llegan = {s["id"]: "uno"}
+    e.mirar()
+    c = Codificador.vivos[-1]
+    c.dar(1)
+
+    def soltar(espera: float = 5) -> None:
+        c.dar(1)  # lo último que alcanzó a llegar también se guarda
+        c.vivo = False
+        e.mirar()
+        una._reintento = 0
+        e.mirar()
+
+    una = e._una(s["id"])
+    monkeypatch.setattr(c, "soltar", soltar)
+    e.cerrar(s["id"])
+    assert len(Codificador.vivos) == 1 and len(una.trozos) == 2
+
+
+def test_dice_si_le_esta_llegando_y_todavia_arma_el_primer_trozo(tmp_path, puerta, monkeypatch):
+    """Con eso la API no para una mezcla que se volvió a conectar sola después de un apagón del empaque."""
+    hora = [time.time()]
+    monkeypatch.setattr(senal.time, "time", lambda: hora[0])
+    d = almacen.Disco(str(tmp_path))
+    e = nuevo(d, puerta)
+    s = e.crear({"minutos": 60})
+    estado = lambda: e.atender("GET", f"/senales/{s['id']}", {})[1]  # noqa: E731
+    assert not estado()["espera"]  # nadie se ha conectado: no hay a quién esperar
+    puerta.llegan = {s["id"]: "uno"}
+    e.mirar()
+    Codificador.vivos[-1].dar(2)
+    assert estado()["estado"] == "activa" and not estado()["espera"]
+
+    puerta.llegan = {}
+    e = nuevo(d, puerta)  # se apagó de golpe y volvió
+    e.mirar()
+    hora[0] += 10
+    assert estado()["espera"]  # la mezcla vuelve sola en unos segundos
+    puerta.llegan = {s["id"]: "dos"}
+    e.mirar()
+    hora[0] += 10
+    assert estado()["espera"]  # ya le llega
+    hora[0] += 25
+    assert not estado()["espera"]  # le llega, pero no sale nada: esa mezcla no sirve
+    e = nuevo(d, puerta)
+    puerta.llegan = {}
+    hora[0] += 20
+    assert not estado()["espera"]  # no volvió sola
+
+
 @pytest.mark.parametrize("falla", [almacen.ErrorAlmacen("no"), OSError(28, "No space left on device")])
 def test_si_falla_al_abrir_el_tramo_sigue_con_el_siguiente(tmp_path, puerta, falla):
     d = almacen.Disco(str(tmp_path))

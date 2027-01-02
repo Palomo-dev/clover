@@ -6,6 +6,16 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · La grabación del en vivo, completa (CM, CW, RM, RW, P si quieren)
+
+Sin migración. Aditivo: las apps instaladas siguen abriendo `video`.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `anterior` en `GET /rifas/{codigo}/en-vivo` y `/publico`, `grabacion` en el resumen del rifador y en `GET /admin/en-vivos/{id}` | `partes`: nuevo, `[{video, duracion_segundos}]` en orden. Si el en vivo se cortó a la mitad, son todas; si no, una sola, igual a `video`; sin video, `[]`. Para verlo completo se reproducen una detrás de otra. |
+| `video` ahí mismo | Sigue siendo un solo enlace: la parte más larga que quedó. Puede ser de Mux o propia, y puede cambiar unas horas después si aparece una claramente más completa. |
+| `estado` | Los mismos valores. Desde el día siguiente a `hasta` siempre es `borrada` y `video` es `null`, aunque los archivos todavía se estén borrando. |
+
 ## 01/01/2027 · El en vivo con mucha gente mirando (CM, CW; RW y P si quieren)
 
 Migraciones `0080` y `0081`. Aditivo: las apps instaladas siguen igual.

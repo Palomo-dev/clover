@@ -184,10 +184,10 @@ def test_mientras_uno_arma_el_pulso_los_demas_reciben_el_anterior(cliente, db, v
     armados, seguir = [], threading.Event()
     de_verdad = vistas.contenido_del_pulso
 
-    def lento(db, ev):
+    def lento(*a):
         armados.append(1)
         seguir.wait(10)
-        return de_verdad(db, ev)
+        return de_verdad(*a)
 
     monkeypatch.setattr(vistas, "contenido_del_pulso", lento)
     vistas._pulsos[uno(db).id] = vistas._Pulso(time.monotonic() - 1, 0, viejo)
@@ -230,8 +230,8 @@ def test_lo_que_quitan_mientras_se_arma_el_pulso_no_se_le_entrega_a_nadie(
     bien(comentar(cliente, rifa, laura, "¿Tiene papeles?"))
     de_verdad, veces = vistas.contenido_del_pulso, []
 
-    def interrumpido(db, ev):
-        salida = de_verdad(db, ev)
+    def interrumpido(db, ev, *a):
+        salida = de_verdad(db, ev, *a)
         veces.append(_textos(salida))
         if len(veces) == 1:
             with nueva_sesion() as otra:
@@ -630,6 +630,25 @@ def test_los_avisos_que_no_caben_tambien_dicen_cuanta_gente_hay(cliente, db, vid
     multitud._llegada._van[uno(db).id] = (time.monotonic() - 10, 90)
     multitud._llegada._no_cupo[uno(db).id] -= 61
     assert pulso(cliente, rifa)["presencia"]["uno_de"] < 42
+
+
+def test_el_proceso_de_los_trabajos_no_baja_la_muestra(cliente, db, video, rifador, rifa):  # noqa: F811
+    """A él no le llegan los avisos ni sabe cuántos se rechazaron: que cuente pocos no dice que se hayan ido."""
+    al_aire(cliente, rifa, rifador)
+    ev = uno(db)
+    ev.estudio = {**ev.estudio, "propio": {"id": "p1"}}
+    db.merge(Medida(en_vivo_id=ev.id, uno_de=42, antes=42, desde=reloj.ahora() - timedelta(minutes=5)))
+    db.commit()
+    multitud._llegada.__init__()
+    assert trabajos.pulsos(db) == 1 and video.pulsos[-1]["presencia"]["uno_de"] == 42
+    assert multitud.uno_de(db, ev.id) == 42
+    llenar(db, ev, [s for s in gente(300_000, 7) if cae(s, 42)][:5_000])  # subirla sí puede: eso sí lo ve en la base
+    assert trabajos.pulsos(db) == 1 and video.pulsos[-1]["presencia"]["uno_de"] > 42
+    db.merge(Medida(en_vivo_id=ev.id, uno_de=42, antes=42, desde=reloj.ahora() - timedelta(minutes=5)))
+    db.query(Presencia).delete()
+    db.commit()
+    vistas._pulsos.clear()
+    assert pulso(cliente, rifa)["presencia"]["uno_de"] < 42  # la API, que sí los ve, la baja
 
 
 def test_quien_no_cae_en_la_muestra_recibe_respuesta_aunque_este_lleno(cliente, db, video, rifador, rifa, monkeypatch):  # noqa: F811

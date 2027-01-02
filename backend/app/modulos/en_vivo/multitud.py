@@ -125,13 +125,14 @@ def empezar(db: Session, ev: EnVivo) -> None:
     db.merge(Medida(en_vivo_id=ev.id, uno_de=n, antes=n, desde=reloj.ahora() if n > 1 else None, me_gusta=0))
 
 
-def medir(db: Session, ev: EnVivo) -> tuple[int, int, int]:
-    """(cuántos miran, 1 de cada cuántos debe avisar, me gusta). Lo llama quien arma el pulso, y ajusta N."""
+def medir(db: Session, ev: EnVivo, bajar: bool = True) -> tuple[int, int, int]:
+    """(cuántos miran, 1 de cada cuántos debe avisar, me gusta). Lo llama quien arma el pulso, y ajusta N. `bajar`: solo
+    la API, que ve los avisos que llegan y los que no cupieron; al proceso de los trabajos no le llega ninguno."""
     ahora, m = reloj.ahora(), db.get(Medida, ev.id, populate_existing=True)
     muestra = _muestra(m)
     gente = _contar(db, ev.id, muestra.cuenta_con(ahora))
     nueva = muestra.siguiente(gente, _llegada.por_segundo(ev.id), ahora)
-    if nueva.uno_de < muestra.uno_de and _llegada.apretada(ev.id):
+    if nueva.uno_de < muestra.uno_de and (not bajar or _llegada.apretada(ev.id)):
         nueva = muestra  # con varias copias de la API, cada una ve solo parte de los avisos
     if nueva != muestra:
         with motor_en_vivo().connect() as conexion:

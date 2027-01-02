@@ -1,7 +1,7 @@
 """Lo que el en vivo hace solo: avisa lo programado, cierra lo que se quedó abierto y guarda o borra grabaciones."""
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
@@ -18,6 +18,7 @@ from app.trabajos import sigue
 log = structlog.get_logger("clover.en_vivo")
 ESPERA_GRABACION = timedelta(hours=6)
 RIFA_ABIERTA = (EstadoRifa.EN_VENTA, EstadoRifa.VENTAS_CERRADAS)
+_ESTADO = EnVivo.grabacion["estado"].as_string()
 
 
 def _ids(db: Session, *condiciones: Any) -> list[uuid.UUID]:
@@ -142,45 +143,87 @@ def pulsos(db: Session) -> int:
     return sum(vistas.dejar_pulso(db, i) for i in _ids(db, or_(al_aire, recien), EnVivo.estudio.has_key("propio")))
 
 
+def _toca() -> Any:
+    """A lo que no contestó se le vuelve a preguntar con calma (`_mas_tarde`)."""
+    cuando = EnVivo.grabacion["mirar_en"].as_integer()
+    return or_(cuando.is_(None), cuando <= int(reloj.ahora().timestamp()))
+
+
+def _mas_tarde(desde: datetime) -> dict[str, int]:
+    """Cada diez minutos el primer día y después cada hora: el empaque se apaga entre un en vivo y otro."""
+    ahora = reloj.ahora()
+    cada = timedelta(minutes=10) if desde > ahora - timedelta(days=1) else timedelta(hours=1)
+    return {"mirar_en": int((ahora + cada).timestamp())}
+
+
 def guardar_grabaciones(db: Session) -> int:
     hechos = 0
-    procesando = EnVivo.grabacion["estado"].as_string() == "procesando"
-    for ev_id in _ids(db, EnVivo.estado.in_(SALIO), procesando):
+    buscar = or_(_ESTADO == "procesando", and_(_ESTADO == "lista", EnVivo.grabacion.has_key("falta")))
+    vigente = or_(EnVivo.grabacion_hasta.is_(None), EnVivo.grabacion_hasta >= reloj.hoy_bogota())
+    for ev_id in _ids(db, EnVivo.estado.in_(SALIO), buscar, vigente, _toca()):
         ev = db.get_one(EnVivo, ev_id, populate_existing=True)
         datos, termino = dict(ev.estudio), ev.fin_en or ev.creado_en
         por_cortar = ev.estado == EstadoVivo.CORTADO and not datos.get("cerrado")
         db.commit()
-        if por_cortar and termino > reloj.ahora() - ESPERA_GRABACION:
+        pasado = termino <= reloj.ahora() - ESPERA_GRABACION
+        if por_cortar and not pasado:
             continue  # el enlace de ahora es el que se va a quitar
+        g: dict[str, Any] | None
         try:
-            g = estudio.actual().grabacion(datos)
+            g = estudio.actual().grabacion(datos, **({"ya": True} if pasado else {}))
         except ErrorAdaptador as e:
             log.warning("en_vivo_fallo", donde="grabacion", motivo=str(e))
+            g = {"falta": True}
+        reciente = estudio.actual().es_real and termino > reloj.ahora() - timedelta(minutes=15)
+        if (g is None and not pasado) or (reciente and not (g or {}).get("video")):
             continue
-        if g is None or (not g and estudio.actual().es_real and termino > reloj.ahora() - timedelta(minutes=15)):
-            if termino > reloj.ahora() - ESPERA_GRABACION:
-                continue
-            g = {}
-        ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
-        ev.grabacion = {**(ev.grabacion or {}), **({"estado": "lista", **g} if g else {"estado": "sin_grabacion"})}
-        db.commit()
-        hechos += 1
+        hechos += _anotar_grabacion(db, ev_id, g or {}, termino)
+        if not sigue():
+            break
     return hechos + _borrar_vencidas(db)
 
 
+def _anotar_grabacion(db: Session, ev_id: uuid.UUID, g: dict[str, Any], termino: datetime) -> bool:
+    """Que no haya contestado alguien no es que no haya grabación: lo que se sabe queda anotado y se sigue buscando."""
+    ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
+    antes = ev.grabacion or {}
+    estado, falta = antes.get("estado"), bool(g.get("falta"))
+    if g.get("video"):
+        nueva = {"estado": "lista", **g}
+    elif falta or estado == "lista":  # la que ya se ve no se quita
+        nueva = {k: v for k, v in antes.items() if k != "falta"} | g
+    else:
+        nueva = {"estado": "sin_grabacion"}
+    nueva = {k: v for k, v in nueva.items() if k not in ("oculta", "mirar_en")}
+    if "oculta" in antes:  # lo que escogió el rifador
+        nueva["oculta"] = antes["oculta"]
+    ev.grabacion = nueva | (_mas_tarde(termino) if falta else {})
+    db.commit()
+    return bool(nueva["estado"] != estado)
+
+
 def _borrar_vencidas(db: Session) -> int:
+    """Desde que vence queda `vencida`: no se sirve. `borrada`, solo cuando de verdad se borró todo."""
     hechos = 0
-    lista = EnVivo.grabacion["estado"].as_string() == "lista"
-    for ev_id in _ids(db, lista, EnVivo.grabacion_hasta < reloj.hoy_bogota()):
-        ev = db.get_one(EnVivo, ev_id, populate_existing=True)
-        archivos = list((ev.grabacion or {}).get("archivos") or [])
+    for ev_id in _ids(
+        db, _ESTADO.in_(("lista", "procesando", "vencida")), EnVivo.grabacion_hasta < reloj.hoy_bogota(), _toca()
+    ):
+        ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
+        antes = ev.grabacion or {}
+        archivos = list(antes.get("archivos") or [])
+        if antes.get("estado") != "vencida":  # las propias, aunque no se hubieran alcanzado a anotar
+            propias = [f"{estudio.PROPIA}{x}" for x in ev.estudio.get("propias") or []]
+            archivos += [x for x in propias if x not in archivos]
+        ev.grabacion = {"estado": "vencida", "archivos": archivos}
         db.commit()
-        try:
-            estudio.actual().borrar(archivos)
-        except ErrorAdaptador as e:
-            log.warning("en_vivo_fallo", donde="borrar", motivo=str(e))
-            continue
-        ev.grabacion = {"estado": "borrada"}
+        quedan = estudio.actual().borrar(archivos)
+        ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
+        vencio = ev.fin_en or ev.creado_en
+        ev.grabacion = (
+            {"estado": "vencida", "archivos": quedan, **_mas_tarde(vencio)} if quedan else {"estado": "borrada"}
+        )
         db.commit()
-        hechos += 1
+        hechos += not quedan
+        if not sigue():
+            break
     return hechos

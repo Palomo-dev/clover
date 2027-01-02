@@ -632,11 +632,128 @@ def test_la_grabacion_es_la_de_mux_y_la_propia_queda_al_lado(con_empaque, red):
     assert g["propia"] == {"video": "https://v.test/g", "duracion_segundos": 61}
     red.dice[de_mux] = {"data": []}
     assert e.grabacion(datos)["video"] == "https://v.test/g"
-    red.muertas = {EMPAQUE}  # que esté apagado no tiene esperando a nadie
-    assert e.grabacion(datos) == {}
+    red.muertas = {EMPAQUE}  # que esté apagado no es que no haya: queda anotada, y se sabe que falta
+    assert e.grabacion(datos) == {"falta": True, "archivos": ["propia:p1"]}
     red.muertas = set()
-    e.borrar(g["archivos"])
+    red.dice[(EMPAQUE, "grabacion")] = {}
+    assert e.grabacion(datos) == {}  # contestó, y no quedó
+    assert e.borrar(g["archivos"]) == []
     assert red.hechos(MUX)[-1] == "a1" and red.hechos(EMPAQUE)[-1] == "p1"
+
+
+def quedo(red, mux: list[int], propia: int) -> None:
+    """Lo que dura cada parte de Mux, en orden, y la propia."""
+    partes = [
+        {"id": f"a{n}", "status": "ready", "duration": d, "created_at": str(n), "playback_ids": [{"id": f"g{n}"}]}
+        for n, d in enumerate(mux)
+    ]
+    red.dice[(MUX, "assets?live_stream_id=s1&limit=100")] = {"data": partes[::-1]}
+    red.dice[(EMPAQUE, "grabacion")] = {"ver": "https://v.test/g", "duracion_segundos": propia, "bytes": 9}
+
+
+@pytest.mark.parametrize(
+    ("mux", "propia", "video", "partes"),
+    [
+        ([4], 1800, "https://v.test/g", None),  # a Mux le llegaron 4 segundos y a lo propio media hora
+        ([85, 4, 65], 154, "https://v.test/g", None),  # Mux en tres partes; la propia, completa
+        ([85, 4, 65], 90, "https://stream.mux.com/g0.m3u8", [85, 4, 65]),  # la propia no es claramente más completa
+        ([60, 60, 60], 100, "https://v.test/g", [60, 60, 60]),  # un solo enlace: la propia; todo: lo de Mux
+        ([1795], 1800, "https://stream.mux.com/g0.m3u8", None),  # casi iguales: la de siempre
+    ],
+)
+def test_se_publica_la_grabacion_mas_completa(con_empaque, red, mux, propia, video, partes):
+    e = con_empaque
+    datos = e.salir(e.abrir(), 60)
+    quedo(red, mux, propia)
+    g = e.grabacion(datos)
+    assert g["video"] == video and "falta" not in g
+    assert g["duracion_segundos"] == (propia if "v.test" in video else max(mux))
+    assert (partes and [p["duracion_segundos"] for p in g["partes"]]) == partes and ("partes" in g) == bool(partes)
+    assert sorted(g["archivos"]) == [*(f"a{n}" for n in range(len(mux))), "propia:p1"]
+
+
+def test_si_lo_propio_no_contesta_se_publica_mux_y_se_sabe_que_falta(con_empaque, red):
+    e = con_empaque
+    datos = e.salir(e.abrir(), 60)
+    quedo(red, [4], 1800)
+    red.muertas = {EMPAQUE}
+    g = e.grabacion(datos)
+    assert g["video"] == "https://stream.mux.com/g0.m3u8" and g["falta"] and g["archivos"] == ["a0", "propia:p1"]
+
+
+def test_pasado_mucho_rato_no_se_espera_a_la_que_se_quedo_armando(con_empaque, red):
+    e = con_empaque
+    datos = e.salir(e.abrir(), 60)
+    quedo(red, [50], 0)
+    red.dice[(EMPAQUE, "grabacion")] = Respuesta(200, b"null")
+    assert e.grabacion(datos) is None
+    g = e.grabacion(datos, ya=True)
+    assert g["video"] == "https://stream.mux.com/g0.m3u8" and g["falta"]
+    quedo(red, [], 61)
+    red.muertas = {MUX}
+    with pytest.raises(ErrorAdaptador):
+        e.grabacion(datos)
+    assert e.grabacion(datos, ya=True)["video"] == "https://v.test/g"
+
+
+def test_lo_que_no_se_pudo_borrar_se_devuelve(con_empaque, red):
+    e = con_empaque
+    red.muertas = {EMPAQUE}
+    assert e.borrar(["a1", "propia:p1", "a2", "propia:p2"]) == ["propia:p1", "propia:p2"]
+    assert red.hechos(MUX) == ["a1", "a2"] and len(red.hechos(EMPAQUE)) == 1  # no se espera dos veces al apagado
+
+
+@pytest.mark.parametrize("nube", [True, False])
+def test_si_la_api_se_cayo_saliendo_el_reintento_queda_en_la_sala_propia(con_empaque, red, monkeypatch, nube):
+    """El primer intento dejó las dos mezclas de esa sala prendidas y sin anotar: no cabe ninguna más."""
+    e = con_empaque
+    if not nube:
+        sin_nube(monkeypatch)
+    con_reloj(red, monkeypatch)
+    sala = e.abrir()
+    hay = [{"egress_id": x, "room_name": sala["sala"], "status": "EGRESS_ACTIVE"} for x in ("EG_V1", "EG_V2")]
+    saliendo = [3]  # lo que se demoran en soltar el lugar
+    una, bien = red.dice[(PROPIA, "ListEgress")], red.dice[(PROPIA, "StartRoomCompositeEgress")]
+
+    def parar(c: dict[str, Any]) -> dict[str, Any]:
+        hay[:] = [x for x in hay if x["egress_id"] != c["egress_id"]]
+        return {}
+
+    def empezar(c: dict[str, Any]) -> Any:
+        if hay or saliendo[0]:
+            saliendo[0] -= not hay
+            return Respuesta(503, b'{"code":"unavailable"}')
+        return bien(c)
+
+    red.dice[(PROPIA, "StopEgress")] = parar
+    red.dice[(PROPIA, "ListEgress")] = lambda c: {"items": list(hay)} if c.get("active") else una(c)
+    red.dice[(PROPIA, "StartRoomCompositeEgress")] = empezar
+    datos = e.salir(sala, 60)
+    assert datos["donde"] == "propia" and datos["sala"] == sala["sala"] and datos["transmision"] == "EG_P"
+    assert sorted(paradas(red)) == ["EG_V1", "EG_V2"] and red.hechos(NUBE) == [] and "sueltas" not in datos
+
+
+def test_con_la_sala_colgada_alcanza_el_tiempo_para_salir_por_la_otra(con_empaque, red, monkeypatch):
+    """Buscar mezclas sin dueño no puede gastarse el rato de la sala de repuesto."""
+    e = con_empaque
+    con_reloj(red, monkeypatch)
+    datos = e.abrir()
+    red.demora = {PROPIA: 100, NUBE: 3}
+    datos = e.salir(datos, 60)
+    assert datos["donde"] == "repuesto" and datos["transmision"] == "EG_N" and red.van <= estudio.TOPE_CUIDAR
+
+
+def test_si_el_empaque_volvio_y_le_esta_llegando_no_se_para_la_mezcla(con_empaque, red, monkeypatch):
+    """Medido: la mezcla se volvió a conectar sola y la API la paró segundo y medio después, para empezar otra."""
+    e = con_empaque
+    datos = e.salir(e.abrir(), 60)
+    reloj_en(monkeypatch, time.time() + 200)
+    red.dice[(EMPAQUE, "p1")] = {"estado": "cortada", "atraso_ms": 0, "espera": True}
+    datos |= e.cuidar(datos)
+    assert paradas(red) == [] and not datos["caminos"]["propio"]["llega"]
+    red.dice[(EMPAQUE, "p1")] = {"estado": "cortada", "atraso_ms": 0, "espera": False}
+    e.cuidar(datos)
+    assert paradas(red) == ["EG_E"]
 
 
 def test_el_pulso_se_deja_al_lado_del_video(con_empaque, red):
