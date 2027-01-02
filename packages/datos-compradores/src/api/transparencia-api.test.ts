@@ -237,11 +237,24 @@ describe('mapeo · sorteo (GET /rifas/{codigo}/sorteo-en-vivo y /prueba-sorteo)'
       transmision: { estado: 'en_vivo', conectados: 3218 },
       comoSeElige: { universo: 'emitidos' },
     });
-    expect(s.transmision?.redes.map((r) => r.nombre)).toEqual(['YouTube', 'Facebook']);
+    // El servidor no manda el enlace de esas redes: el botón no sale (antes abría Clover).
+    expect(s.transmision).toMatchObject({ redes: [], dondeVerlo: 'Aquí en Clover.' });
     expect(s.transmision?.video).toBeUndefined();
     expect(s.comoSeElige?.pasos[0]?.titulo).toBe('Se cierra la lista');
     expect(s.numeroAleatorio).toBeUndefined();
     expect(s.resultado).toBeUndefined();
+  });
+
+  it('una red del en vivo sale solo con su enlace de verdad', () => {
+    const destinos = [
+      { clave: 'youtube', nombre: 'YouTube', enlace: 'https://www.youtube.com/watch?v=abc' },
+      { clave: 'facebook', nombre: 'Facebook', enlace: '/sorteos/RF-00231' },
+    ];
+    const s = sorteoDe({ rifa, tipo_sorteo: 'gna', regla, sorteo: { momento: 'en_vivo', estado: 'solicitado' }, transmision: { estado: 'en_vivo', reconectando: true, destinos } });
+    expect(s.transmision?.redes).toEqual([{ red: 'youtube', nombre: 'YouTube', enlace: 'https://www.youtube.com/watch?v=abc' }]);
+    expect(s.transmision?.corte?.texto).toMatch(/o en las redes\.$/);
+    const sinRedes = sorteoDe({ rifa, tipo_sorteo: 'gna', regla, sorteo: { momento: 'en_vivo', estado: 'solicitado' }, transmision: { estado: 'en_vivo', reconectando: true, destinos: [] } });
+    expect(sinRedes.transmision?.corte?.texto).toMatch(/aquí abajo\.$/);
   });
 
   it('con el número al azar propio dice la ronda del faro y no nombra un contrato que no hay', () => {

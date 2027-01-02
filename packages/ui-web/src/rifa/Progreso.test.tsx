@@ -16,6 +16,14 @@ describe("Progreso", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "99");
   });
 
+  it("4 de 1.000 no es «0 %»: «Menos del 1 %» y la barra con algo", () => {
+    render(<Progreso vendidos={4} total={1000} />);
+    const barra = screen.getByRole("progressbar");
+    expect(barra).toHaveAttribute("aria-valuetext", "Menos del 1 % vendido, 4 de 1.000");
+    expect(barra.querySelector("span")?.getAttribute("style")).toContain("--valor: 2%");
+    expect(screen.getByText("Menos del 1 %")).toBeInTheDocument();
+  });
+
   it("fina y con texto propio", () => {
     render(<Progreso vendidos={120} total={1000} fina texto="Fina, para listas" />);
     expect(screen.getByText("Fina, para listas")).toBeInTheDocument();

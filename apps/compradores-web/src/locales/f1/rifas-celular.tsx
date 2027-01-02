@@ -6,9 +6,9 @@
  * «¿En qué ciudad estás?» (`?ciudad=elegir`). Los datos y la dirección son los de la página (`app/rifas/page`).
  */
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cantidad, halladaDe, miles, type Hallazgo, type Rifa, type RifadorHallado } from '@clover/datos-compradores';
-import { Aviso, useIdioma } from '@clover/ui-web';
+import { Aviso, Interruptor, useIdioma } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { useRepositorio } from '@/datos/proveedor';
 import { Icono } from '../basicos';
@@ -24,7 +24,7 @@ import { Cargando, EsqueletoTarjetas } from '../kit';
 import { pedirUbicacion } from '../registro/ubicacion';
 import { EnVivoEnRifas } from '../vivo/lista';
 import { EstadoCelular } from './celular-piezas';
-import { cantidadExacta, COMBOS, FECHAS, filtroRepo, LOTERIAS, MINIMO, ORDENES, PRECIOS, type Filtros, type Orden } from './rifas-filtros';
+import { cantidadExacta, COMBOS, FECHAS, filtroRepo, LOTERIAS, ORDENES, PRECIOS, type Filtros, type Orden } from './rifas-filtros';
 
 /** Cuántas de todo el país se ven cuando no hay locales. */
 const PRIMERAS = 2;
@@ -242,6 +242,7 @@ function Seccion({ titulo, rifas, vistas = rifas.length, enlace, tarjeta }: { ti
 /** Se escoge en un borrador y se aplica con «Ver N rifas»; cerrar la hoja lo deja como estaba. */
 export function HojaFiltros({ filtros, busqueda, orden, ahora, ciudad, paraBuscar, poner, alCerrar }: DatosRifas & { alCerrar: () => void }) {
   const { t } = useIdioma();
+  const id = useId();
   const [borrador, setBorrador] = useState(filtros);
   const pedir = (f: Filtros) => filtroRepo(f, busqueda, orden, ahora, paraBuscar);
   const filtro = pedir(borrador);
@@ -300,7 +301,15 @@ export function HojaFiltros({ filtros, busqueda, orden, ahora, ciudad, paraBusca
           { id: 'pais', texto: 'Todo el país' },
         ])}
       {grupo('precio', 'Precio del boleto', PRECIOS)}
-      {grupo('minimo', 'Compra mínima', MINIMO)}
+      <div className="ce-filtro--interruptor">
+        <Interruptor
+          activo={borrador.minimo === 'no'}
+          alCambiar={(si) => setBorrador((b) => ({ ...b, minimo: si ? 'no' : null }))}
+          etiqueta={t('Sin compra mínima')}
+          aria-describedby={`${id}minimo`}
+        />
+        <p id={`${id}minimo`}>{t('Solo rifas que venden desde 1 boleto')}</p>
+      </div>
       {grupo('fecha', 'Fecha del sorteo', FECHAS)}
       {grupo('boletos', 'Cantidad de boletos', tamanos.map((n) => ({ id: String(n), texto: miles(n) })), 'Menos boletos, más probabilidad de que salga el tuyo.')}
       {grupo('loteria', 'Lotería', LOTERIAS.map((l) => ({ id: l, texto: l })))}

@@ -178,7 +178,7 @@ function PaginaVista({ vista, d, params, muestra }: { vista: Vista; d: DatosHist
   const DE: Record<Vista, { seccion: Seccion; miga: string; paso: string; titulo?: string; apoyo?: string; cuerpo: ReactNode }> = {
     todas: { seccion: 'rifas', miga: 'Historial', paso: 'Todas', cuerpo: <TodasLasRifas d={d} /> },
     carpeta: { seccion: 'documentos', miga: 'Documentos', paso: tipo, cuerpo: <Carpeta d={d} tipo={tipo} /> },
-    visor: { seccion: 'documentos', miga: 'Documentos', paso: nombre, cuerpo: <Visor doc={doc} nombre={nombre} rifaId={params.get('rifa') ?? undefined} /> },
+    visor: { seccion: 'documentos', miga: 'Documentos', paso: nombre, cuerpo: <Visor d={d} doc={doc} nombre={nombre} rifaId={params.get('rifa') ?? undefined} /> },
     subir: {
       seccion: 'documentos',
       miga: 'Documentos',

@@ -9,9 +9,9 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { ErrorRepositorio, falloDeFoto, type FalloFoto, type Rifador } from '@clover/datos-rifadores';
-import { ASI_ES_LA_SELFIE, avisoVida, GUIA_VIDA, MIRA_TU_SELFIE, type AvisoVida } from '@clover/tokens/prueba-vida';
-import { Bloque, Boton, Casilla, cuadroNitido, ElementoLista, Icono, Lista, Qr, QrMarcador, useEncuadre, usePruebaVida } from '@clover/ui-web';
+import { ErrorRepositorio, falloDeFoto, type Rifador } from '@clover/datos-rifadores';
+import { ASI_ES_LA_SELFIE, avisoVida, GUIA_VIDA, MIRA_TU_SELFIE, type AvisoVida, type EstadoVida } from '@clover/tokens/prueba-vida';
+import { Bloque, Boton, Casilla, cuadroNitido, ElementoLista, Icono, Lista, Qr, QrMarcador, useEncuadre, usePruebaVida, VisorSelfie } from '@clover/ui-web';
 import { useDatos, useRepositorio } from '@/datos/proveedor';
 import { Dialogo, EstadoCentrado, EstadoErrorCarga, useCelular } from '@/locales/kit';
 import { DialogoBiometria, DialogoDatosPersonales, EnlaceSalida, MarcoPasos, PASOS_ALTA } from '@/locales/marcos';
@@ -19,7 +19,7 @@ import { useReglas } from '@/locales/reglas';
 import { useVariante } from '@/locales/variante';
 import { celularTapado } from './alta-celular';
 import { minutosSegundos, useArchivoLocal, useCuentaRegresiva, type ArchivoLocal } from './comun';
-import { AccionesAlta, AvisoRed, CargandoAlta, CedulaDibujada, Chulos, EnlaceAlta, ErrorAlta, Palomita, SeRevisaSolo, Silueta, TituloAlta } from './piezas-alta';
+import { AccionesAlta, AvisoRed, CargandoAlta, CedulaDibujada, Chulos, EnlaceAlta, ErrorAlta, SeRevisaSolo, Silueta, TituloAlta } from './piezas-alta';
 
 export type Fila = 'frente' | 'reverso' | 'autorizacion' | 'selfie';
 type Cara = 'frente' | 'reverso';
@@ -130,63 +130,99 @@ function blobDe(dataUrl: string): Blob {
   return new Blob([Uint8Array.from(binario, (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
 }
 
+/** La cara para la selfie: la del frente, sin sonido. */
+const PARA_SELFIE: MediaStreamConstraints = { video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+
+/** Desde la tercera vez que falla se ofrece otra forma. */
+const VECES = 3;
+function BotonesFallo({ veces, alIntentar, alVideollamada }: { veces: number; alIntentar: () => void; alVideollamada: () => void }) {
+  return (
+    <>
+      {veces >= VECES ? (
+        <Boton variante="compra" onClick={alVideollamada}>
+          Verificarme por videollamada
+        </Boton>
+      ) : null}
+      <Boton variante={veces >= VECES ? 'secundario' : 'compra'} onClick={alIntentar}>
+        Intentar otra vez
+      </Boton>
+    </>
+  );
+}
+
+/** La selfie en celular, igual a la de la app. */
+function SelfieCelular({ alCerrar, ...visor }: { alCerrar: () => void; camara?: ReactNode; foto?: string | undefined; estado: EstadoVida; botones?: ReactNode }) {
+  return (
+    <main id="contenido" className="rw-raiz rw-foco rw-alta-foco rw-alta-selfie">
+      <header className="rw-foco__cabeza">
+        <button type="button" className="rw-foco__cerrar" aria-label="Cerrar" onClick={alCerrar}>
+          <Icono nombre="cerrar" tamano={20} />
+        </button>
+        <h1>Selfie</h1>
+      </header>
+      <VisorSelfie {...visor} />
+    </main>
+  );
+}
+
 /** La prueba de vida: un movimiento a la vez, con lo que el servidor vio en cada foto. */
 function SelfieEnVivo({
   conectarVideo,
   video,
+  reabrir,
   alCerrar,
   alListo,
-  alFallar,
+  alVideollamada,
 }: {
   conectarVideo: (el: HTMLVideoElement | null) => void;
   video: RefObject<HTMLVideoElement | null>;
+  reabrir: () => Promise<void>;
   alCerrar: () => void;
   alListo: (foto: Foto) => void;
-  alFallar: (fallo: FalloFoto) => void;
+  alVideollamada: () => void;
 }) {
   const repo = useRepositorio();
   /** La foto de frente es la que se guarda como selfie; las demás solo prueban que es en vivo. */
   const deFrente = useRef('');
-  const { estado } = usePruebaVida<string>(true, {
+  const { estado, repetir } = usePruebaVida<string>(true, {
     empezar: () => repo.empezarPruebaVida(),
-    darPaso: async (id, paso, imagen) => {
-      const prueba = await repo.pasoPruebaVida(id, paso, blobDe(imagen));
+    darPaso: (id, paso, imagen) => {
       if (paso === 'frente') deFrente.current = imagen;
-      return prueba;
+      return repo.pasoPruebaVida(id, paso, blobDe(imagen));
     },
     tomar: () => cuadroNitido(() => video.current),
+    reabrir,
+    selfieHecha: async () => (await repo.avanceIdentidad()).selfie ?? null,
     falloDe: falloDeFoto,
   });
-  const avisos = useRef({ alListo, alFallar });
+  const alTerminar = useRef(alListo);
   useEffect(() => {
-    avisos.current = { alListo, alFallar };
+    alTerminar.current = alListo;
   });
   useEffect(() => {
-    if (estado.fase === 'lista') avisos.current.alListo({ url: deFrente.current, ref: estado.selfie });
-    if (estado.fase === 'detenida') avisos.current.alFallar(estado.fallo);
+    if (estado.fase === 'lista') alTerminar.current({ url: deFrente.current, ref: estado.selfie });
   }, [estado]);
 
+  const [veces, setVeces] = useState(1);
+  const intentar = () => {
+    setVeces((n) => n + 1);
+    repetir();
+  };
+  const botones = estado.fase === 'detenida' ? <BotonesFallo veces={veces} alIntentar={intentar} alVideollamada={alVideollamada} /> : undefined;
+  const camara = <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />;
   const paso = estado.fase === 'paso' ? estado : null;
   const aviso = avisoVida(estado);
   const celular = useCelular();
+  if (celular) return <SelfieCelular alCerrar={alCerrar} camara={camara} estado={estado} botones={botones} />;
   return (
-    <Foco
-      titulo={celular ? 'Selfie' : aviso.avance ? `Selfie en vivo · ${aviso.avance}` : 'Selfie en vivo'}
-      pie={celular ? <AvanzaSola avance={aviso.avance} /> : undefined}
-      h1={aviso.titulo}
-      apoyo={aviso.detalle}
-      alCerrar={alCerrar}
-    >
+    <Foco titulo={aviso.avance ? `Selfie en vivo · ${aviso.avance}` : 'Selfie en vivo'} pie={botones} h1={aviso.titulo} apoyo={aviso.detalle} alCerrar={alCerrar}>
       <Ovalo progreso={paso ? ((paso.hechos + 0.4) / paso.total) * 100 : 0}>
-        <video ref={conectarVideo} muted playsInline aria-label="Vista de la cámara" />
+        {camara}
         <Senal aviso={aviso} />
       </Ovalo>
     </Foco>
   );
 }
-
-/** Debajo del óvalo, en celular. */
-const AvanzaSola = ({ avance }: { avance?: string | undefined }) => <p className="rw-alta-sola">{avance ? `${avance}. La cámara avanza sola` : 'La cámara avanza sola'}</p>;
 
 const ICONO_HACIA = { izquierda: 'atras', derecha: 'adelante', cerca: 'mas' } as const;
 
@@ -309,14 +345,12 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
   const [anterior, setAnterior] = useState<Vista>({ tipo: 'resumen' });
   const [fotos, setFotos] = useState<Partial<Record<Cara | 'selfie', Foto>>>({});
   const [pendiente, setPendiente] = useState<Foto | null>(null);
-  const [falloSelfie, setFalloSelfie] = useState<Fallo | null>(null);
   /** Cambia con cada pantalla: una respuesta que llega tarde ya no cuenta. */
   const turno = useRef(0);
   const [cara, setCara] = useState<Cara>('frente');
   /** Con qué se están tomando las fotos: al usar una se vuelve a la cámara o a los archivos. */
   const [medio, setMedio] = useState<'camara' | 'archivos' | null>(null);
   const [faltaMarcar, setFaltaMarcar] = useState(variante === 'autorizacion-falta');
-  const [fallosSelfie, setFallosSelfie] = useState(0);
   const [enviando, setEnviando] = useState(variante === 'enviando');
   const [errorEnvio, setErrorEnvio] = useState<string | null>(variante === 'error-envio' ? ERROR_ENVIO : null);
   const [pidiendo, setPidiendo] = useState(false);
@@ -353,11 +387,26 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     };
   }, [deEjemplo, repo, variante]);
 
+  /** Cambia cada vez que se apaga: una cámara que abre tarde no se queda prendida. */
+  const encendido = useRef(0);
   const apagarCamara = useCallback(() => {
+    encendido.current += 1;
     flujo.current?.getTracks().forEach((t) => t.stop());
     flujo.current = null;
   }, []);
   useEffect(() => apagarCamara, [apagarCamara]);
+
+  /** La cámara de la selfie dejó de dar imagen: se apaga y se pide otra vez. */
+  const reabrirSelfie = useCallback(async () => {
+    apagarCamara();
+    const vez = encendido.current;
+    const s = await navigator.mediaDevices.getUserMedia(PARA_SELFIE);
+    if (encendido.current !== vez) return s.getTracks().forEach((t) => t.stop());
+    flujo.current = s;
+    if (!video.current) return;
+    video.current.srcObject = s;
+    await video.current.play();
+  }, [apagarCamara]);
 
   // En celular no hay que elegir con qué se toman las fotos: se toman ahí mismo, o se eligen de la galería.
   const v: Vista =
@@ -483,11 +532,10 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
       return;
     }
     try {
-      flujo.current ??= await navigator.mediaDevices.getUserMedia({
+      flujo.current ??= await navigator.mediaDevices.getUserMedia(
         // La letra de la cédula es pequeña: se pide la mejor imagen que dé la cámara.
-        video: para === 'selfie' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false,
-      });
+        para === 'selfie' ? PARA_SELFIE : { video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+      );
       // `torch` todavía no está en los tipos del navegador.
       const puede = flujo.current.getVideoTracks()[0]?.getCapabilities?.() as { torch?: boolean } | undefined;
       setLinterna(puede?.torch ? false : null);
@@ -755,16 +803,11 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
     );
   }
   if (v.tipo === 'selfie-camara' && v.simulada) {
+    if (celular) return <SelfieCelular alCerrar={resumen} estado={{ fase: 'paso', paso: 'derecha', hechos: 1, total: 4, momento: 'mueve', cuenta: 0 }} />;
     return (
-      <Foco
-        titulo={celular ? 'Selfie' : 'Selfie en vivo · Foto 2 de 4'}
-        h1={GUIA_VIDA.derecha.pide}
-        apoyo={GUIA_VIDA.derecha.detalle}
-        alCerrar={resumen}
-        pie={celular ? <AvanzaSola avance="Foto 2 de 4" /> : undefined}
-      >
+      <Foco titulo="Selfie en vivo · Foto 2 de 4" h1={GUIA_VIDA.derecha.pide} apoyo={GUIA_VIDA.derecha.detalle} alCerrar={resumen}>
         <Ovalo progreso={38}>
-          <Silueta fina={celular} />
+          <Silueta />
         </Ovalo>
       </Foco>
     );
@@ -774,80 +817,52 @@ function Identidad({ rifador, inicial, variante }: { rifador: Rifador; inicial: 
       <SelfieEnVivo
         conectarVideo={conectarVideo}
         video={video}
+        reabrir={reabrirSelfie}
         alCerrar={resumen}
         alListo={(foto) => {
           setPendiente(foto);
-          setFallosSelfie(0);
           ir({ tipo: 'selfie-lista' });
         }}
-        alFallar={(f) => {
-          setFalloSelfie(f);
-          setFallosSelfie((n) => n + 1);
-          ir({ tipo: 'selfie-fallo' });
-        }}
+        alVideollamada={pedirVideollamada}
       />
     );
   }
   if (v.tipo === 'selfie-lista') {
     const url = pendiente?.url ?? fotos.selfie?.url;
+    const botones = (
+      <>
+        <Boton variante="secundario" onClick={() => pedirCamara('selfie')}>
+          Repetir
+        </Boton>
+        <Boton
+          variante="compra"
+          {...(celular ? { 'aria-label': 'Usar esta selfie' } : {})}
+          onClick={() => {
+            if (pendiente) setFotos((f) => ({ ...f, selfie: pendiente }));
+            setPendiente(null);
+            ir({ tipo: 'resumen' }, { filas: { ...e.filas, selfie: 'lista' } });
+          }}
+        >
+          {celular ? 'Usar esta' : 'Usar esta selfie'}
+        </Boton>
+      </>
+    );
+    if (celular) return <SelfieCelular alCerrar={resumen} foto={url} estado={{ fase: 'lista', selfie: '' }} botones={botones} />;
     return (
-      <Foco
-        titulo={celular ? 'Selfie' : 'Selfie en vivo'}
-        h1={MIRA_TU_SELFIE.titulo}
-        apoyo={MIRA_TU_SELFIE.detalle}
-        alCerrar={resumen}
-        pie={
-          <>
-            <Boton variante="secundario" onClick={() => pedirCamara('selfie')}>
-              Repetir
-            </Boton>
-            <Boton
-              variante="compra"
-              {...(celular ? { 'aria-label': 'Usar esta selfie' } : {})}
-              onClick={() => {
-                if (pendiente) setFotos((f) => ({ ...f, selfie: pendiente }));
-                setPendiente(null);
-                ir({ tipo: 'resumen' }, { filas: { ...e.filas, selfie: 'lista' } });
-              }}
-            >
-              {celular ? 'Usar' : 'Usar esta selfie'}
-            </Boton>
-          </>
-        }
-      >
+      <Foco titulo="Selfie en vivo" h1={MIRA_TU_SELFIE.titulo} apoyo={MIRA_TU_SELFIE.detalle} alCerrar={resumen} pie={botones}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <Ovalo progreso={100}>{url ? <img src={url} alt="Tu selfie" /> : celular ? <Palomita /> : <Silueta />}</Ovalo>
+        <Ovalo progreso={100}>{url ? <img src={url} alt="Tu selfie" /> : <Silueta />}</Ovalo>
       </Foco>
     );
   }
   if (v.tipo === 'selfie-fallo') {
-    const varias = fallosSelfie >= 3;
-    const otra = (
-      <Boton variante={varias ? 'secundario' : 'compra'} onClick={() => pedirCamara('selfie')}>
-        Intentar otra vez
-      </Boton>
-    );
+    const fallo = { motivo: 'otro', titulo: 'No alcanzamos a verte', texto: 'Busca un lugar con luz, donde no haya nadie más, y vuelve a empezar.' };
+    const botones = <BotonesFallo veces={1} alIntentar={() => pedirCamara('selfie')} alVideollamada={pedirVideollamada} />;
+    if (celular) return <SelfieCelular alCerrar={resumen} estado={{ fase: 'detenida', fallo }} botones={botones} />;
     return (
-      <Foco
-        titulo={celular ? 'Selfie' : 'Selfie en vivo'}
-        fallo
-        h1={varias ? '¿Sigue sin funcionar?' : (falloSelfie?.titulo ?? 'No alcanzamos a verte')}
-        apoyo={varias ? (celular ? `${falloSelfie?.texto ?? ''} O verifícate por videollamada con una persona de Clover.`.trim() : 'Puedes verificarte por videollamada con una persona de Clover.') : (falloSelfie?.texto ?? 'Busca un lugar con luz, donde no haya nadie más, y vuelve a empezar.')}
-        alCerrar={resumen}
-        pie={
-          <>
-            {celular ? null : otra}
-            {varias ? (
-              <Boton variante="compra" onClick={pedirVideollamada}>
-                Verificarme por videollamada
-              </Boton>
-            ) : null}
-            {celular ? otra : null}
-          </>
-        }
-      >
-        <Ovalo progreso={celular && !varias ? 15 : 0}>
-          <Silueta fina={celular} />
+      <Foco titulo="Selfie en vivo" h1={fallo.titulo} apoyo={fallo.texto} alCerrar={resumen} pie={botones}>
+        <Ovalo progreso={0}>
+          <Silueta />
         </Ovalo>
       </Foco>
     );

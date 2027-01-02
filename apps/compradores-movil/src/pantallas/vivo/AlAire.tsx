@@ -38,7 +38,7 @@ function Senal({ ahora, ficha, pagina, silenciado }: { ahora: PulsoAlAire; ficha
   useAnuncio(tapada ? t(texto) : "");
   return (
     <View style={StyleSheet.absoluteFill}>
-      {ahora.video && (ahora.llegaVideo || volviendo) ? <VideoDeRifador rifaId={pagina.rifa.id} fuente={ahora.video} silenciado={silenciado} onSeVe={setSeVe} etiqueta={t(`En vivo de ${pagina.rifador.nombre}`)} /> : null}
+      {ahora.video && (ahora.llegaVideo || volviendo) ? <VideoDeRifador rifaId={pagina.rifa.id} unoDe={ahora.unoDe} fuente={ahora.video} respaldo={ahora.videoRespaldo} sinSenal={ahora.sinSenal} silenciado={silenciado} onSeVe={setSeVe} etiqueta={t(`En vivo de ${pagina.rifador.nombre}`)} /> : null}
       {tapada ? (
         <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", paddingBottom: "42%", backgroundColor: color.autoridad }]}>
           <FotoVivo rifa={pagina.rifa} ficha={ficha} />
@@ -93,11 +93,11 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
     setHoja("elegir");
   };
 
-  // Sin cuenta, a quién sigue está en este teléfono y lo sabe el perfil del rifador.
-  const sinCuenta = !mio;
-  const perfil = useCarga(async (r) => (sinCuenta ? (await r.rifador(rifador.id)).loSigo : undefined), [rifador.id, sinCuenta]);
+  // Sin cuenta, a quién sigue está en este teléfono: llega con la página, o lo sabe el perfil del rifador.
+  const falta = !mio && !pagina.mioPendiente && pagina.loSigo === undefined;
+  const perfil = useCarga(async (r) => (falta ? (await r.rifador(rifador.id)).loSigo : undefined), [rifador.id, falta]);
   const [siguiendo, setSiguiendo] = useState<boolean | null>(null);
-  const sigue = siguiendo ?? mio?.sigue ?? perfil.datos ?? false;
+  const sigue = siguiendo ?? mio?.sigue ?? pagina.loSigo ?? perfil.datos ?? false;
   const seguir = async () => {
     setSiguiendo(!sigue);
     try {
@@ -192,7 +192,7 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
                   <Texto nivel="pieFuerte" alineacion="right" style={{ maxWidth: "45%" }}>
                     {motivo}
                   </Texto>
-                ) : (
+                ) : vivo.verRifa !== "si" ? null : (
                   // Sin la ficha no hay con qué armar la hoja: se elige en la pantalla de siempre.
                   <Boton compacto variante="compra" onPress={ficha ? elegir : () => router.push(`/numeros/${encodeURIComponent(rifa.id)}`)}>
                     Elegir boleto

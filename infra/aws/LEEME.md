@@ -24,6 +24,7 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 | `clover-entrada` | `30-entrada.yaml` | CloudFront, balanceador, nombres (el cortafuegos, en `cortafuegos.json`) | Una persona, una vez |
 | `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API y de los trabajos automáticos | GitHub, en cada despliegue |
 | `clover-servicios` | `50-servicios.yaml` | Los cinco servicios, escalado y alarmas | GitHub, en cada despliegue |
+| `clover-video` | `60-video.yaml` | Opcional: la sala, la mezcla y el empaque del en vivo propio, apagados | Una persona |
 
 ## Costo aproximado al mes, con poca gente
 
@@ -211,8 +212,163 @@ aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aw
 - **Trabajos automáticos** (cerrar ventas, sorteos, avisos, correos, videos): servicio `trabajos`, una sola copia. Si se
   quedan callados 10 minutos llega la alarma `clover-trabajos-detenidos`; si uno rápido se queda pegado 5 minutos, ECS lo
   reinicia solo. Sus registros están en `/clover/api`, con el nombre `trabajos/…`.
-- **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 30 conexiones). El límite
-  por persona se cuenta en cada copia; el del cortafuegos es común.
+- **Más de 2 copias de la API:** primero sube la base a `db.t4g.small` (cada copia abre hasta 35 conexiones). El límite
+  por persona se cuenta en cada copia; el del cortafuegos es común. Al desplegar conviven las copias viejas y las nuevas:
+  no lo hagas en medio de un en vivo grande.
+- **Un en vivo muy grande (apagado de fábrica):** quien mira puede ir a copias aparte y no quitarle procesador a las
+  compras. Medido solo en un computador, no en Amazon (`docs/en-vivo-propio.md`). Necesita la base en `db.t4g.small` y se
+  enciende con tiempo, en este orden; para apagarlo, al revés (primero `VivoAparte=no`, después `CopiasVivo=0`):
+
+```powershell
+# 1. Crea el destino sin mandarle a nadie. 2. Enciende la copia. 3. Cuando `clover-vivo` esté sano, le manda la gente.
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides VivoAparte=no
+aws cloudformation deploy --stack-name clover-servicios --template-file infra/aws/plantillas/50-servicios.yaml --parameter-overrides CopiasVivo=1
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides VivoAparte=si
+```
+
+- **Cortafuegos:** por dirección y cada 5 minutos, 300 ingresos, 6.000 pedidos a la API y las páginas, y aparte 60.000 de
+  lo que reparte la red (fotos, videos, archivos de las webs y el pulso del en vivo: unas 400 personas mirando desde la
+  misma red). Si en `30-entrada.yaml` se guarda una ruta nueva, va también en las dos reglas de `cortafuegos.json`. Para
+  aplicar un cambio, pide el `Id` y el `LockToken` y pásalos con el archivo:
+
+```powershell
+aws wafv2 list-web-acls --region us-east-1 --scope CLOUDFRONT
+aws wafv2 update-web-acl --region us-east-1 --cli-binary-format raw-in-base64-out --id ID --lock-token LOCK_TOKEN --cli-input-json file://infra/aws/cortafuegos.json
+```
+
+## El en vivo propio (opcional, apagado de fábrica)
+
+Sin esta parte el en vivo sigue como está. Qué es cada pieza y qué falta medir: `docs/en-vivo-propio.md`.
+
+```
+Cámara ─ wss ─► CloudFront ─► balanceador ─► sala ─► mezcla 1 ─► Mux
+Cámara ─ video directo (UDP 7882 o TCP 7881) ─► sala ─► mezcla 2 ─► empaque ─► R2 ─► red de Cloudflare ─► la gente
+```
+
+- **En Fargate, con dirección pública.** Es igual a lo demás, no hay máquinas que actualizar y apagado vale cero. El video
+  de la cámara no puede pasar por el balanceador: entra directo a la sala, cifrado. No hay servidor TURN propio; si una red
+  no deja pasar el video, a los dos intentos la API pasa a esa persona a LiveKit.
+- **Tope de la cuenta: 12 procesadores de Fargate.** Un en vivo usa 10,5 con `ProcesadorMezcla=4096` y la API 1: no queda
+  sitio para desplegar ni para otra copia de la API. Sirve para ensayar. Con público, primero subir el tope o bajar la
+  mezcla a 2048 (un en vivo usa 6,5) si el ensayo muestra que alcanza.
+
+### Prepararlo (una vez, no se cobra)
+
+1. **Cloudflare, tú.** En la cuenta donde está `DOMINIO`:
+   - R2: dos baldes, `clover-en-vivo` y `clover-en-vivo-estado`. Solo al primero, *Settings → Custom Domains*:
+     `video.DOMINIO`. No actives la dirección `r2.dev`.
+   - En ese balde, *CORS policy*: orígenes `https://DOMINIO`, `https://rifadores.DOMINIO` y `https://panel.DOMINIO`; métodos
+     `GET` y `HEAD`.
+   - *Caching → Cache Rules*: nombre igual a `video.DOMINIO` → *Eligible for cache*. En *Edge TTL*, usar el `cache-control`
+     del origen, y en *Status code TTL*, de 400 en adelante, *no-store*. En *Browser TTL*, respetar el origen. Sin esta regla
+     cada persona le pide el video a R2; sin lo del código, un archivo que todavía no existía queda «no encontrado» 3 minutos.
+   - *Caching → Tiered Cache*: *Smart Tiered Cache*.
+   - Dos llaves: una de R2, *Object Read & Write* y solo para esos dos baldes; otra de la API, *Zone → Cache Purge* y solo
+     para esa zona.
+2. **Secretos, tú.** La cuenta no deja crear secretos nuevos, así que van en `clover/mux`, que ya existe: Secrets Manager →
+   `clover/mux` → *Edit*, y **agrega** estos campos sin tocar los otros. Los tres primeros los inventas: letras y números al
+   azar, 32 o más en los dos secretos.
+
+   | Campo | Qué es |
+   | --- | --- |
+   | `sala_llave`, `sala_secreto` | El nombre de la llave y el secreto de la sala |
+   | `video_llave` | La que usa la API para hablarle al empaque |
+   | `r2_llave`, `r2_secreto` | *Access Key ID* y *Secret Access Key* de R2 |
+   | `cloudflare_purga` | La llave para borrar de la red lo que se corta |
+   | `livekit_url`, `livekit_llave`, `livekit_secreto` | Los de LiveKit, la sala de repuesto. Solo con `UsaLiveKit=si` |
+
+   Lo más fácil: `powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1`. Pide las tres de Cloudflare,
+   toma las de LiveKit de `backend/.env`, inventa las otras tres y las agrega sin tocar las demás. Se puede repetir: Enter deja la que ya estaba.
+
+   Si falta uno, lo que lo usa no arranca. No los pongas en `20-base.yaml`: al aplicarla se borrarían los valores.
+3. **Las pilas.** Mira antes los cambios con `--no-execute-changeset`: en la cuenta y en la base solo debe aparecer lo nuevo.
+   Si falla con *The security token included in the request is invalid*, CloudFormation no acepta la sesión de `aws login`:
+   agrega `--role-arn arn:aws:iam::CUENTA:role/clover-cloudformation-montaje`. Ese rol se creó a mano el 2027-01-01: solo lo
+   asume CloudFormation en esta cuenta; tiene `PowerUserAccess` y, en IAM, solo los roles `clover-*` menos él mismo. La pila
+   que se aplica con él lo sigue usando: si se borra, pásale otro.
+
+```powershell
+aws cloudformation deploy --stack-name clover-cuenta --template-file infra/aws/plantillas/10-cuenta.yaml --capabilities CAPABILITY_NAMED_IAM
+aws cloudformation deploy --stack-name clover-base --template-file infra/aws/plantillas/20-base.yaml --capabilities CAPABILITY_NAMED_IAM --tags proyecto=clover
+aws cloudformation deploy --stack-name clover-entrada --template-file infra/aws/plantillas/30-entrada.yaml --parameter-overrides Sala=si
+```
+
+   Apunta `sala.DOMINIO` a *DireccionCloudFront*, con la nube **gris**.
+4. **La imagen.** En GitHub, entorno `produccion`, variable `CON_EMPAQUE` = `si`, y corre *Desplegar*.
+5. **El video, apagado:**
+
+```powershell
+aws cloudformation deploy --stack-name clover-video --template-file infra/aws/plantillas/60-video.yaml --parameter-overrides Encender=no Dominio=DOMINIO Etiqueta=COMMIT_DESPLEGADO R2Direccion=https://CUENTA.r2.cloudflarestorage.com CloudflareZona=ID_DE_LA_ZONA
+```
+
+### Encender
+
+La API, una sola vez, y después *Desplegar*. Va **antes** de encender: con el video prendido no queda sitio en el tope de 12
+para cambiar la API. Mientras tanto los en vivos siguen por LiveKit; si no está configurado, no se podría abrir ninguno.
+
+```powershell
+aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml --parameter-overrides UsaVideoPropio=si
+```
+
+El video, cada vez:
+
+```powershell
+aws cloudformation deploy --stack-name clover-video --template-file infra/aws/plantillas/60-video.yaml --parameter-overrides Encender=si
+```
+
+No despliegues con el video encendido mientras el tope sea de 12.
+
+`VideoPrincipal` queda en `mux`: la gente ve por Mux y lo propio corre al lado. Cambiarlo a `propio` es la última decisión.
+
+### Comprobar ⚠
+
+- [ ] `https://sala.DOMINIO/rtc/validate` responde 401 (pide permiso) y `https://sala.DOMINIO/twirp/x` responde 404.
+- [ ] En `/clover/video`, la sala anota su dirección pública y el empaque no dice `faltan_variables`.
+- [ ] Un en vivo desde un celular **con datos móviles** y otro con wifi. Ver que la sala es la propia y no la de repuesto:
+      en `/clover/api` no debe salir `en_vivo_sala_de_repuesto` ni `en_vivo_cambia_de_sala`.
+- [ ] Un trozo (`.m4s`) y la lista (`.m3u8`) de `video.DOMINIO` traen `cf-cache-status: HIT` al pedirlos dos veces seguidas, y
+      la lista no se queda vieja más de 4 segundos.
+- [ ] CloudWatch → ECS → `mezcla`: procesador máximo. Menos de 40 % permite bajar a 2048.
+- [ ] Terminar uno y ver la grabación. Cortar otro desde el panel y ver que el enlace deja de abrir en 10 segundos.
+
+### Apagar
+
+```powershell
+aws cloudformation deploy --stack-name clover-video --template-file infra/aws/plantillas/60-video.yaml --parameter-overrides Encender=no
+```
+
+Con LiveKit configurado (`UsaLiveKit=si`) no hay que tocar la API: los en vivos salen por allá mientras esto esté apagado. Sin
+LiveKit no habría en vivos: antes, `UsaVideoPropio=no` y *Desplegar*. Apagar en pleno en vivo lo corta; espera unos minutos
+después del último para que se arme la grabación. Lo ya grabado se sigue viendo. A las 6 horas de encendido llega un aviso.
+
+### Cuánto cuesta
+
+Encendido: **0,43 USD la hora** con la mezcla en 4096, o 0,28 con 2048, haya o no en vivo. Apagado, cero. Todo el mes
+encendido serían 317 o 202.
+
+| Al mes, en USD | Ensayo de 2 horas | 20 en vivos de 30 min · 100 personas | 1.000 personas | 10.000 personas |
+| --- | --- | --- | --- | --- |
+| Amazon, encendido 1 hora por en vivo (4096) | 0,87 | 8,70 | 8,70 | 8,70 |
+| R2: guardar (primer mes; al año, 3,60) | 0 | 0,13 | 0,13 | 0,13 |
+| R2 y Cloudflare: repartir | 0 | 0 | 0 | 0 |
+| Mux al lado: recibir y guardar | 3,00 | 16,44 | 16,44 | 16,44 |
+| **Total** | **≈ 4** | **≈ 25** | **≈ 25** | **≈ 25** |
+| Lo mismo solo con Mux | 3 | 16 | 416 | 4.130 |
+
+- La última fila y el ahorro cuentan solo con `VideoPrincipal=propio`. Con `mux` se paga lo de Mux y además lo de Amazon.
+- Si parte de la gente cae al respaldo, Mux cobra esos minutos después de 100.000 al mes: con 10.000 personas, un 5 % son 160.
+- **Sin la regla de Cloudflare**, 10.000 personas serían unos 540 millones de lecturas a R2: 190 USD.
+- Salida de Amazon hacia R2, Mux y las cámaras: unos 4 GB por hora (estimado), dentro de los 100 GB gratis si lo demás no los
+  gasta; si no, 0,09 por GB. No incluye lo que esa gente le pide a la API ni LiveKit.
+- Precios del 2027-01-01, sin impuestos: [Fargate ARM en Ohio](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/us-east-2/index.json)
+  0,03238 por procesador y 0,00356 por GB cada hora;
+  [dirección pública](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/us-east-2/index.json) 0,005 por hora;
+  [R2](https://developers.cloudflare.com/r2/pricing/) 0,0185 por GB al mes, 4,50 y 0,36 por millón de escrituras y lecturas,
+  con 10 GB, 1 millón y 10 millones gratis; [Mux](https://www.mux.com/docs/pricing/video) 720p *plus*: 0,025 por minuto
+  recibido, 0,0024 por minuto guardado y 0,0008 por minuto visto.
+- Antes de abrirlo a mucha gente, pedir a Cloudflare por escrito que acepta video en vivo de un sitio de rifas desde R2. Sus
+  [condiciones](https://www.cloudflare.com/service-specific-terms-application-services/) piden un servicio pago de su
+  plataforma para repartir video, y no nombran a R2.
 
 ## Recuperar la base
 
@@ -263,8 +419,8 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:
   la señal gratis se corta a los 5 minutos.
-- **Para el en vivo de los rifadores:** con Mux ya encendido, `UsaLiveKit=si` en `clover-base`; llenar los tres valores
-  de Secrets Manager → `clover/livekit`; luego `UsaLiveKit=si` en `clover-tarea-api`.
+- **Para el en vivo de los rifadores:** con Mux ya encendido, llenar los tres valores de LiveKit en Secrets Manager →
+  `clover/mux` (con `llaves-video.ps1`); luego `UsaLiveKit=si` en `clover-tarea-api`.
 - **Para los SMS y los avisos al celular:** `UsaMensajes=si` en `clover-base`; llenar en Secrets Manager →
   `clover/mensajes` lo que se use; luego, en `clover-tarea-api`, `UsaMensajes=si`, `Push=expo` y `Sms=infobip` con su
   `InfobipUrl` (o `Sms=twilio` con `TwilioCuenta`, `TwilioLlave` y `TwilioRemitente`). Expo no necesita llave, salvo que

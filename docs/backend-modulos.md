@@ -89,6 +89,7 @@ Corren dentro de la API, en **carriles**: cada carril tiene su hilo, y dentro de
 | `personas` | 5 s | Reservas que vencen, pagos simulados, elección y plazos de regalos, propuestas del asistente que vencen |
 | `avisos` | 5 s | Avisos programados, reparto y salida al celular |
 | `correos` | 5 s | Correos de avisos y del piloto, avisos a la autoridad, recordatorio de la cuenta bancaria |
+| `pulsos` y `vivos` | 5 s | Del en vivo: dejar el pulso al lado del video; volver a prender el que se cayó e insistir en el corte que falló |
 | `plazos` | 30 s | Entregas, respaldo, cambios programados, desembolsos y pagos |
 | `respuestas` | 30 s | Lo que le pregunta a un modelo: respuestas automáticas y revisión automática |
 | `videos` | 30 s | Convertir los videos y reconocer lo que muestran |

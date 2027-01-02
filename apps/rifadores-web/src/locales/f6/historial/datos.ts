@@ -69,14 +69,16 @@ export function rutaVista(vista: Vista | 'soporte', params: Record<string, strin
   return `/historial?${new URLSearchParams({ vista, ...params }).toString()}`;
 }
 
+/** El archivo de un documento: el suyo o, en la carpeta «Pólizas», el de la póliza de esa rifa. */
+export function archivoDe(d: Pick<DatosHistorial, 'documentos'>, doc: Documento | undefined, nombre: string, rifaId: string | undefined): string | undefined {
+  const suyo = doc ?? (nombre.startsWith('Póliza · ') ? d.documentos.find((x) => x.tipo === 'poliza' && x.rifaId === rifaId) : undefined);
+  return suyo?.archivo;
+}
+
 // ---------------------------------------------------------------- Rifas
 
 export function cifrasDe(r: RifaPasada, reglas: ReglasRifa): number {
   return r.cifras ?? buscarTamano(r.boletos, reglas.tamanos)?.cifras ?? 4;
-}
-
-export function porcentajeVendido(vendidos: number, boletos: number): number {
-  return boletos > 0 ? Math.round((vendidos * 100) / boletos) : 0;
 }
 
 /** «1.000 boletos a $ 80.000»; si el repositorio no da cantidad o precio, el texto de la API. */

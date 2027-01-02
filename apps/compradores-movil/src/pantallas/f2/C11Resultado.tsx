@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Animated, Easing, Linking, ScrollView, Share, View } from "react-native";
 import { useDocumento } from "@/datos/documentos";
 import { useCarga } from "@/datos/repositorio";
+import { useAlVolver } from "../cuenta/gustos-comun";
 import { useApp } from "@/estado/app";
 import {
   Boton,
@@ -69,6 +70,8 @@ export default function C11Resultado() {
     },
     [id, desde],
   );
+  /* Al volver del premio, el reclamo ya pudo avanzar. */
+  useAlVolver(() => void carga.refrescar());
   const volver = () => (router.canGoBack() ? router.back() : router.replace("/boletos"));
   const aBoletos = () => router.navigate("/boletos");
 

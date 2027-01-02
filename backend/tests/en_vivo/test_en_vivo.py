@@ -1,5 +1,6 @@
 """El rifador en vivo: quién puede, comentarios, señal que se va, cierres, avisos, reportes y corte."""
 
+import json
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -11,7 +12,7 @@ from app.core import reloj
 from app.modulos.auditoria.modelos import EventoAuditoria
 from app.modulos.avisos import difusiones
 from app.modulos.avisos.modelos import Aviso
-from app.modulos.en_vivo import estudio, trabajos, vistas
+from app.modulos.en_vivo import estudio, servicio, trabajos, vistas
 from app.modulos.en_vivo.modelos import EnVivo, EstadoVivo, Presencia
 from app.modulos.rifas.modelos import EstadoRifa
 from app.modulos.social_contenido.modelos import Seguimiento
@@ -37,6 +38,9 @@ class Doble(estudio.EstudioSimulado):
         self.listo: dict[str, Any] | None = None
         self.cambio: dict[str, Any] = {}
         self.cerrado: dict[str, Any] = {}
+        self.propio = {"video": "https://propio.test/c1", "llega": True}
+        self.pulsos: list[dict[str, Any]] = []
+        self.quedan: list[str] = []  # lo que no se deja borrar
 
     def _paso(self, nombre: str) -> None:
         self.hecho.append(nombre)
@@ -62,14 +66,28 @@ class Doble(estudio.EstudioSimulado):
         self._paso("cerrar")
         self.cerrado = datos
 
+    def cortar(self, datos: dict[str, Any]) -> None:
+        self._paso("cortar")
+        self.cerrado = datos
+
+    def caminos(self, datos: dict[str, Any]) -> dict[str, dict[str, Any] | None]:
+        return {**super().caminos(datos), "propio": self.propio if datos.get("propio") else None}
+
+    def pulso(self, datos: dict[str, Any], contenido: dict[str, Any]) -> bool:
+        self._paso("pulso")
+        self.pulsos.append(json.loads(json.dumps(contenido)))  # tiene que poder escribirse en un archivo
+        return True
+
     def video(self, datos: dict[str, Any]) -> str | None:
         return f"https://video.test/{datos['ver']}.m3u8" if datos.get("ver") else None
 
-    def grabacion(self, datos: dict[str, Any]) -> dict[str, Any] | None:
+    def grabacion(self, datos: dict[str, Any], ya: bool = False) -> dict[str, Any] | None:
+        self.hecho.append(f"grabacion ya={ya}")
         return self.listo
 
-    def borrar(self, archivos: list[str]) -> None:
+    def borrar(self, archivos: list[str]) -> list[str]:
         self.hecho.append(f"borrar {archivos}")
+        return self.quedan
 
 
 @pytest.fixture
@@ -264,6 +282,56 @@ def test_el_trabajo_no_pisa_la_sala_nueva(cliente, db, video, rifador, rifa, mon
     assert video.cerrado == {"sala": "v-tarde", "donde": "repuesto", "transmision": "t-tarde"}  # sin la señal
 
 
+def test_si_lo_cortan_mientras_arranca_otra_senal_esa_tambien_se_corta(cliente, db, video, rifador, rifa, monkeypatch):
+    al_aire(cliente, rifa, rifador)
+    ana = Persona(*f.crear_admin(db, "Ana"))
+    corte = {"motivo_codigo": "pago_por_fuera", "motivo_detalle": "Mostró una cuenta"}
+    cortados: list[dict[str, Any]] = []
+    falla = [False]
+
+    def cortar(datos: dict[str, Any]) -> None:
+        cortados.append(datos)
+        if falla[0]:
+            raise ErrorAdaptador("no respondió")
+
+    def cuidar(_datos: dict[str, Any]) -> dict[str, Any]:
+        bien(cliente.post(f"/admin/en-vivos/{uno(db).id}/corte", headers=ana.h, json=corte))
+        falla[0] = True  # y justo ahora el empaque no responde
+        return {"llega": False, "propias": ["p2"], "propio": {"id": "p2", "ver": "x", "mezcla": "EG_2"}}
+
+    monkeypatch.setattr(video, "cortar", cortar)
+    monkeypatch.setattr(video, "cuidar", cuidar)
+    trabajos.vigilar(db)
+    assert cortados[1] == {"propias": ["p2"], "propio": {"mezcla": "EG_2"}}
+    assert "cerrado" not in uno(db).estudio and uno(db).estudio["propias"] == ["p2"]  # queda pendiente
+    falla[0] = False
+    trabajos.vigilar(db)
+    assert cortados[-1]["propias"] == ["p2"] and uno(db).estudio["cerrado"]
+
+
+def test_a_quien_se_le_vencio_la_marca_no_pisa_al_otro(cliente, db, video, rifador, rifa, monkeypatch):
+    """Dos procesos arreglando lo mismo: el primero se demoró más que su marca y otro la tomó."""
+    al_aire(cliente, rifa, rifador)
+    ev_id, turno = uno(db).id, []
+
+    def cuidar(_datos: dict[str, Any]) -> dict[str, Any]:
+        turno.append(1)
+        if len(turno) == 1:
+            f.ir_a(reloj.ahora() + timedelta(seconds=41))
+            bien(cliente.post(f"{mio(rifa)}/latido", headers=rifador.h))  # este toma la marca
+            return {"transmision": "t-tarde", "llega": False}
+        ajena = uno(db).estudio["saliendo"]
+        servicio.adoptar(db, ev_id, {"sala": uno(db).estudio["sala"]}, {"transmision": "t-x"}, "no es mía")
+        assert uno(db).estudio["saliendo"] == ajena and uno(db).estudio["transmision"] == "t1"
+        return {"transmision": "t-bueno", "llega": True}
+
+    monkeypatch.setattr(video, "cuidar", cuidar)
+    servicio.mirar_video(db, ev_id)
+    datos = uno(db).estudio
+    assert datos["transmision"] == "t-bueno" and "saliendo" not in datos
+    assert video.cerrado == {"transmision": "t-tarde"}  # apaga solo lo suyo: la sala es la que se está usando
+
+
 def test_si_no_logra_entrar_se_cuenta_hasta_el_primer_latido(cliente, db, video, rifador, rifa):
     bien(cliente.post(f"{mio(rifa)}/sala", headers=rifador.h))
     video.cambio = {"entradas": 1}
@@ -394,7 +462,7 @@ def test_reportes_y_corte_con_motivo(cliente, db, video, rifador, rifa, laura):
     assert (
         r["estado"] == "cortado"
         and {x["estado"] for x in r["reportes"]} == {"con_corte"}
-        and video.hecho[-1] == "cerrar"
+        and video.hecho[-1] == "cortar"
     )
     # El panel dice quién cortó, y a esa persona no le ofrece levantarlo.
     assert r["resumen"]["corte"]["por"]["codigo"] == ana.u.codigo and not r["se_puede_levantar"]
@@ -416,6 +484,65 @@ def test_reportes_y_corte_con_motivo(cliente, db, video, rifador, rifa, laura):
     assert {"en_vivo.al_aire", "en_vivo.cortado", "en_vivo.corte_levantado"} <= acciones
 
 
+def test_si_el_corte_falla_se_insiste_y_la_grabacion_espera(cliente, db, video, rifador, rifa):
+    """Mientras el enlace viejo abra, la grabación no toma ese enlace."""
+    al_aire(cliente, rifa, rifador)
+    ana = Persona(*f.crear_admin(db, "Ana"))
+    video.falla, video.listo = "cortar", {"video": "https://video.test/g", "archivos": ["a1"]}
+    corte = {"motivo_codigo": "pago_por_fuera", "motivo_detalle": "Mostró una cuenta"}
+    bien(cliente.post(f"/admin/en-vivos/{uno(db).id}/corte", headers=ana.h, json=corte))
+    assert trabajos.guardar_grabaciones(db) == 0 and uno(db).grabacion["estado"] == "procesando"
+    video.falla = None
+    assert trabajos.vigilar(db) == 1 and video.hecho.count("cortar") == 2 and "cerrar" not in video.hecho
+    assert trabajos.guardar_grabaciones(db) == 1 and uno(db).grabacion["video"] == "https://video.test/g"
+
+
+def test_dos_videos_y_el_pulso_al_lado_del_propio(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    ahora = pulso(cliente, rifa)
+    assert (ahora["video"], ahora["video_respaldo"]) == ("https://video.test/v1.m3u8", None)
+    assert (ahora["video_camino"], ahora["video_respaldo_camino"]) == ("mux", None)
+    assert trabajos.pulsos(db) == 0 and video.pulsos == []  # sin empaque no hay dónde
+    ev = uno(db)
+    ev.estudio = {**ev.estudio, "propio": {"id": "p1"}, "llega": True}
+    db.commit()
+    assert trabajos.pulsos(db) == 1 and video.pulsos[-1]["video_respaldo"] == "https://propio.test/c1"
+    assert (video.pulsos[-1]["video_camino"], video.pulsos[-1]["video_respaldo_camino"]) == ("mux", "propio")
+    assert video.pulsos[-1]["armado_ms"] and "armado_ms" not in pulso(cliente, rifa)
+    ana = Persona(*f.crear_admin(db, "Ana"))
+    for r in (bien(cliente.get("/admin/en-vivos", headers=ana.h))["items"][0], video.pulsos[-1]):
+        assert (r["video"], r["video_respaldo"]) == ("https://video.test/v1.m3u8", "https://propio.test/c1")
+    video.falla = "pulso"
+    assert trabajos.pulsos(db) == 0  # el empaque no contesta: no pasa nada más
+    video.falla = None
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    assert trabajos.pulsos(db) == 1 and video.pulsos[-1]["estado"] == "terminado" and not video.pulsos[-1]["en_vivo"]
+
+
+def test_el_panel_ve_el_camino_al_que_le_llega_y_a_la_gente_no_se_le_mueve(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    ana = Persona(*f.crear_admin(db, "Ana"))
+    ev = uno(db)
+    mux, propio = "https://video.test/v1.m3u8", "https://propio.test/c1"
+
+    def panel(a_mux: bool, a_propio: bool) -> tuple:
+        video.propio = {"video": propio, "llega": a_propio}
+        ev.estudio = {**ev.estudio, "propio": {"id": "p1"}, "llega": a_mux}
+        db.commit()
+        vistas._pulsos.clear()
+        p = pulso(cliente, rifa)
+        assert (p["video"], p["video_respaldo"]) == (mux, propio)  # la gente: cada dirección en su puesto
+        fila = bien(cliente.get("/admin/en-vivos", headers=ana.h))["items"][0]
+        sala = bien(cliente.get(f"/admin/en-vivos/{ev.id}", headers=ana.h))
+        assert (sala["video"], sala["video_respaldo"]) == (fila["video"], fila["video_respaldo"])
+        return fila["video"], fila["video_respaldo"]
+
+    assert panel(True, True) == panel(True, False) == panel(False, False) == (mux, propio)
+    assert panel(False, True) == (propio, mux)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    assert bien(cliente.get(f"/admin/en-vivos/{ev.id}", headers=ana.h))["video"] is None
+
+
 def test_grabacion_se_publica_y_se_borra_a_los_90_dias(cliente, db, video, rifador, rifa):
     al_aire(cliente, rifa, rifador)
     bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
@@ -430,6 +557,99 @@ def test_grabacion_se_publica_y_se_borra_a_los_90_dias(cliente, db, video, rifad
     f.ir_a(reloj.ahora() + timedelta(days=92))
     assert trabajos.guardar_grabaciones(db) == 1 and video.hecho[-1] == "borrar ['a1']"
     assert bien(cliente.get(pub(rifa)))["anterior"] is None
+
+
+def test_lo_vencido_no_se_sirve_aunque_no_se_haya_podido_borrar(cliente, db, video, rifador, rifa):
+    """El empaque está apagado entre un en vivo y otro: se insiste hasta que vuelva, y mientras tanto nadie la ve."""
+    al_aire(cliente, rifa, rifador)
+    ev = uno(db)
+    ev.estudio = {**ev.estudio, "propias": ["p1", "p2"]}
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    video.listo = {"video": "https://video.test/g", "duracion_segundos": 9, "archivos": ["a1", "propia:p1"]}
+    assert trabajos.guardar_grabaciones(db) == 1
+    ana = Persona(*f.crear_admin(db, "Ana"))
+    f.ir_a(reloj.ahora() + timedelta(days=92))
+    vistas._pulsos.clear()
+
+    def nadie_la_ve() -> None:
+        suyo = bien(cliente.get(mio(rifa), headers=rifador.h))["ultimo"]["grabacion"]
+        fila = bien(cliente.get(f"/admin/en-vivos/{uno(db).id}", headers=ana.h))
+        assert bien(cliente.get(pub(rifa)))["anterior"] is None and suyo["video"] is None and fila["video"] is None
+        assert suyo["partes"] == [] and suyo["estado"] == fila["grabacion"] == "borrada"
+
+    nadie_la_ve()  # venció, y el trabajo todavía no pasa
+    video.quedan = ["propia:p1", "propia:p2"]
+    trabajos.guardar_grabaciones(db)
+    assert video.hecho[-1] == "borrar ['a1', 'propia:p1', 'propia:p2']"  # también la que no se había anotado
+    assert uno(db).grabacion["estado"] == "vencida" and uno(db).grabacion["archivos"] == video.quedan
+    nadie_la_ve()
+    veces = len(video.hecho)
+    trabajos.guardar_grabaciones(db)
+    assert len(video.hecho) == veces  # con calma
+    f.ir_a(reloj.ahora() + timedelta(hours=2))
+    video.quedan = []
+    assert trabajos.guardar_grabaciones(db) == 1 and video.hecho[-1] == "borrar ['propia:p1', 'propia:p2']"
+    assert uno(db).grabacion == {"estado": "borrada"}
+    nadie_la_ve()
+    f.ir_a(reloj.ahora() + timedelta(hours=2))
+    assert trabajos.guardar_grabaciones(db) == 0
+
+
+def test_que_no_contesten_no_es_que_no_haya_grabacion(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    video.listo = {"falta": True, "archivos": ["propia:p1"]}
+    f.ir_a(reloj.ahora() + timedelta(minutes=16))
+    assert trabajos.guardar_grabaciones(db) == 0
+    assert uno(db).grabacion["estado"] == "procesando" and uno(db).grabacion["archivos"] == ["propia:p1"]
+    video.listo = {"video": "https://propio.test/g", "duracion_segundos": 9, "archivos": ["propia:p1"]}
+    assert trabajos.guardar_grabaciones(db) == 0  # con calma: todavía no le toca
+    f.ir_a(reloj.ahora() + timedelta(days=3))
+    assert trabajos.guardar_grabaciones(db) == 1 and video.hecho[-1] == "grabacion ya=True"
+    assert uno(db).grabacion == {"estado": "lista", **video.listo}
+    assert bien(cliente.get(pub(rifa)))["anterior"]["video"] == "https://propio.test/g"
+
+
+def test_la_de_mux_sale_ya_y_la_propia_la_reemplaza_cuando_conteste(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    video.listo = {"video": "https://mux.test/g", "duracion_segundos": 4, "archivos": ["a1"], "falta": True}
+    assert trabajos.guardar_grabaciones(db) == 1
+    assert bien(cliente.get(pub(rifa)))["anterior"]["partes"] == [
+        {"video": "https://mux.test/g", "duracion_segundos": 4}
+    ]
+    bien(cliente.put(f"{mio(rifa)}/grabacion", headers=rifador.h, json={"visible": False}))
+    f.ir_a(reloj.ahora() + timedelta(minutes=11))
+    partes = [{"video": f"https://propio.test/{n}", "duracion_segundos": 900} for n in (1, 2)]
+    video.listo = {**partes[0], "archivos": ["a1", "propia:p1"], "partes": partes}
+    trabajos.guardar_grabaciones(db)
+    assert uno(db).grabacion == {"estado": "lista", "oculta": True, **video.listo}  # lo que escogió el rifador sigue
+    assert bien(cliente.get(pub(rifa)))["anterior"] is None
+    bien(cliente.put(f"{mio(rifa)}/grabacion", headers=rifador.h, json={"visible": True}))
+    assert bien(cliente.get(pub(rifa)))["anterior"]["partes"] == partes
+
+
+def test_si_mux_deja_de_contestar_no_se_cambia_la_buena_por_una_mas_corta(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    buena = {"video": "https://mux.test/g", "duracion_segundos": 1800}
+    video.listo = {**buena, "archivos": ["a1", "propia:p1"], "falta": True}
+    trabajos.guardar_grabaciones(db)
+    f.ir_a(reloj.ahora() + timedelta(minutes=11))
+    video.listo = {"video": "https://propio.test/g", "duracion_segundos": 40, "archivos": ["propia:p1"], "falta": True}
+    trabajos.guardar_grabaciones(db)
+    assert bien(cliente.get(pub(rifa)))["anterior"]["partes"] == [buena]
+    assert uno(db).grabacion["archivos"] == ["a1", "propia:p1"]  # la de Mux sigue anotada para borrarla al vencer
+    f.ir_a(reloj.ahora() + timedelta(minutes=11))
+    video.listo = {
+        "video": "https://propio.test/g",
+        "duracion_segundos": 1900,
+        "archivos": ["propia:p1"],
+        "falta": True,
+    }
+    trabajos.guardar_grabaciones(db)
+    assert bien(cliente.get(pub(rifa)))["anterior"]["video"] == "https://propio.test/g"
+    assert uno(db).grabacion["archivos"] == ["a1", "propia:p1"]
 
 
 def test_el_pulso_es_igual_para_todos_y_casi_no_toca_la_base(cliente, db, video, rifador, rifa, laura):

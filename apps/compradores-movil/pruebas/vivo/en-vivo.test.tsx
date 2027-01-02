@@ -1,5 +1,5 @@
 /** El en vivo de un rifador: antes, al aire, cuando termina y cuando algo falla. */
-import { conInvitado, ErrorDatos, type PaginaVivo, type PulsoAlAire, type PulsoVivo, type RepositorioCompradores } from "@clover/datos-compradores";
+import { conInvitado, ErrorDatos, type PaginaVivo, type PulsoAlAire, type PulsoVivo, type RepositorioCompradores, type TuControl } from "@clover/datos-compradores";
 import type { EscenaVivo, OpcionesEjemplo } from "@clover/datos-compradores/ejemplo";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import type * as React from "react";
@@ -75,6 +75,89 @@ beforeEach(() => {
   mockVideo.montados = 0;
 });
 afterEach(() => jest.useRealTimers());
+
+describe("con mucha gente mirando", () => {
+  const MUCHA = { unoDe: 40, cadaMs: 5_000, conectados: 96_000 };
+  const azar = Math.random;
+  afterEach(() => void (Math.random = azar));
+
+  /** Página y pulso con N = 40; lo de quien mira, pendiente. */
+  async function llena() {
+    const r = conEscena("en_vivo", {}, { vivo: { video: VIDEO } });
+    const [p, { rifa }, pulso] = [await r.enVivo(MOTO), await r.rifa(MOTO), r.pulsoEnVivo.bind(r)];
+    const conMucha = (x: PulsoVivo): PulsoVivo => (x.enVivo ? { ...x, ...MUCHA } : x);
+    const { mio, ...sinMio } = p;
+    Object.assign(r, {
+      enVivo: async (): Promise<PaginaVivo> => ({ ...sinMio, ahora: conMucha(p.ahora), mioPendiente: true, ficha: rifa }),
+      pulsoEnVivo: async (id: string) => conMucha(await pulso(id)),
+      mioEnVivo: async () => ({ ...mio, sigue: true }),
+    });
+    return r;
+  }
+
+  it("el pulso va más espaciado; la ficha, el perfil y lo suyo no se piden al entrar", async () => {
+    Math.random = () => 0.5;
+    const r = await llena();
+    const [pulso, rifa, rifador, mio] = (["pulsoEnVivo", "rifa", "rifador", "mioEnVivo"] as const).map((m) => jest.spyOn(r, m));
+    await abrir(r);
+    await pasar(10_200);
+    expect([pulso, rifa, rifador, mio].map((f) => f!.mock.calls.length)).toEqual([2, 0, 0, 0]);
+    expect(boton("Seguir")).toBeTruthy();
+    await pasar(200_000);
+    expect(mio!).toHaveBeenCalledTimes(1);
+    expect(boton("Siguiendo")).toBeTruthy();
+  });
+
+  describe("mientras no se sabe si se autoexcluyó", () => {
+    const SUYO = { sigue: false, meGusta: false, recordar: false, puedeComentar: true, esMio: false };
+    const seOfrece = () => [screen.queryByRole("button", { name: "Elegir boleto" }), screen.queryByText(/^(Verificada por Clover|5 garantías) ·/)].map(Boolean);
+    beforeEach(() => void (Math.random = () => 0.5));
+
+    it("no hay ficha ni compra; aparecen apenas responde", async () => {
+      const r = await llena();
+      const libre = await r.control();
+      let responder: (c: TuControl) => void = () => undefined;
+      await abrir(Object.assign(r, { control: () => new Promise<TuControl>((listo) => (responder = listo)) }));
+      await pasar(20_000);
+      expect(seOfrece()).toEqual([false, false]);
+      await act(async () => responder(libre));
+      expect(seOfrece()).toEqual([true, true]);
+    });
+
+    it("si no se pudo saber, tampoco, y se pregunta pronto", async () => {
+      const mioEnVivo = jest.fn<Promise<typeof SUYO>, []>(sinConexion);
+      await abrir(Object.assign(await llena(), { control: sinConexion, mioEnVivo }));
+      await pasar(31_000);
+      expect(mioEnVivo).toHaveBeenCalled();
+      await pasar(600_000);
+      expect(seOfrece()).toEqual([false, false]);
+      mioEnVivo.mockResolvedValue(SUYO);
+      await pasar(65_000);
+      expect(seOfrece()).toEqual([true, true]);
+    });
+
+    it("quien se autoexcluyó no la ve ni un momento", async () => {
+      const r = await llena();
+      const control = { ...(await r.control()), estado: "autoexclusion" as const };
+      await abrir(Object.assign(r, { control: async () => control, mioEnVivo: async () => ({ ...SUYO, oculta: true }) }));
+      expect(seOfrece()).toEqual([false, false]);
+      await pasar(61_000);
+      expect(seOfrece()).toEqual([false, false]);
+    });
+  });
+
+  it("no avisa si no cae en la muestra, y el me gusta se ve ya pero se manda después", async () => {
+    Math.random = () => 0.999;
+    const r = await llena();
+    const [presencia, dar] = [jest.spyOn(r, "presenciaEnVivo"), jest.spyOn(r, "meGustaEnVivo")];
+    await abrir(r);
+    await fireEvent.press(boton(/^Me gusta/));
+    await pasar(31_000);
+    expect([presencia.mock.calls.length, dar.mock.calls.length]).toEqual([0, 0]);
+    await pasar(30_000);
+    expect(dar).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("antes del en vivo", () => {
   it("dice cuándo sale, deja recordarlo y quitarlo, y muestra el anterior", async () => {

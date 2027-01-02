@@ -217,7 +217,7 @@ export function crearTransparencia(ctx: Contexto, est: EstadoDinero): Metodos & 
   function detalle(l: LoteInterno, s: Sesion): DetalleLote {
     const sinPermiso = bloqueoPorSesion(s, "sellado.reintentar");
     const d: DetalleLote = {
-      ...fila(l), raiz: hex(`raiz|${l.id}`), pasos: pasos(l), calendarios: { ...l.calendarios }, boletosValidos: l.boletos,
+      ...fila(l), raiz: hex(`raiz|${l.id}`), pasos: pasos(l), calendarios: { ...l.calendarios }, comprobados: { boletos: l.boletos, validos: l.boletos },
       listaIntentos: l.intentos.map((x) => ({ ...x })), esperaMinutos: espera(), avisoHoras: avisoHoras(),
       boletosPorRifa: (l.boletosPorRifa ?? []).map((b) => ({ rifa: { id: b.rifa, nombre: b.nombre, boletos: b.boletos }, numeros: [...b.numeros] })),
       acciones: {

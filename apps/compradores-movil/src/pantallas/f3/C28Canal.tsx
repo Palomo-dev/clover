@@ -1,5 +1,5 @@
 /** C28 · Canal de la rifa. Novedades del rifador para quienes compraron, solo lectura. */
-import { boletoPrincipal, faltan, fecha, hora, miles, nivelDe, porcentaje, textoTusBoletos, type Conversacion, type Mensaje, type Rifa, type Rifador } from "@clover/datos-compradores";
+import { boletoPrincipal, faltan, fecha, hora, miles, nivelDe, textoPorcentaje, textoTusBoletos, type Conversacion, type Mensaje, type Rifa, type Rifador } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, View, type FlatListProps } from "react-native";
@@ -169,7 +169,7 @@ function Publicacion({ m, rifa, rifador }: { m: Mensaje; rifa: Rifa; rifador: Ri
   // La póliza solo existe en una rifa con las cinco garantías.
   const poliza = m.titulo === "Póliza al día" && nivelDe(rifa) === "cinco" && !rifa.garantias.respaldo;
   const recordatorio = m.titulo === "Recordatorio del sorteo" && rifa.estado === "en_venta";
-  const p = porcentaje(rifa.vendidos, rifa.cantidadBoletos);
+  const vendido = `${textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos)} vendido`;
   return (
     <Tarjeta style={{ gap: espacio[3] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[3] }}>
@@ -182,8 +182,8 @@ function Publicacion({ m, rifa, rifador }: { m: Mensaje; rifa: Rifa; rifador: Ri
       </View>
       {avance ? (
         <>
-          <Texto nivel="h3">{`Vamos en ${p} % vendido`}</Texto>
-          <Progreso valor={p} etiqueta={`${p} % vendido`} />
+          <Texto nivel="h3">{`Vamos en ${vendido.toLowerCase()}`}</Texto>
+          <Progreso valor={(rifa.vendidos * 100) / rifa.cantidadBoletos} etiqueta={vendido} />
           <Nota>{`${miles(rifa.vendidos)} vendidos de ${miles(rifa.cantidadBoletos)}`}</Nota>
         </>
       ) : recordatorio ? (

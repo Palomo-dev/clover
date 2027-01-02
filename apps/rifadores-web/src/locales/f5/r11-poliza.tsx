@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * R11 · Póliza del premio: se cotiza con la aseguradora aliada (cotización simulada) o se sube una propia con
+ * R11 · Póliza del premio: con la aseguradora aliada (prima estimada con la tarifa del servidor, la misma
+ * que se cobra al enviar; nadie la cotiza todavía) o se sube una propia con
  * `subirArchivo('poliza')`, cuya referencia queda en `poliza.documentoRef`. El adelanto cambia solo: `simular` recibe
  * `polizaPropia`. En un combo la póliza cubre todos los premios; si es «Verificada por Clover», responde Clover
  * (`combo-garantia.tsx`). Estados: `propia`, `propia-error`, `sin-elegir`, `cotizando`, `cotizada`, `error-cotizar`.
@@ -69,8 +70,6 @@ function PolizaDelPremio() {
   const [mes, setMes] = useState<string | null>(null);
   const cerrarMes = useFija(() => setMes(null));
   const cerrarCondiciones = useFija(() => setCondiciones(false));
-  const reloj = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(reloj.current), []);
 
   const valor = b.premio.valor ?? 0;
   const vigencia = b.fechaSorteo ? vigenciaMinima(b.fechaSorteo) : null;
@@ -99,11 +98,8 @@ function PolizaDelPremio() {
     }
   }, [variante, a]);
 
-  const cotizar = () => {
-    setCotizacion('cotizando');
-    clearTimeout(reloj.current);
-    reloj.current = setTimeout(() => setCotizacion('lista'), 400);
-  };
+  // La tarifa ya llegó con las reglas: no hay nada que esperar ni nadie a quien preguntarle.
+  const cotizar = () => setCotizacion('lista');
 
   const elegirModo = (m: string) => {
     setError(null);
@@ -285,7 +281,7 @@ function PolizaDelPremio() {
               etiqueta="La póliza"
               filas={[
                 { concepto: 'Cubre', valor: formatearPesos(valor), detalle: `Los ${nPremios} premios, uno por uno` },
-                { concepto: 'Cuesta', valor: formatearPesos(prima), detalle: `${formatearPorcentaje(pPoliza)} · se paga una sola vez` },
+                { concepto: 'Prima estimada', valor: formatearPesos(prima), detalle: `${formatearPorcentaje(pPoliza)} · se paga una sola vez` },
                 ...(vigencia ? [{ concepto: 'Hasta', valor: formatearFecha(vigencia), detalle: despues > 0 ? `${despues} días después de la última entrega` : 'Cuatro meses después del sorteo' }] : []),
               ]}
             />
@@ -360,7 +356,7 @@ function PolizaDelPremio() {
               {[
                 ['Valor asegurado', formatearPesos(valor)],
                 ['Vigencia', `Hasta el ${vigencia ? formatearFecha(vigencia) : '—'}`],
-                [`Prima, ${formatearPorcentaje(pPoliza)} del premio`, formatearPesos(prima)],
+                [`Prima estimada, ${formatearPorcentaje(pPoliza)} del premio`, formatearPesos(prima)],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt>{sinCortar(k ?? '')}</dt>
@@ -368,7 +364,7 @@ function PolizaDelPremio() {
                 </div>
               ))}
             </dl>
-            <p className="rw-c-carga__ayuda">La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.</p>
+            <p className="rw-c-carga__ayuda">Es una estimación con la tarifa vigente de Clover. La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.</p>
             {elegida ? (
               <>
                 <p className="rw-c-punto" role="status">
@@ -391,7 +387,7 @@ function PolizaDelPremio() {
           <section className="rw-c-cotizacion" aria-label="Cotización">
             <div className="rw-c-menta rw-c-pagas">
               <p>
-                {elegida ? 'Póliza elegida' : 'Prima'} · {sinCortar(formatearPorcentaje(pPoliza))} del premio
+                {elegida ? 'Póliza elegida' : 'Prima estimada'} · {sinCortar(formatearPorcentaje(pPoliza))} del premio
               </p>
               <strong>{sinCortar(formatearPesos(prima))}</strong>
               <p role="status">{elegida ? 'La pagas al enviar la rifa' : 'Un solo pago'}</p>

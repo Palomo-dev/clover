@@ -144,6 +144,11 @@ export function crearVivoEjemplo(d: Dependencias): MetodosVivo {
         motivosReporte: MOTIVOS,
       };
     },
+    async mioEnVivo(id) {
+      await d.pausa();
+      d.exigirSesion();
+      return { sigue: d.comprador().siguiendo.includes(buscar(id).rifador.id), meGusta: gustados.has(id), recordar: recordados.has(id), puedeComentar: true, esMio: false };
+    },
     async pulsoEnVivo(id) {
       await d.pausa();
       return pulso(id);

@@ -445,9 +445,10 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MOTIVO_OBLIGATORIO` | Escribe el motivo. El rifador lo ve. | rifas |  |
 | `MOTIVO_REQUERIDO` | Escribe el motivo con al menos {MINIMO_DETALLE_RECHAZO_LIBRE} caracteres. | aprobaciones, catalogo, dinero_entrega, regalos, respaldo, revision_automatica, rifadores, social_contenido, sorteos |  |
 | `MUCHAS_PERSONAS_MIRANDO` | Hay muchas personas mirando. Los números se actualizan cada 15 segundos. | boletos |  |
-| `MUCHA_GENTE` | Hay mucha gente al mismo tiempo. Espera un momento e inténtalo de nuevo. | core | en, pt |
+| `MUCHA_GENTE` | Hay mucha gente al mismo tiempo. Espera un momento e inténtalo de nuevo. | core, en_vivo | en, pt |
 | `MUCHOS_CODIGOS_HOY` | Hoy ya te enviamos muchos códigos. Usa el último que te llegó o inténtalo mañana. | acceso | en, pt |
 | `MUCHOS_CODIGOS_SEGUIDOS` | Ya te enviamos varios códigos. Usa el último que te llegó o espera 30 minutos. | acceso | en, pt |
+| `MUCHOS_COMENTARIOS` | Hay mucha gente comentando. Inténtalo en unos segundos. | en_vivo | en, pt |
 | `MUESTRA_NO_ENCONTRADA` | Este caso no está en la muestra. | revision_automatica |  |
 | `MUESTRA_YA_RESPONDIDA` | Otra persona ya miró este caso. | revision_automatica |  |
 | `MUNICIPIO_NO_ENCONTRADO` | No encontramos ese municipio (código DANE de 5 dígitos). | jugadores | en, pt |
@@ -776,6 +777,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SOLO_RIFADORES` | El asistente del rifador es para cuentas de rifador. | asistente, soporte_control |  |
 | `SOLO_SIMULADO` | El sellador real no se puede hacer fallar. | transparencia |  |
 | `SOPORTE_REQUERIDO` | Adjunta el soporte del banco. | dinero_entrega |  |
+| `SORTEO_ALEATORIO_DISPONIBLE` | El sorteo con número al azar ya está disponible. | avisos | en, pt |
 | `SORTEO_CAMBIO_ENTRE_TANTO` | El resultado cambió después de este pedido. Rechaza el pedido y haz uno nuevo. | sorteos |  |
 | `SORTEO_CONFIRMADO` | Este resultado ya está confirmado. Corregirlo pide doble aprobación y motivo. | sorteos |  |
 | `SORTEO_EN_CURSO` | No se termina la transmisión mientras se espera el número. | transparencia |  |

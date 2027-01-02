@@ -137,6 +137,7 @@ export function operacionesFiscal(n: DependenciasFiscal): OperacionesFiscal {
       rifasAutorizadas: numero(x.rifas_autorizadas) ?? 0,
       ventas: numero(x.ventas) ?? 0,
       derechosPagados: numero(x.derechos_pagados) ?? 0,
+      ...si("sorteosRealizados", numero(x.sorteos_realizados)),
     };
   }
   async function tabla<T>(token: string, cual: "rifas" | "ventas" | "resultados" | "derechos", f: FiltroFiscalizacion, fila: (x: J) => T): Promise<TablaFiscal<T>> {
@@ -241,7 +242,7 @@ export function operacionesFiscal(n: DependenciasFiscal): OperacionesFiscal {
     comprobanteFiscal: (token, rifa, tipo) =>
       ver(token, async () => {
         const c = await comprobante(token, rifa, tipo);
-        return { rifa, tipo, disponible: c !== null, ...(c?.fecha ? { fecha: c.fecha } : {}) };
+        return { rifa, tipo, disponible: c !== null, ...(c && !c.archivo ? { sinArchivo: true as const } : {}), ...(c?.fecha ? { fecha: c.fecha } : {}) };
       }),
 
     descargarComprobante: (token, rifa, tipo) =>

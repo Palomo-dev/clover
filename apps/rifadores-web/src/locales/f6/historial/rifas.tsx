@@ -4,10 +4,10 @@
 import Link from 'next/link';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { formatearCantidad, formatearFecha, loteria, type Cumplimiento, type Rifa, type RifaPasada, type Rifador } from '@clover/datos-rifadores';
-import { Boton, Buscador, Chip, Chips, Icono } from '@clover/ui-web';
+import { anchoAvance, Boton, Buscador, Chip, Chips, Icono, textoPorcentaje } from '@clover/ui-web';
 import { useRepositorio } from '@/datos/proveedor';
 import { Dialogo, EstadoCentrado, MiniaturaPremio, type TonoMiniatura } from '@/locales/kit';
-import { porcentajeVendido, resumenPasada, rutaVista, textoBoletos, textoGanador, ventasDe, type DatosHistorial } from './datos';
+import { resumenPasada, rutaVista, textoBoletos, textoGanador, ventasDe, type DatosHistorial } from './datos';
 
 const TONOS: readonly TonoMiniatura[] = ['trebol', 'tinta', 'pino', 'menta'];
 
@@ -46,7 +46,6 @@ export function Reputacion({ rifador, extra }: { rifador: Rifador; extra: number
 }
 
 function FilaViva({ r }: { r: Rifa }) {
-  const pct = porcentajeVendido(r.vendidos, r.boletos);
   return (
     <li>
       <Link className="rw-his-fila" href={`/rifas/${r.id}`} aria-label={`Abrir ${r.titulo}, en venta. Sorteo ${formatearFecha(r.fechaSorteo)}. ${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)} vendidos`}>
@@ -63,7 +62,7 @@ function FilaViva({ r }: { r: Rifa }) {
           <strong>{ventasDe(r)}</strong>
           <span className="cl-progreso">
             <span className="cl-progreso__barra">
-              <span style={{ '--valor': `${pct}%` } as CSSProperties} />
+              <span style={{ '--valor': `${anchoAvance(r.vendidos, r.boletos)}%` } as CSSProperties} />
             </span>
           </span>
         </span>
@@ -95,7 +94,6 @@ export function ListaPasadas({ rifas, desde = 0, alAbrir }: { rifas: readonly Ri
 
 export function DetallePasada({ rifa: r, d, alCerrar }: { rifa: RifaPasada | null; d: DatosHistorial; alCerrar: () => void }) {
   if (!r) return null;
-  const pct = porcentajeVendido(r.vendidos, r.boletos);
   const filas: [string, string][] = [
     ['Vendiste', ventasDe(r).replace(' vendidos', '')],
     ['Boletos', textoBoletos(r)],
@@ -122,8 +120,8 @@ export function DetallePasada({ rifa: r, d, alCerrar }: { rifa: RifaPasada | nul
           </b>{' '}
           vendidos
         </p>
-        <span className="cl-progreso__barra" role="img" aria-label={`${pct} % vendido`}>
-          <span style={{ '--valor': `${pct}%` } as CSSProperties} />
+        <span className="cl-progreso__barra" role="img" aria-label={`${textoPorcentaje(r.vendidos, r.boletos)} vendido`}>
+          <span style={{ '--valor': `${anchoAvance(r.vendidos, r.boletos)}%` } as CSSProperties} />
         </span>
       </div>
       <dl className="rw-his-datos">

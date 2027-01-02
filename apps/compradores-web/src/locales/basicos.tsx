@@ -3,6 +3,7 @@
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { anchoAvance, porcentaje, textoPorcentaje } from '@clover/datos-compradores';
 import { iconos, type NombreIcono as NombreIconoSistema } from '@clover/tokens/iconos';
 import { Icono as IconoSistema, TextoApp } from '@clover/ui-web';
 
@@ -57,7 +58,6 @@ export function Responsable({ className }: { className?: string }) {
 }
 
 export function Progreso({ vendidos, total, compacto }: { vendidos: number; total: number; compacto?: boolean }) {
-  const pct = total > 0 ? Math.floor((vendidos / total) * 100) : 0;
   const miles = (n: number) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return (
     <div className="cl-progreso">
@@ -66,17 +66,17 @@ export function Progreso({ vendidos, total, compacto }: { vendidos: number; tota
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={pct}
+        aria-valuenow={porcentaje(vendidos, total)}
         aria-label={`${miles(vendidos)} de ${miles(total)} boletos vendidos`}
       >
-        <span style={{ ['--valor' as string]: `${pct}%` }} />
+        <span style={{ ['--valor' as string]: `${anchoAvance(vendidos, total)}%` }} />
       </div>
       {!compacto && (
         <div className="cl-progreso__texto">
           <span>
             <b>{miles(vendidos)}</b> de {miles(total)} vendidos
           </span>
-          <span>{pct} %</span>
+          <span>{textoPorcentaje(vendidos, total)}</span>
         </div>
       )}
     </div>

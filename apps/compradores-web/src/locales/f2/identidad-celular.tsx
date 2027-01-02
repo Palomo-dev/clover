@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { fecha, hora, type Comprador, type FalloFoto, type Reclamo } from '@clover/datos-compradores';
+import { fecha, hora, identidadEnPersona, type Comprador, type EstadoPaso, type FalloFoto, type Reclamo } from '@clover/datos-compradores';
 import { Casilla, Logo, useIdioma } from '@clover/ui-web';
 import { EnlaceDocumento } from '@/datos/documentos';
 import { Icono } from '@/locales';
@@ -60,9 +60,8 @@ export interface ControlIdentidad {
   reclamarDatos: string;
 }
 
-export function IdentidadCelular({ reclamo, numero, comprador, rifador, control: c }: { reclamo: Reclamo; numero: string; comprador: Comprador | null; rifador: string; control: ControlIdentidad }) {
+export function IdentidadCelular({ reclamo, estado, numero, comprador, rifador, control: c }: { reclamo: Reclamo; estado: EstadoPaso; numero: string; comprador: Comprador | null; rifador: string; control: ControlIdentidad }) {
   const { t } = useIdioma();
-  const estado = reclamo.pasos.identidad;
 
   if (c.ocupada)
     return (
@@ -80,7 +79,8 @@ export function IdentidadCelular({ reclamo, numero, comprador, rifador, control:
 
   if (estado === 'en_revision' || estado === 'hecho') {
     const aprobada = estado === 'hecho';
-    const presencial = reclamo.modalidadIdentidad === 'en_persona';
+    const enPersona = aprobada ? identidadEnPersona(reclamo) : undefined;
+    const presencial = enPersona !== undefined;
     return (
       <Columna className="cb-sinpie cb-sindock">
         <MensajeCelular
@@ -94,9 +94,16 @@ export function IdentidadCelular({ reclamo, numero, comprador, rifador, control:
                 : `Las revisamos en menos de 24 horas. Te avisamos por notificación${comprador ? ` y a ${comprador.correo}` : ''}.`
           }
           acciones={
-            <Link className="cl-btn" href={aprobada ? `${c.base}/entrega` : c.base}>
-              {t(aprobada ? 'Coordinar la entrega' : 'Volver a mi premio')}
-            </Link>
+            <>
+              <Link className="cl-btn" href={aprobada ? `${c.base}/entrega` : c.base}>
+                {t(aprobada ? 'Coordinar la entrega' : 'Volver a mi premio')}
+              </Link>
+              {enPersona?.enlace && (
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={c.alCorregir}>
+                  {t(enPersona.enlace)}
+                </button>
+              )}
+            </>
           }
         />
         {!aprobada && c.enviadasEn && <ListaDatos filas={[['Enviadas el', `${fecha(c.enviadasEn)} · ${hora(c.enviadasEn)}`]]} />}

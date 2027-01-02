@@ -7,6 +7,11 @@ Si cambias un mensaje en el código, cambia aquí su clave: `tests/test_idiomas_
 """
 
 ERRORES: dict[str, tuple[str, str]] = {
+    # ---- «Avisarme cuando esté» el sorteo con número al azar --------------------------------------------------------
+    "El sorteo con número al azar ya está disponible.": (
+        "The draw with a random number is already available.",
+        "O sorteio com número aleatório já está disponível.",
+    ),
     # ---- Pagar en las pantallas de Clover -------------------------------------------------------------------------
     "Revisa los datos de tu tarjeta.": ("Check your card details.", "Confira os dados do seu cartão."),
     "Escribe el celular de tu Nequi.": ("Enter your Nequi phone number.", "Digite o celular do seu Nequi."),
@@ -71,6 +76,10 @@ ERRORES: dict[str, tuple[str, str]] = {
     "Ese en vivo ya no está abierto.": (
         "That live is no longer open.",
         "Essa transmissão ao vivo já não está aberta.",
+    ),
+    "Hay mucha gente comentando. Inténtalo en unos segundos.": (
+        "A lot of people are commenting. Try again in a few seconds.",
+        "Há muita gente comentando. Tente em alguns segundos.",
     ),
     "El en vivo ya terminó.": (
         "The live has ended.",

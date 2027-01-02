@@ -31,7 +31,8 @@ MOTIVO = "El viernes 1 es festivo y la Lotería de Medellín juega el sábado"
 
 
 @pytest.fixture(autouse=True)
-def _reloj_y_sesiones(monkeypatch):
+def _reloj_y_sesiones(monkeypatch, cliente):
+    # Con `cliente` primero: al arrancar, la API vuelve el reloj a la hora de verdad.
     monkeypatch.setattr(fabricas, "sesion_para", _sesion_larga)
     ir_a(en_bogota(date(2026, 12, 28), "10:00"))
 

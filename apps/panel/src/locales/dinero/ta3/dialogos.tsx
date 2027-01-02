@@ -37,7 +37,7 @@ export function DialogosLote({
           ocultos={{ id: d.id }}
           textoBoton="Reintentar"
           ancho={460}
-          texto={`Enviamos otra vez la raíz del lote a ${TEXTO_ANCLA[d.ancla]}. Es el intento ${d.intentos + 1} de ${d.maxIntentos}. Los ${boletos} siguen válidos mientras tanto.`}
+          texto={`Enviamos otra vez la raíz del lote a ${TEXTO_ANCLA[d.ancla]}. Es el intento ${d.intentos + 1} de ${d.maxIntentos}. Los ${boletos} no cambian mientras tanto.`}
         />
       )}
       {acciones.marcarRevision && (

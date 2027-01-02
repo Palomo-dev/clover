@@ -30,7 +30,7 @@ const TITULOS: Record<ModoCamara, string> = {
 const GUIAS: Record<ModoCamara, string> = {
   frente: 'Que quepa completa. Busca buena luz y evita los reflejos',
   respaldo: 'Que se lea el código de barras, sin reflejos',
-  selfie: 'Centra tu rostro en el marco',
+  selfie: 'Centra tu rostro en el óvalo',
   qr: 'Apunta al QR del boleto',
 };
 const SIN_LECTOR = 'Este navegador no lee códigos QR. Escribe el código del talón';
@@ -64,6 +64,13 @@ const lectorDe = (formato: 'qr_code' | 'pdf417'): Detector | null => {
     return null;
   }
 };
+
+const pedirImagen = (modo: ModoCamara): Promise<MediaStream> =>
+  navigator.mediaDevices.getUserMedia({
+    // La letra de la cédula es pequeña: se pide la mejor imagen que dé la cámara.
+    video: { facingMode: modo === 'selfie' ? 'user' : 'environment', width: { ideal: modo === 'selfie' ? 1280 : 1920 }, height: { ideal: modo === 'selfie' ? 720 : 1080 } },
+    audio: false,
+  });
 
 /** Si falta pedir el permiso. Sin la consulta de permisos (Firefox, Safari) se pide de una vez. */
 async function faltaPermiso(): Promise<boolean> {
@@ -124,7 +131,10 @@ export function VisorCamara({
   /** `null`: la cámara no tiene linterna o el navegador no la maneja. */
   const [linterna, setLinterna] = useState<boolean | null>(null);
 
+  /** Cambia cada vez que se apaga: una cámara que abre tarde no se queda prendida. */
+  const encendido = useRef(0);
   const apagar = useCallback(() => {
+    encendido.current += 1;
     flujo.current?.getTracks().forEach((t) => t.stop());
     flujo.current = null;
   }, []);
@@ -140,11 +150,7 @@ export function VisorCamara({
       if (!vigente) return;
       setEstado('pidiendo');
       try {
-        const s = await medios.getUserMedia({
-          // La letra de la cédula es pequeña: se pide la mejor imagen que dé la cámara.
-          video: { facingMode: modo === 'selfie' ? 'user' : 'environment', width: { ideal: modo === 'selfie' ? 1280 : 1920 }, height: { ideal: modo === 'selfie' ? 720 : 1080 } },
-          audio: false,
-        });
+        const s = await pedirImagen(modo);
         if (!vigente) return s.getTracks().forEach((t) => t.stop());
         flujo.current = s;
         const capacidades = s.getVideoTracks?.()[0]?.getCapabilities?.() as { torch?: boolean } | undefined;
@@ -161,6 +167,18 @@ export function VisorCamara({
     };
   }, [abierto, modo, intento, apagar]);
 
+  /** La cámara dejó de dar imagen: se apaga y se pide otra vez. */
+  const reabrir = useCallback(async () => {
+    apagar();
+    const vez = encendido.current;
+    const s = await pedirImagen(modo);
+    if (encendido.current !== vez) return s.getTracks().forEach((t) => t.stop());
+    flujo.current = s;
+    if (!video.current) return;
+    video.current.srcObject = s;
+    await video.current.play();
+  }, [apagar, modo]);
+
   /** Lo que ve la cámara ahora, sin espejo. */
   const tomar = useCallback(() => {
     const v = video.current;
@@ -175,12 +193,13 @@ export function VisorCamara({
   // Selfie: el servidor pide los movimientos, en un orden que cambia cada vez, y revisa cada foto.
   const { estado: vida, repetir: repetirVida } = usePruebaVida<string>(abierto && modo === 'selfie' && estado === 'visor' && empezo, {
     empezar: () => repo.empezarPruebaVida(),
-    darPaso: async (id, paso, imagen) => {
-      const prueba = await repo.pasoPruebaVida(id, paso, blobDe(imagen));
+    darPaso: (id, paso, imagen) => {
       if (paso === 'frente') setFoto(imagen); // la que se guarda como selfie; las demás solo prueban que es en vivo
-      return prueba;
+      return repo.pasoPruebaVida(id, paso, blobDe(imagen));
     },
     tomar: () => cuadroNitido(() => video.current),
+    reabrir,
+    selfieHecha: () => repo.selfieHecha(),
     falloDe: falloDeFoto,
   });
   const selfieQuieta = modo === 'selfie' && estado === 'visor' && (vida.fase === 'lista' || vida.fase === 'detenida');
@@ -292,11 +311,12 @@ export function VisorCamara({
   };
   const otra = () => {
     turno.current += 1;
+    // La selfie puede seguir en la foto que faltó: la de frente, si ya quedó, se conserva.
+    if (modo === 'selfie') return repetirVida();
     setFoto(null);
     setDetectada(false);
     setSola(false);
-    if (modo === 'selfie') repetirVida();
-    else setEstado('visor');
+    setEstado('visor');
   };
 
   const deCedula = modo === 'frente' || modo === 'respaldo';
@@ -358,7 +378,7 @@ export function VisorCamara({
           <VistaCamaraCelular
             id={idTitulo}
             modo={modo}
-            video={<video ref={video} className={modo === 'selfie' ? 'is-espejo' : undefined} muted playsInline aria-hidden="true" />}
+            video={<video ref={video} muted playsInline aria-hidden="true" />}
             lista={estado === 'visor'}
             foto={quieta ? foto : null}
             fallo={fallo}
@@ -368,7 +388,7 @@ export function VisorCamara({
             encuadrada={encuadrada}
             linterna={linterna === null ? null : { encendida: linterna, alTocar: alternarLinterna }}
             aviso={aviso}
-            vida={{ aviso: guiaVida, empezo, hechos: paso?.hechos ?? 0, total: paso?.total ?? 4 }}
+            vida={empezo ? vida : null}
             salida={botonSalida ? { texto: textoSalida, alTocar: salir, fotos: para === 'registro' } : undefined}
             alCerrar={cerrar}
             alTomar={capturar}

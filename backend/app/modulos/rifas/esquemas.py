@@ -742,6 +742,7 @@ class RifadorPanel(BaseModel):
     verificado_en: datetime | None
     rifas_realizadas: int
     rifas_en_el_mes: int
+    certificado_ref: str | None = Field(default=None, description="El certificado de Cámara que subió (ARC-…)")
 
 
 class HistorialPanel(BaseModel):
@@ -760,6 +761,9 @@ class TramitePanel(BaseModel):
     numero_autorizacion: str | None
     mensaje: str | None
     creado_en: datetime
+    documento_ref: str | None = Field(
+        default=None, description="Lo que adjuntó el equipo al registrar la respuesta (ARC-…). null: no adjuntó nada"
+    )
 
 
 class SugerenciaPanel(BaseModel):

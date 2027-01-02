@@ -100,6 +100,7 @@ MODULO = Modulo(
         ("C2", "GET", "/rifas/{codigo}/recordatorio", "Si pedí que me recuerden el sorteo"),
         ("C2", "PUT", "/rifas/{codigo}/recordatorio", "Recuérdame el sorteo: un aviso el día antes"),
         ("C2", "DELETE", "/rifas/{codigo}/recordatorio", "Quitar el recordatorio"),
+        ("TR1", "PUT", "/rifador/avisos/sorteo-aleatorio", "Avisarme cuando se pueda sortear con número al azar"),
         ("A9", "POST", "/admin/avisos/correos-bloqueados/liberacion", "Volver a escribirle a un correo que rebotó"),
         ("A9", "POST", "/avisos/correo/ses", "Rebotes y quejas de Amazon SES (con firma de SNS)"),
     ],

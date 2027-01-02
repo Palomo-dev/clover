@@ -47,6 +47,54 @@ describe('en vivo contra la API', () => {
     expect(['programadoPara', 'anterior', 'mio'].filter((k) => k in p)).toEqual([]);
   });
 
+  const AL_AIRE = (unoDe: number) => ({ ...PAGINA, mio: undefined, ahora: { ...PULSO, presencia: { uno_de: unoDe }, cada_ms: unoDe > 1 ? 5000 : 2000 } });
+  const MIO = { cuerpo: { ...PAGINA.mio, oculta: false } };
+
+  it('la página es la de todos, pedida sin sesión, y lo de quien mira va aparte', async () => {
+    const { repo, llamadas } = repoDePrueba({ [`GET ${RUTA}/publico`]: { cuerpo: AL_AIRE(1) }, [`GET ${RUTA}/mio`]: MIO });
+    const p = await repo.enVivo('RF-00142');
+    expect(p.mio).toEqual({ sigue: true, meGusta: false, recordar: true, puedeComentar: true, esMio: false });
+    expect(p.ahora).toMatchObject({ cadaMs: 2000 });
+    expect('unoDe' in p.ahora || 'mioPendiente' in p).toBe(false);
+    expect(llamadas.map((l) => [l.ruta.slice(RUTA.length), l.autorizacion !== undefined])).toEqual([['/publico', false], ['/mio', true]]);
+  });
+
+  it('con mucha gente, lo de quien mira no se pide al entrar: queda pendiente', async () => {
+    const { repo, llamadas } = repoDePrueba({ [`GET ${RUTA}/publico`]: { cuerpo: AL_AIRE(42) }, [`GET ${RUTA}/mio`]: MIO });
+    const p = await repo.enVivo('RF-00142');
+    expect(p.ahora).toMatchObject({ unoDe: 42, cadaMs: 5000 });
+    expect([p.mioPendiente, p.mio, llamadas.length]).toEqual([true, undefined, 1]);
+    expect(await repo.mioEnVivo('RF-00142')).toMatchObject({ sigue: true });
+  });
+
+  it('trae el otro camino del video solo si lo hay', async () => {
+    const con = (video_respaldo: unknown) => repoDePrueba({ [`GET ${RUTA}/pulso`]: { cuerpo: { ...PULSO, video_respaldo } } }).repo.pulsoEnVivo('RF-00142');
+    expect(await con('https://video.ejemplo.com/uno.m3u8')).toMatchObject({ video: 'https://stream.ejemplo.com/uno.m3u8', videoRespaldo: 'https://video.ejemplo.com/uno.m3u8' });
+    for (const sin of [null, undefined]) expect('videoRespaldo' in (await con(sin))).toBe(false);
+  });
+
+  it('dice cuál dirección es la de Clover y a cuáles no les llega video', async () => {
+    const con = (mas: object) => repoDePrueba({ [`GET ${RUTA}/pulso`]: { cuerpo: { ...PULSO, ...mas } } }).repo.pulsoEnVivo('RF-00142');
+    const DOS = 'https://video.ejemplo.com/uno.m3u8';
+    expect(await con({ video_camino: 'mux', video_llega: true, video_respaldo: DOS, video_respaldo_camino: 'propio', video_respaldo_llega: false })).toMatchObject({ videoPropio: DOS, sinSenal: [DOS] });
+    const uno = await con({ video_camino: 'mux', video_llega: true, video_respaldo: null, video_respaldo_camino: null, video_respaldo_llega: false });
+    expect('videoPropio' in uno || 'sinSenal' in uno).toBe(false);
+  });
+
+  it('sin sesión no se pide nada más; si lo de quien mira falla, la página se ve igual', async () => {
+    const sin = repoDePrueba({ [`GET ${RUTA}/publico`]: { cuerpo: AL_AIRE(1) } }, { sinSesion: true });
+    expect('mioPendiente' in (await sin.repo.enVivo('RF-00142'))).toBe(false);
+    expect(sin.llamadas).toHaveLength(1);
+    const falla = repoDePrueba({ [`GET ${RUTA}/publico`]: { cuerpo: AL_AIRE(1) }, [`GET ${RUTA}/mio`]: { estado: 429, cuerpo: errorApi('MUCHA_GENTE', 'Hay mucha gente.') } });
+    expect((await falla.repo.enVivo('RF-00142')).mioPendiente).toBe(true);
+  });
+
+  it('una rifa que no existe no se busca dos veces', async () => {
+    const { repo, llamadas } = repoDePrueba({ [`GET ${RUTA}/publico`]: { estado: 404, cuerpo: errorApi('RIFA_NO_ENCONTRADA', 'No encontramos esa rifa.') } });
+    expect((await errorDe(repo.enVivo('RF-00142'))).codigo).toBe('no_encontrado');
+    expect(llamadas).toHaveLength(1);
+  });
+
   it('el pulso va sin sesión, sin cookies y sin un solo encabezado propio', async () => {
     const idas: { url: string; init: RequestInit | undefined }[] = [];
     const espia: typeof fetch = async (entrada, init) => {

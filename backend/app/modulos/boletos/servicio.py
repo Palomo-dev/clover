@@ -1594,6 +1594,7 @@ def pagar_reserva(
     ventas.exigir_abiertas(db)  # después de lo anterior: un pago que ya empezó termina
     # El límite pudo cambiar, o la persona pudo comprar en otro celular, mientras elegía el medio de pago.
     control.exigir_limite(db, usuario, reserva.precio_unitario, len(reserva.numeros), rifa.moneda, 1, reserva.id)
+    resumen = _resumen_compra(db, reserva, rifa, usuario)  # antes de `crear_pago`, que toma la bitácora de todos
     pago = pagos.crear_pago(
         db,
         tipo=TipoPago.COMPRA_BOLETOS,
@@ -1613,7 +1614,6 @@ def pagar_reserva(
     # Reintentar no alarga sin fin: nunca más que los minutos de la reserva y lo que se le da a un pago.
     tope = reserva.creada_en + timedelta(minutes=params.reserva_minutos) + ESPERA_DEL_PAGO
     reserva.expira_en = max(reserva.expira_en, min(reloj.ahora() + ESPERA_DEL_PAGO, tope))
-    resumen = _resumen_compra(db, reserva, rifa, usuario)
     db.commit()
     if datos:
         pagos.cobrar(db, pago, datos, usuario)

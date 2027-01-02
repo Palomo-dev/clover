@@ -1,6 +1,6 @@
 /**
- * R11 · Póliza. Cotización con la aseguradora aliada (simulada; la prima sale de
- * `reglas.porcentajes.poliza`) o póliza propia con su PDF, aseguradora, número, valor asegurado
+ * R11 · Póliza. Con la aseguradora aliada (prima estimada con la tarifa del servidor, la misma que se cobra
+ * al enviar: `reglas.porcentajes.poliza`; nadie la cotiza todavía) o póliza propia con su PDF, aseguradora, número, valor asegurado
  * y vigencia (calendario de marca en hoja). Valida cobertura y vigencia contra el premio y el sorteo.
  * El archivo va solo en los tipos de `LIMITES_ARCHIVO.poliza` (A-13: solo PDF), dicho antes de subir.
  *
@@ -56,7 +56,6 @@ function PolizaR11() {
   const [hojaFecha, setHojaFecha] = useState(false);
   const [condiciones, setCondiciones] = useState(false);
   const [valorTexto, setValorTexto] = useState<string | null>(null);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const iniciada = useRef(false);
 
   useSembrar(variante, ({ ejemplo }) => {
@@ -105,12 +104,6 @@ function PolizaR11() {
     iniciada.current = true;
     setOpcion(borrador.poliza?.modo ?? null);
   }, [borrador, variante]);
-  useEffect(
-    () => () => {
-      if (temporizador.current) clearTimeout(temporizador.current);
-    },
-    [],
-  );
 
   if (!borrador || !reglas) {
     return (
@@ -137,9 +130,8 @@ function PolizaR11() {
         cambiar({ poliza: undefined });
         cambiarF5({ cotizacionElegida: false });
       }
-      setCotizacion("cotizando");
-      if (temporizador.current) clearTimeout(temporizador.current);
-      temporizador.current = setTimeout(() => setCotizacion("lista"), 900);
+      // La tarifa ya llegó con las reglas: no hay nada que esperar ni nadie a quien preguntarle.
+      setCotizacion("lista");
     } else {
       cambiarF5({ cotizacionElegida: false });
       cambiar({ poliza: { modo: "propia", valorAsegurado, costo: 0, vigente: false, ...(pp.numero ? { numero: pp.numero } : {}) } });
@@ -277,10 +269,10 @@ function PolizaR11() {
             <View>
               <FilaDato etiqueta="Valor asegurado" valor={formatearPesos(valorPremio)} />
               <FilaDato etiqueta="Vigencia" valor={`Hasta el ${hasta}`} />
-              <FilaDato etiqueta={`Prima, ${formatearPorcentaje(pct.valor)} del premio`} valor={formatearPesos(prima)} linea={false} />
+              <FilaDato etiqueta={`Prima estimada, ${formatearPorcentaje(pct.valor)} del premio`} valor={formatearPesos(prima)} linea={false} />
             </View>
             <Texto nivel="rotulo" tono="secundario">
-              La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.
+              Es una estimación con la tarifa vigente de Clover. La aseguradora la expide cuando confirmemos tu pago. La prima no se devuelve.
             </Texto>
             {elegida ? (
               <View style={{ gap: espacio[3] }} accessibilityLiveRegion="polite">

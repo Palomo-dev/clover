@@ -109,7 +109,7 @@ const parametros: C.ParametrosSalida = {
     { clave: "pasarela_pb", valor: 290, unidad: "pb", texto: "2,9 %", fuente: "supuesto", referencia: "", descripcion: "Costo de pasarela" },
     { clave: "umbral_doble_aprobacion", valor: 20_000_000, unidad: "pesos", texto: null, fuente: "supuesto", referencia: "", descripcion: "Umbral" },
   ],
-  medios_que_se_cobran: [],
+  medios_que_se_cobran: ["tarjeta", "pse"],
   tamanos_rifa: tamanos,
 };
 
@@ -296,6 +296,7 @@ describe("A1 · usuario y contraseña, y código del segundo paso", () => {
     expect(s?.persona).toMatchObject({ clave: "agomez", nombre: "Andrea Gómez", rol: "operaciones", rolTexto: "Operaciones" });
     expect(s?.permisos).toEqual(usuarios.agomez?.permisos);
     expect(s?.entorno).toBe("ensayo");
+    expect(s?.operador).toBe("simulado");
   });
 
   it("401 CREDENCIALES_INVALIDAS → «credenciales» con los intentos que quedan; 423 → cuenta bloqueada", async () => {
@@ -563,6 +564,7 @@ describe("A4 · revisión de rifas", () => {
     });
     const d = await repo.detalleRevision(t, "RF-00160");
     expect(d?.acciones.find((a) => a.accion === "aprobar_reapertura")?.bloqueo?.razon).toBe("misma_persona");
+    expect(d?.modo).toBe("simulado");
   });
 });
 
@@ -596,6 +598,20 @@ describe("A5 · autorizaciones", () => {
     const d = await repo.detalleTramite(t, "RF-00242");
     expect(d?.acciones.map((a) => a.accion)).toContain("registrar_respuesta");
     expect(d?.respuesta).toMatchObject({ tipo: "autorizada", simulada: true });
+  });
+
+  it("cada documento guardado lleva su referencia para abrirlo; un nombre suelto no", async () => {
+    const base = detalleRifa("RF-00241", "aprobada");
+    api.en("GET /admin/rifas/{codigo}", () => ({
+      cuerpo: {
+        ...base,
+        evidencias: base.evidencias.map((e) => ({ ...e, archivo_ref: "ARC-FACTURA" })),
+        rifador: { ...base.rifador, certificado_ref: "ARC-CERTIFICADO" },
+      },
+    }));
+    const d = await repo.detalleTramite(t, "RF-00241");
+    const archivoDe = (codigo: string) => d?.documentos.find((x) => x.codigo === codigo)?.archivo;
+    expect([archivoDe("factura"), archivoDe("certificado"), archivoDe("poliza")]).toEqual(["ARC-FACTURA", "ARC-CERTIFICADO", undefined]);
   });
 
   it("radicar en ensayo espera la respuesta; registrar la respuesta, simular y desistir", async () => {

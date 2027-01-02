@@ -104,7 +104,7 @@ Resueltos el 25/12/2026 (ver `docs/api/CAMBIOS.md`): la foto de la declaración 
 | El caso del respaldo | Los pasos llegan sin `detalle` y no dice quién lo atiende |
 | Comprar desde otro país | No hay una marca de «fuera de Colombia»: llega como lugar desconocido |
 | Vivienda | No hay archivo de la minuta. Con la API, «Pedirla» abre el chat |
-| Papeles de cada premio | Llega el tipo de papel, no el archivo. El visor dice «Resumen de lo que revisó Clover» |
+| Papeles de cada premio | Llega el tipo de papel, no el archivo. Se muestran los datos revisados, sin hoja: el documento trae datos personales |
 
 ## 9. Por retomar
 

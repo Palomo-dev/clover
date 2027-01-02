@@ -5,13 +5,14 @@
  * Mientras se compara, el atrás de Android no hace nada. Estados: en revisión, aprobada, en persona y rechazada (con
  * las fotos que toca repetir; las demás las guarda el servidor).
  */
-import { type FalloFoto, type Reclamo, falloDeFoto, fechaHora, numeroBoleto } from "@clover/datos-compradores";
+import { type FalloFoto, type Reclamo, falloDeFoto, fechaHora, identidadEnPersona, numeroBoleto, pasoIdentidad } from "@clover/datos-compradores";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Image, View } from "react-native";
 import { useDocumento } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
 import { Aviso, Boton, Cabecera, CajaIcono, Casilla, Desplazable, Dock, Enlace, Esqueleto, Estado, Grupo, Hoja, Icono, Pantalla, Texto, TituloGrande, useAtrasAndroid, useTema, type NombreIcono } from "@/locales";
+import { seguirEnElBoleto, volverAlBoleto } from "@/navegacion/volver";
 import { SimboloGirando } from "@/pantallas/f1/comun/piezas";
 import { esquina, espacio, margen } from "@/tema";
 import { ListaDatos, MensajePaso } from "./comun/componentes";
@@ -41,7 +42,8 @@ function porRepetir(rechazo: Reclamo["rechazo"]): LadoFoto[] {
 }
 
 export default function C13Verificacion() {
-  const { boletoId } = useLocalSearchParams<{ boletoId: string }>();
+  /* `cambiar`: había escogido en persona y, desde la entrega, prefirió verificarse aquí. */
+  const { boletoId, cambiar } = useLocalSearchParams<{ boletoId: string; cambiar?: string }>();
   const repo = useRepositorio();
   const abrirDocumento = useDocumento();
   const capturas = useCapturas(boletoId);
@@ -60,12 +62,12 @@ export default function C13Verificacion() {
   const [envio, setEnvio] = useState<"nada" | "comparando" | "en_persona">("nada");
   const [fallo, setFallo] = useState<FalloFoto | null>(null);
   const [enviado, setEnviado] = useState<{ reclamo: Reclamo; en: Date } | null>(null);
-  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState(cambiar === "1");
 
   const enviando = envio !== "nada";
   useAtrasAndroid(() => true, enviando);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(`/premio/${boletoId}`));
+  const volver = () => volverAlBoleto(`/premio/${boletoId}`);
   const cerrarEnPersona = () => {
     setEnPersona(false);
     pedirEnPersona(false);
@@ -92,7 +94,7 @@ export default function C13Verificacion() {
   const { boleto, rifa, rifador, comprador } = carga.datos;
   const reclamo = enviado?.reclamo ?? carga.datos.reclamo;
   const numero = numeroBoleto(boleto.numero, rifa.cifras);
-  const identidad = reclamo.pasos.identidad;
+  const identidad = pasoIdentidad(reclamo);
   const rechazada = identidad === "rechazado";
 
   const aRepetir = rechazada ? porRepetir(reclamo.rechazo) : LADOS;
@@ -130,9 +132,9 @@ export default function C13Verificacion() {
   }
 
   /* ---------- Resultado de la verificación ---------- */
-  if (!corrigiendo && (identidad === "en_revision" || identidad === "hecho")) {
+  if (identidad === "en_revision" || (identidad === "hecho" && !(corrigiendo && reclamo.enLaApp))) {
     const aprobada = identidad === "hecho";
-    const presencial = reclamo.modalidadIdentidad === "en_persona";
+    const presencial = aprobada && identidadEnPersona(reclamo) !== undefined;
     return (
       <Pantalla>
         <Cabecera onAtras={volver} />
@@ -148,9 +150,14 @@ export default function C13Verificacion() {
                 : `Las revisamos en menos de 24 horas. Te avisamos por notificación${comprador ? ` y a ${comprador.correo}` : ""}.`
             }
           >
-            <Boton bloque onPress={() => (aprobada ? router.replace(`/premio/${boletoId}/entrega`) : volver())}>
-              {aprobada ? "Coordinar la entrega" : "Volver a mi premio"}
+            <Boton bloque onPress={() => (aprobada && !cambiar ? seguirEnElBoleto(`/premio/${boletoId}/entrega`) : volver())}>
+              {cambiar ? "Volver a la entrega" : aprobada ? "Coordinar la entrega" : "Volver a mi premio"}
             </Boton>
+            {presencial && reclamo.enLaApp ? (
+              <Boton bloque variante="secundario" onPress={() => setCorrigiendo(true)}>
+                Verificarme aquí mismo
+              </Boton>
+            ) : null}
           </MensajePaso>
           {!aprobada && enviado ? <ListaDatos filas={[{ rotulo: "Enviadas el", valor: fechaHora(enviado.en) }]} /> : null}
         </Desplazable>

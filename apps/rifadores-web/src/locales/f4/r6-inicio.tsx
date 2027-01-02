@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { diasEntre, disponiblesDe, formatearCantidad, formatearFecha, formatearPesos, loteria, type Cupo, type Rifa } from '@clover/datos-rifadores';
-import { Avatar, Bloque, Boton, ElementoLista, Etiqueta, Icono, Lista, SelloGarantias, TextoApp, useIdioma } from '@clover/ui-web';
+import { anchoAvance, Avatar, Bloque, Boton, ElementoLista, Etiqueta, Icono, Lista, porcentaje, SelloGarantias, TextoApp, textoPorcentaje, useIdioma } from '@clover/ui-web';
 import { useDatos } from '@/datos/proveedor';
 import { AvisoSinRed, Cargando, Esqueleto, EstadoErrorCarga, letrasDe, MiniaturaPremio, useCelular, useUltimos } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
@@ -149,7 +149,6 @@ function faltan(rifa: Rifa, hoy: string): string {
 function TarjetaViva({ dato, hoy, varias, celular = false }: { dato: RifaEnVenta; hoy: string; varias: boolean; celular?: boolean }) {
   const { rifa } = dato;
   const { t } = useIdioma();
-  const pct = Math.round((rifa.vendidos * 100) / rifa.boletos);
   return (
     <Link className="rw-viva" href={rutaDeRifa(rifa)}>
       <PortadaPremio className="rw-viva__foto" premio={rifa.premio} {...(celular ? { areaPatron: AREA_APP } : {})} />
@@ -170,11 +169,11 @@ function TarjetaViva({ dato, hoy, varias, celular = false }: { dato: RifaEnVenta
         </p>
         <p className="rw-viva__plata">
           <b>{t(formatearPesos(rifa.vendidos * rifa.precio))}</b>
-          <span>{t(`${pct} %`)}</span>
+          <span>{t(textoPorcentaje(rifa.vendidos, rifa.boletos))}</span>
         </p>
         <div className="cl-progreso">
-          <div className="cl-progreso__barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Boletos vendidos de ${rifa.titulo}`}>
-            <span style={{ '--valor': `${pct}%` } as CSSProperties} />
+          <div className="cl-progreso__barra" role="progressbar" aria-valuenow={porcentaje(rifa.vendidos, rifa.boletos)} aria-valuemin={0} aria-valuemax={100} aria-label={`Boletos vendidos de ${rifa.titulo}`}>
+            <span style={{ '--valor': `${anchoAvance(rifa.vendidos, rifa.boletos)}%` } as CSSProperties} />
           </div>
         </div>
         <p className="rw-viva__boletos">

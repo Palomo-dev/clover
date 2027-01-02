@@ -4,7 +4,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { formatearCantidad, formatearFecha, formatearPesos, loteria, type BorradorRifa, type EstadoRifa, type Rifa, type Rifador } from '@clover/datos-rifadores';
-import { Boton, SelloGarantias, useIdioma } from '@clover/ui-web';
+import { Boton, SelloGarantias, textoPorcentaje, useIdioma } from '@clover/ui-web';
 import { MiniaturaPremio, PortadaPremio, type TonoMiniatura } from '@/locales/kit';
 import { rutaDeRifa } from '@/locales/f4/rutas';
 import { avanceDeBorrador } from '@/locales/f5/pasos';
@@ -117,7 +117,6 @@ export function MisRifasCelular({
 /** La rifa que está vendiendo: la foto y el recaudo mandan. */
 function EnVenta({ rifa: r }: { rifa: Rifa }) {
   const { t } = useIdioma();
-  const pct = r.boletos > 0 ? Math.round((r.vendidos * 100) / r.boletos) : 0;
   const plata = formatearPesos(r.vendidos * r.precio);
   const vendidos = `${formatearCantidad(r.vendidos)} de ${formatearCantidad(r.boletos)} vendidos`;
   return (
@@ -128,9 +127,9 @@ function EnVenta({ rifa: r }: { rifa: Rifa }) {
         <SelloGarantias nivel={r.autorizacion ? 'cinco' : 'verificada'} {...(r.autorizacion ? { resolucion: r.autorizacion } : {})} />
         <span className="rwa-venta__plata">
           <b>{plata}</b>
-          <span className="rwa-h3">{pct} %</span>
+          <span className="rwa-h3">{t(textoPorcentaje(r.vendidos, r.boletos))}</span>
         </span>
-        <ProgresoApp valor={pct} />
+        <ProgresoApp valor={(r.vendidos * 100) / Math.max(1, r.boletos)} />
         <span className="rwa-pief">{t(vendidos)}</span>
         <span className="rwa-pie is-2">{t(`Sortea el ${formatearFecha(r.fechaSorteo)} · ${comoSortea(r)}`)}</span>
       </span>

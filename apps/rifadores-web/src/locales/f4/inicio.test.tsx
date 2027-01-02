@@ -150,6 +150,16 @@ describe('Mis rifas', () => {
     expect(screen.getByRole('link', { name: /Historial y cuenta/ }).getAttribute('href')).toBe('/historial');
   });
 
+  it('con las primeras ventas no dice «0 %»', async () => {
+    const repo = crearRepositorioEjemplo();
+    const rifas = (await repo.listarRifas()).map((r) => ({ ...r, vendidos: Math.min(r.vendidos, 4) }));
+    repo.listarRifas = async () => rifas;
+    montar(<MisRifas />, repo);
+    const enVenta = await screen.findByRole('region', { name: 'En venta' });
+    expect(within(enVenta).getByRole('link', { name: /4 de 1\.000 vendidos, Menos del 1 %/ })).toBeTruthy();
+    expect(within(enVenta).getByText('Menos del 1 % vendido')).toBeTruthy();
+  });
+
   it('filtra por grupo', async () => {
     montar(<MisRifas />);
     fireEvent.click(await screen.findByRole('button', { name: /^Terminadas/ }));

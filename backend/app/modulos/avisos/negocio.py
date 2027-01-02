@@ -17,7 +17,7 @@ from app.modulos.acceso.modelos import Rol, Usuario
 from app.modulos.avisos import control, difusiones, paises, regalos, servicio
 from app.modulos.avisos.difusiones import fecha, numero, premio
 from app.modulos.avisos.enlaces import enlace
-from app.modulos.avisos.modelos import AppAviso, Aviso
+from app.modulos.avisos.modelos import AppAviso, Aviso, PedidoSorteoAleatorio
 from app.modulos.boletos.modelos import Boleto
 from app.modulos.boletos.numeros import codigo_publico
 from app.modulos.catalogo import servicio as catalogo
@@ -369,6 +369,13 @@ def entrega_paso(db: Session, d: Datos) -> None:
             return
         if hacia == P.IDENTIDAD_RECHAZADA:
             ganador = ("Falta repetir una foto", "Ábrelo para ver cuál. Sin eso no podemos entregarte el premio.")
+        elif d["desde"] in (P.IDENTIDAD_PENDIENTE, P.IDENTIDAD_RECHAZADA) and entrega.identidad_verificada_en is None:
+            # Escogió verificarse en persona: nadie ha visto su cédula todavía.
+            ganador = ("Muestra tu cédula al recibir el premio", "Ahora sigue acordar el día y el lugar de la entrega.")
+            rifador = (
+                "Quien ganó te muestra la cédula al recibir",
+                f"Propón día, hora y lugar para entregar {nombre}.",
+            )
         elif d["desde"] in (P.IDENTIDAD_PENDIENTE, P.IDENTIDAD_EN_REVISION, P.IDENTIDAD_RECHAZADA):
             ganador = ("Verificamos tu identidad", "Ahora sigue acordar el día y el lugar de la entrega.")
             rifador = ("Quien ganó ya verificó su identidad", f"Propón día, hora y lugar para entregar {nombre}.")
@@ -411,6 +418,39 @@ def entrega_paso(db: Session, d: Datos) -> None:
             *rifador,
             clave=f"{clave}:rifador",
             enlace=enlace("mi_rifa_entrega", rifa=rifa.codigo),
+        )
+
+
+def entrega_identidad(db: Session, d: Datos) -> None:
+    """Escogió mostrar la cédula en persona y después se verificó en la app: la entrega no cambia de paso."""
+    from app.modulos.dinero_entrega.modelos import Entrega
+
+    entrega = db.scalar(select(Entrega).where(Entrega.codigo == d["entrega"]))
+    if entrega is None or d["resultado"] == "en_revision":
+        return
+    clave = f"entrega:{entrega.codigo}:identidad:{d['resultado']}:{d['intento']}"
+    aprobada = d["resultado"] == "aprobada"
+    servicio.avisar(
+        db,
+        entrega.ganador_id,
+        "entrega",
+        *(
+            ("Verificamos tu identidad", "La entrega sigue igual.")
+            if aprobada
+            else ("Falta repetir una foto", "Ábrelo para ver cuál. Si no, muestra tu cédula el día de la entrega.")
+        ),
+        clave=f"{clave}:ganador",
+        enlace=enlace("premio", boleto=entrega.boleto_id, rifa=d["rifa_codigo"]),
+    )
+    if aprobada:
+        servicio.avisar(
+            db,
+            entrega.rifador_id,
+            "entrega_rifador",
+            "Quien ganó ya verificó su identidad",
+            "Ya no tienes que revisar su cédula el día de la entrega.",
+            clave=f"{clave}:rifador",
+            enlace=enlace("mi_rifa_entrega", rifa=d["rifa_codigo"]),
         )
 
 
@@ -689,7 +729,7 @@ def cuenta_eliminada(db: Session, d: Datos) -> None:
     from app.modulos.internacional.modelos import InteresPais
     from app.modulos.regalos.modelos import AvisoPedido
 
-    for modelo in (Aviso, AvisoPedido, InteresPais):
+    for modelo in (Aviso, AvisoPedido, InteresPais, PedidoSorteoAleatorio):
         db.execute(delete(modelo).where(modelo.usuario_id == uuid.UUID(d["usuario_id"])))
 
 
@@ -735,6 +775,7 @@ SUSCRIPCIONES: dict[str, eventos.Suscriptor] = {
     "sorteo.corregido": sorteo_corregido,
     "sorteo.reprogramado": sorteo_reprogramado,
     "entrega.paso": entrega_paso,
+    "entrega.identidad_en_curso": entrega_identidad,
     "mensaje.recibido": mensaje_recibido,
     "mensaje.solicitud_recibida": solicitud_recibida,
     "mensaje.solicitud_aceptada": solicitud_aceptada,

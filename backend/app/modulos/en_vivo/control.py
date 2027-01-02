@@ -10,7 +10,7 @@ from app.core import reloj
 from app.core.errores import Conflicto, ErrorClover, NoEncontrado, SinPermiso
 from app.modulos.acceso.modelos import Usuario
 from app.modulos.catalogo import motivos as catalogo_motivos
-from app.modulos.en_vivo import comun, servicio
+from app.modulos.en_vivo import comun, multitud, servicio
 from app.modulos.en_vivo.modelos import EnVivo, EstadoReporte, EstadoVivo, Fin, Reporte
 from app.modulos.rifas.modelos import Rifa
 
@@ -108,6 +108,7 @@ def quitar(db: Session, ev_id: uuid.UUID, actor: Usuario, comentario_id: int) ->
         .values(estado=EstadoReporte.CON_CORTE, resuelto_por=actor.id, resuelto_en=reloj.ahora())
     )
     servicio._anotar(db, "comentario_quitado", rifa, actor, {"comentario": c.id})
+    multitud.cambio(db, ev.id)
     db.commit()
 
 

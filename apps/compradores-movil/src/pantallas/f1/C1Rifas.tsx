@@ -69,7 +69,6 @@ function Catalogo() {
   const guardadas = suyas.datos ?? [];
   const lista = useRef<FlatList<Elemento>>(null);
   useScrollToTop(lista);
-  useAlVolver(() => void suyas.refrescar());
 
   /* «Ver rifas parecidas» (C2) abre el catálogo filtrado por categoría. */
   const [parametroVisto, setParametroVisto] = useState<string | undefined>(undefined);
@@ -97,6 +96,11 @@ function Catalogo() {
     },
     [ordenRepo, enCombos, filtros.sinMinimo, municipio, intereses.join()],
   );
+  /* La pestaña queda montada: al volver (de comprar, por ejemplo) cambian los vendidos, los disponibles y las guardadas. */
+  useAlVolver(() => {
+    void suyas.refrescar();
+    void carga.refrescar();
+  });
 
   /* Si actualizar falla con la lista ya cargada, se conserva lo último y se avisa. */
   const [ultimo, setUltimo] = useState<{ rifas: Rifa[]; rifadores: Rifador[] } | null>(null);

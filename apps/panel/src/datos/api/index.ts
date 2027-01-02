@@ -349,11 +349,16 @@ export function crearRepositorioApi(entorno: Sesion["entorno"], opciones: Opcion
     );
   }
   const puede = (s: SesionApi | null, p: Permiso) => Boolean(s && !s.soloLectura && s.permisos.includes(p));
+  const operadorApi = () =>
+    entornoApi()
+      .then((e) => M.modoDe(e.modo_operador) ?? (e.modo_operador === "sin_operador" ? ("sin_operador" as const) : null))
+      .catch(() => null);
   const aSesion = async (s: SesionApi): Promise<Sesion> => ({
     persona: s.persona,
     permisos: s.permisos as Permiso[],
     entorno: (await esEnsayo()) ? "ensayo" : "produccion",
     ahora: await ahoraApi(),
+    operador: await operadorApi(),
   });
   /** Una escritura completa: sesión, pedido y `Resultado` con el mensaje de la API. */
   async function escribir<T>(token: string, fn: (s: SesionApi) => Promise<Resultado<T>>): Promise<Resultado<T>> {

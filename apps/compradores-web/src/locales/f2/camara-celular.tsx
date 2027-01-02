@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * La cámara como en la app, en celular: la cédula con su marco, su silueta y lo que se dice debajo; la selfie con su
- * anillo de avance, y el lector de QR. Solo pinta: la cámara, las fotos y la revisión las lleva `camara.tsx`.
+ * La cámara como en la app, en celular: la cédula con su marco, su silueta y lo que se dice debajo; la selfie en su
+ * óvalo, y el lector de QR. Solo pinta: la cámara, las fotos y la revisión las lleva `camara.tsx`.
  * Estilos en estilos/celular-boletos.css («cb-cam»).
  */
 import type { ReactNode } from 'react';
 import type { FalloFoto } from '@clover/datos-compradores';
-import { ASI_ES_LA_SELFIE, type AvisoVida } from '@clover/tokens/prueba-vida';
-import { useIdioma } from '@clover/ui-web';
+import type { EstadoVida } from '@clover/tokens/prueba-vida';
+import { useIdioma, VisorSelfie } from '@clover/ui-web';
 import { Icono } from '@/locales';
 
 /** Lo que dice la cámara de la cédula, según cómo va. */
@@ -76,24 +76,6 @@ function Silueta({ frente }: { frente: boolean }) {
   );
 }
 
-const SEGMENTOS = 24;
-/** Segmentos alrededor del marco de la selfie, los hechos en verde. */
-function Anillo({ hechos, total }: { hechos: number; total: number }) {
-  const [w, h, r] = [252, 312, 20];
-  const tramo = (2 * (w + h) - 8 * r + 2 * Math.PI * r) / SEGMENTOS;
-  const raya = `${tramo * 0.7} ${tramo * 0.3}`;
-  const verdes = Math.round((Math.min(hechos, total) / total) * SEGMENTOS);
-  const caja = { x: 4, y: 4, width: w, height: h, rx: r };
-  return (
-    <svg className="cb-cam__anillo" viewBox="0 0 260 320" aria-hidden="true">
-      <rect {...caja} strokeDasharray={raya} />
-      {verdes > 0 && <rect {...caja} className="is-hecho" strokeDasharray={`${Array.from({ length: verdes }, () => raya).join(' ')} 0 ${tramo * SEGMENTOS}`} />}
-    </svg>
-  );
-}
-
-const ICONO_HACIA = { izquierda: 'atras', derecha: 'adelante', cerca: 'mas' } as const;
-
 export interface CamaraCelular {
   id: string;
   modo: 'frente' | 'respaldo' | 'selfie' | 'qr';
@@ -114,7 +96,8 @@ export interface CamaraCelular {
   /** `null`: esta cámara no tiene linterna. */
   linterna: { encendida: boolean; alTocar: () => void } | null;
   aviso: string | null;
-  vida: { aviso: AvisoVida; empezo: boolean; hechos: number; total: number };
+  /** Cómo va la selfie; `null` mientras se explica. */
+  vida: EstadoVida | null;
   salida?: { texto: string; /** En la cédula, la salida es subir la foto. */ fotos: boolean; alTocar: () => void } | undefined;
   alCerrar: () => void;
   alTomar: () => void;
@@ -154,54 +137,41 @@ export function VistaCamaraCelular(c: CamaraCelular) {
     );
 
   if (modo === 'selfie') {
-    const { aviso, empezo } = vida;
-    const icono = aviso.tono === 'bien' ? 'check' : aviso.hacia ? ICONO_HACIA[aviso.hacia] : null;
-    const termino = quieta && c.sirve;
     return (
       <>
-        <Cabeza id={c.id} titulo="Selfie" subtitulo={aviso.avance} alCerrar={c.alCerrar} />
-        <div className={`cb-cam__vista${empezo ? '' : ' is-explica'}`}>
-          {video}
-          <div className="cb-cam__marco cb-cam__marco--selfie">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {termino && <img className="is-espejo" src={c.foto ?? ''} alt={t('Tu selfie')} />}
-            {empezo && !termino && (
-              <span className="cw-camara__senal" data-hacia={aviso.cuenta || aviso.tono === 'bien' ? undefined : aviso.hacia} aria-hidden="true">
-                {aviso.cuenta ? <b key={aviso.cuenta}>{aviso.cuenta}</b> : icono && <Icono nombre={icono} tam={32} />}
-              </span>
-            )}
-            <Anillo hechos={termino ? 1 : vida.hechos} total={termino ? 1 : vida.total} />
-          </div>
-          <div className="cb-cam__texto" aria-live="assertive">
-            <h3 className="is-grande">{t(empezo ? aviso.titulo : 'Así es la selfie')}</h3>
-            {empezo ? <p>{t(aviso.detalle)}</p> : ASI_ES_LA_SELFIE.map((linea) => <p key={linea}>{t(linea)}</p>)}
-            {!empezo ? (
+        <Cabeza id={c.id} titulo="Selfie" alCerrar={c.alCerrar} />
+        <VisorSelfie
+          camara={video}
+          foto={c.foto ?? undefined}
+          estado={vida}
+          botones={
+            vida === null ? (
               <button type="button" className="cl-btn cl-btn--compra" disabled={!c.lista} onClick={c.alEmpezar}>
                 {t('Empezar')}
               </button>
-            ) : termino ? (
-              <div className="cb-cam__dos">
+            ) : vida.fase === 'lista' ? (
+              <>
                 <button type="button" className="cl-btn cl-btn--secundario" onClick={c.alRepetir}>
                   {t('Repetir')}
                 </button>
                 <button type="button" className="cl-btn cl-btn--compra" onClick={c.alUsar}>
                   {t('Usar esta')}
                 </button>
-              </div>
-            ) : c.fallo ? (
+              </>
+            ) : vida.fase === 'detenida' ? (
               <button type="button" className="cl-btn cl-btn--compra" onClick={c.alRepetir}>
                 {t('Intentar otra vez')}
               </button>
-            ) : null}
-          </div>
-        </div>
-        {c.salida && (
-          <footer className="cb-cam__pie cb-cam__pie--texto">
-            <button type="button" onClick={c.salida.alTocar}>
-              {t(c.salida.texto)}
-            </button>
-          </footer>
-        )}
+            ) : null
+          }
+          enlace={
+            c.salida && (
+              <button type="button" onClick={c.salida.alTocar}>
+                {t(c.salida.texto)}
+              </button>
+            )
+          }
+        />
       </>
     );
   }

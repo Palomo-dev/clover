@@ -9,6 +9,7 @@
  */
 import { formatearCantidad, formatearFecha, formatearPesos, loteria, type BorradorRifa, type EstadoRifa, type Rifa } from "@clover/datos-rifadores";
 import { RIFA_TRACER } from "@clover/datos-rifadores/ejemplo";
+import { textoPorcentaje } from "@clover/ui-movil";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { View } from "react-native";
 import { useAlVolver } from "@/datos/alVolver";
@@ -16,7 +17,7 @@ import { useCarga } from "@/datos/repositorio";
 import { useApp } from "@/estado/app";
 import { Boton, ErrorCarga, Esqueleto, Fila, Grupo, MiniaturaDePremio, Pantalla, PortadaPremio, type PremioConFoto, Progreso, SelloGarantias, Tarjeta, Texto, Vacio, type TonoMiniatura } from "@/locales";
 import { claro, espacio, radio } from "@/tema";
-import { elegirVariante, porcentajeVendido, rutaDeRifa } from "@/flujos/f6/logica";
+import { elegirVariante, rutaDeRifa } from "@/flujos/f6/logica";
 import { avanceDeBorrador } from "@/flujos/f5/pasos";
 
 const VARIANTES = ["normal", "vacio", "estados", "aleatorio", "cargando"] as const;
@@ -157,7 +158,6 @@ const comoSortea = (rifa: Rifa) => (rifa.tipoSorteo === "aleatorio" ? `En vivo, 
 
 /** La rifa que está vendiendo: la foto y el recaudo mandan. */
 function TarjetaEnVenta({ rifa }: { rifa: Rifa }) {
-  const pct = porcentajeVendido(rifa.vendidos, rifa.boletos);
   const vendidos = `${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
   return (
     <Tarjeta
@@ -176,11 +176,11 @@ function TarjetaEnVenta({ rifa }: { rifa: Rifa }) {
             {formatearPesos(rifa.vendidos * rifa.precio)}
           </Texto>
           <Texto nivel="h3" accessibilityRole="text">
-            {pct} %
+            {textoPorcentaje(rifa.vendidos, rifa.boletos)}
           </Texto>
         </View>
         <View style={{ marginTop: espacio[2] }}>
-          <Progreso valor={pct} />
+          <Progreso valor={(rifa.vendidos * 100) / rifa.boletos} />
         </View>
         <Texto nivel="pieFuerte" style={{ marginTop: espacio[2] }}>
           {vendidos}

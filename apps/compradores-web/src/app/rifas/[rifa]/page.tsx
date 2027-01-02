@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { avancePremio, boletoPrincipal, ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, type AvancePremio, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
+import { anchoAvance, avancePremio, boletoPrincipal, ErrorDatos, diaMes, faltan, fecha, fechaHora, hora, miles, nombreLoteria, pesos, porcentaje, textoPorcentaje, type AvancePremio, type Boleto, type Rifa, frenoDe, videoDeFicha } from '@clover/datos-compradores';
 import { Aviso, BotonIcono, Etiqueta, Icono, InsigniaVerificado, useIdioma } from '@clover/ui-web';
 import { Marco, Migas } from '@/locales';
 import { CambioDeFecha } from '@/locales/cambio-fecha';
@@ -49,7 +49,7 @@ function Barra({ rifa }: { rifa: Rifa }) {
       aria-valuenow={porcentaje(rifa.vendidos, rifa.cantidadBoletos)}
       aria-label={t(`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} boletos vendidos`)}
     >
-      <span style={{ ['--valor' as string]: `${porcentaje(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
+      <span style={{ ['--valor' as string]: `${anchoAvance(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
     </div>
   );
 }
@@ -397,7 +397,7 @@ export default function PaginaFicha() {
     ) : celular ? (
       <BarraCompra
         total={t(minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto, rifa.moneda)}` : `${miles(libres)} disponibles`)}
-        detalle={t(minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `${porcentaje(rifa.vendidos, rifa.cantidadBoletos)} % vendido`)}
+        detalle={t(minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `${textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos)} vendido`)}
       >
         {elegir('cl-btn--grande', minimo > 1)}
       </BarraCompra>

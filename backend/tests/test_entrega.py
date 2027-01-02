@@ -119,15 +119,39 @@ def test_la_red_de_entrega_solo_guarda_fotos_y_videos_y_ninguna_pagina(app_rutas
             assert not cae(ruta), f"{web}: {ruta}"
 
 
-def test_el_pulso_del_en_vivo_se_comparte_y_no_lleva_sesion():
+def test_lo_que_es_igual_para_todos_en_el_en_vivo_se_comparte_y_no_lleva_sesion():
     recursos = _recursos()
     reglas = recursos["Distribucion"]["Properties"]["DistributionConfig"]["CacheBehaviors"]
-    [regla] = [r for r in reglas if r["CachePolicyId"] == "CopiaPulso"]
-    for ruta in ("/rifas/RF-00001/en-vivo/pulso", "/api-clover/rifas/RF-00001/en-vivo/pulso"):
-        assert fnmatchcase(ruta, regla["PathPattern"])
-    assert not fnmatchcase("/rifas/RF-00001/en-vivo", regla["PathPattern"])
+    patrones = [r["PathPattern"] for r in reglas if r["CachePolicyId"] == "CopiaPulso"]
+    for cual in ("pulso", "publico"):
+        for ruta in (f"/rifas/RF-00001/en-vivo/{cual}", f"/api-clover/rifas/RF-00001/en-vivo/{cual}"):
+            assert any(fnmatchcase(ruta, p) for p in patrones), ruta
+    for propia in ("", "/mio", "/presencia", "/comentarios", "/me-gusta"):
+        assert not any(fnmatchcase(f"/rifas/RF-00001/en-vivo{propia}", p) for p in patrones)
     llave = recursos["CopiaPulso"]["Properties"]["CachePolicyConfig"]["ParametersInCacheKeyAndForwardedToOrigin"]
     assert llave["CookiesConfig"]["CookieBehavior"] == "none" and "Authorization" not in str(llave)
+
+
+def test_quien_mira_el_en_vivo_puede_ir_a_copias_aparte_de_las_de_comprar(cliente):
+    recursos = _recursos()
+    regla = recursos["ReglaVivo"]["Properties"]
+    assert regla["Priority"] < recursos["ReglaApi"]["Properties"]["Priority"]
+    [patron] = [c["PathPatternConfig"]["Values"] for c in regla["Conditions"] if c["Field"] == "path-pattern"]
+    rutas = {re.sub(r"\{[^}]+\}", "X", r) for r in cliente.get("/openapi.json").json()["paths"]}
+    aparte = {r for r in rutas if any(fnmatchcase(r, p) for p in patron)}
+    # Lo del rifador (latido, terminar) y lo del panel (cortar) no comparten copia con la multitud, ni nada de dinero.
+    assert aparte == {r for r in rutas if r == "/rifas/X/en-vivo" or r.startswith("/rifas/X/en-vivo/")}
+    assert {f"/rifas/X/en-vivo/{x}" for x in ("presencia", "pulso", "publico", "comentarios", "me-gusta")} <= aparte
+    # De fábrica todo sigue en la API de siempre: la regla solo manda a la otra cuando una persona la enciende.
+    texto = (RAIZ / "infra/aws/plantillas/30-entrada.yaml").read_text(encoding="utf-8")
+    todo = yaml.load(texto, _Plantilla)  # noqa: S506 - hereda de SafeLoader
+    assert todo["Parameters"]["VivoAparte"]["Default"] == "no"
+    texto = (RAIZ / "infra/aws/plantillas/50-servicios.yaml").read_text(encoding="utf-8")
+    servicios = yaml.load(texto, _Plantilla)  # noqa: S506 - hereda de SafeLoader
+    assert servicios["Parameters"]["CopiasVivo"]["Default"] == 0
+    vivo = servicios["Resources"]["ServicioVivo"]
+    assert vivo["Condition"] == "ConVivo"
+    assert vivo["Properties"]["TaskDefinition"] == servicios["Resources"]["ServicioApi"]["Properties"]["TaskDefinition"]
 
 
 @pytest.fixture

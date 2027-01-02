@@ -2,10 +2,11 @@
  * C12 · Ganaste. Los tres pasos para reclamar el premio (identidad, entrega y declaración jurada),
  * con su avance, su estado y el plazo. Lee el proceso con `repo.reclamo(boletoId)`.
  */
-import { type Reclamo, fecha, numeroBoleto, pesos } from "@clover/datos-compradores";
+import { type Reclamo, fecha, identidadEnPersona, numeroBoleto, pesos } from "@clover/datos-compradores";
 import { router, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { useCarga } from "@/datos/repositorio";
+import { useAlVolver } from "../cuenta/gustos-comun";
 import { Aviso, Boton, Cabecera, Datos, Desplazable, Dock, Enlace, Esqueleto, Estado, Etiqueta, LineaResponsable, Pantalla, TituloGrande } from "@/locales";
 import { espacio, esquina, margen } from "@/tema";
 import { Enlaces, FotoRifa } from "../comun/rifa";
@@ -25,8 +26,10 @@ export function estadoPremio(reclamo: Reclamo, rifador: string, ahora: Date) {
   const vencido = identidad !== "hecho" && ahora.getTime() > Date.parse(reclamo.plazo);
   const franja = e ? e.franja.charAt(0).toLowerCase() + e.franja.slice(1) : "";
 
-  const paso1: PasoAvance =
-    identidad === "hecho"
+  const enPersona = identidadEnPersona(reclamo);
+  const paso1: PasoAvance = enPersona
+    ? { titulo: "Verifica tu identidad", estado: "En persona", forma: "disponible", texto: `${enPersona.texto}.` }
+    : identidad === "hecho"
       ? { titulo: "Verifica tu identidad", estado: "Hecho", forma: "hecho" }
       : identidad === "en_revision"
         ? { titulo: "Verifica tu identidad", estado: "En revisión", forma: "disponible", texto: "Recibimos tus fotos. Te avisamos en menos de 24 horas." }
@@ -94,6 +97,8 @@ export default function C12Ganaste() {
     },
     [boletoId],
   );
+  /* Al volver de verificarse o de la entrega, los pasos ya cambiaron. */
+  useAlVolver(() => void carga.refrescar());
   const volver = () => (router.canGoBack() ? router.back() : router.replace("/boletos"));
   const reclamar = () => router.push({ pathname: "/reclamo/nuevo", params: { tipo: "entrega", boletoId } });
 
@@ -121,6 +126,7 @@ export default function C12Ganaste() {
   const { boleto, rifa, rifador, reclamo } = carga.datos;
   const base = estadoPremio(reclamo, rifador.nombre, ahora);
   const { combo } = reclamo;
+  const enPersona = identidadEnPersona(reclamo) !== undefined;
   /* Un combo se entrega premio por premio: con la identidad lista, todo sigue en «Tus premios». */
   const p = combo && !base.vencido && reclamo.pasos.identidad === "hecho" ? { ...base, recibido: combo.entregados >= combo.total, accion: { texto: "Ver mis premios", destino: "entrega" as const } } : base;
   const atrasada = !p.recibido && Boolean(reclamo.venceEntrega && ahora.getTime() > Date.parse(reclamo.venceEntrega));
@@ -132,10 +138,10 @@ export default function C12Ganaste() {
     : combo
       ? p.recibido
         ? [`Ya son tuyos los ${combo.total}`, `Guardamos las ${combo.total} actas en tu boleto.`]
-        : [`Son tuyos los ${combo.total}. Ahora reclámalos`, p.plazo ?? "Ya verificamos tu identidad. Cada premio tiene su fecha y su acta."]
+        : [`Son tuyos los ${combo.total}. Ahora reclámalos`, p.plazo ?? (enPersona ? "Cada premio tiene su fecha y su acta. Al recibir, muestra tu cédula original." : "Ya verificamos tu identidad. Cada premio tiene su fecha y su acta.")]
       : p.recibido && reclamo.entrega
         ? ["Ya es tuyo", `Entregado el ${fecha(reclamo.entrega.fecha)}. Guardamos el acta y tu declaración.`]
-        : ["Es tuyo. Ahora reclámalo", p.plazo ?? "Ya verificamos tu identidad. Falta la entrega."];
+        : ["Es tuyo. Ahora reclámalo", p.plazo ?? (enPersona ? "Falta la entrega. Ese día muestras tu cédula original." : "Ya verificamos tu identidad. Falta la entrega.")];
 
   return (
     <Pantalla sinZonaInferior>

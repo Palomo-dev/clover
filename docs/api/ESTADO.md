@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**688 de 688 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**693 de 693 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -565,6 +565,7 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | C2 | `GET` | `/rifas/{codigo}/recordatorio` | Si pedí que me recuerden el sorteo | listo |
 | C2 | `PUT` | `/rifas/{codigo}/recordatorio` | Recuérdame el sorteo: un aviso el día antes | listo |
 | C2 | `DELETE` | `/rifas/{codigo}/recordatorio` | Quitar el recordatorio | listo |
+| TR1 | `PUT` | `/rifador/avisos/sorteo-aleatorio` | Avisarme cuando se pueda sortear con número al azar | listo |
 | A9 | `POST` | `/admin/avisos/correos-bloqueados/liberacion` | Volver a escribirle a un correo que rebotó | listo |
 | A9 | `POST` | `/avisos/correo/ses` | Rebotes y quejas de Amazon SES (con firma de SNS) | listo |
 | RC | `GET` | `/respaldos/{codigo}` | Verificar un respaldo por su código (goclover.app/rc/00142) | listo |
@@ -672,7 +673,9 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | En vivo | `GET` | `/en-vivos` | Quién está en vivo ahora y lo que viene | listo |
 | En vivo | `GET` | `/rifas/{codigo}/en-vivo` | El en vivo de una rifa: antes, durante y después, con un solo enlace | listo |
 | En vivo | `GET` | `/rifas/{codigo}/en-vivo/pulso` | Lo que cambia mientras está en vivo (se pide cada 2 segundos) | listo |
+| En vivo | `GET` | `/rifas/{codigo}/en-vivo/publico` | La página del en vivo, igual para todos | listo |
 | En vivo | `POST` | `/rifas/{codigo}/en-vivo/presencia` | El reproductor avisa que sigue abierto (cada 30 segundos) | listo |
+| En vivo | `GET` | `/rifas/{codigo}/en-vivo/mio` | Lo de quien mira: si lo sigue, si puede comentar, si ya dio me gusta | listo |
 | En vivo | `POST` | `/rifas/{codigo}/en-vivo/comentarios` | Comentar en el en vivo | listo |
 | En vivo | `DELETE` | `/rifas/{codigo}/en-vivo/comentarios/{comentario_id}` | Quitar un comentario | listo |
 | En vivo | `PUT` | `/rifas/{codigo}/en-vivo/me-gusta` | Dar me gusta (una vez por persona) | listo |
@@ -688,9 +691,11 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/terminar` | Terminar el en vivo | listo |
 | En vivo (rifador) | `PUT` | `/rifador/rifas/{codigo}/en-vivo/fijado` | Fijar una pregunta en pantalla, o quitarla | listo |
 | En vivo (rifador) | `PUT` | `/rifador/rifas/{codigo}/en-vivo/grabacion` | Mostrar o no la grabación en la página de la rifa | listo |
+| En vivo (rifador) | `GET` | `/rifador/rifas/{codigo}/en-vivo/comentarios` | Todos los comentarios de mi en vivo, de a 100, del más nuevo hacia atrás | listo |
 | En vivo (rifador) | `POST` | `/rifador/rifas/{codigo}/en-vivo/comentarios/{comentario_id}/callar` | No dejarle escribir más a esa persona | listo |
 | En vivo (panel) | `GET` | `/admin/en-vivos` | En vivos: ahora, próximos y anteriores | listo |
 | En vivo (panel) | `GET` | `/admin/en-vivos/{en_vivo_id}` | Mirar un en vivo, con sus comentarios y reportes | listo |
+| En vivo (panel) | `GET` | `/admin/en-vivos/{en_vivo_id}/comentarios` | Todos los comentarios, de a 100, del más nuevo hacia atrás | listo |
 | En vivo (panel) | `POST` | `/admin/en-vivos/{en_vivo_id}/corte` | Cortar el en vivo, con motivo | listo |
 | En vivo (panel) | `POST` | `/admin/en-vivos/{en_vivo_id}/comentarios` | Escribir como Clover | listo |
 | En vivo (panel) | `DELETE` | `/admin/en-vivos/{en_vivo_id}/comentarios/{comentario_id}` | Quitar un comentario reportado | listo |

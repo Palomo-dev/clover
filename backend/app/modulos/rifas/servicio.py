@@ -2685,6 +2685,11 @@ def pasar(
     )
 
 
+def _guardado(ref: str | None) -> str | None:
+    """Solo lo que se subió a Clover (ARC-…): un nombre suelto no se puede abrir."""
+    return ref if ref and ref.startswith("ARC-") else None
+
+
 @en_su_moneda
 def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
     from app.modulos.rifas import combos
@@ -2713,6 +2718,7 @@ def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
             "verificado_en": bogota(perfil.verificado_en),
             "rifas_realizadas": cifras.realizadas(db, perfil),
             "rifas_en_el_mes": c.usadas,
+            "certificado_ref": _guardado(perfil.certificado_camara_ref),
         }
     tramites = db.scalars(
         select(TramiteOperador).where(TramiteOperador.rifa_id == rifa.id).order_by(TramiteOperador.creado_en)
@@ -2793,6 +2799,7 @@ def detalle_panel(db: Session, rifa: Rifa) -> dict[str, Any]:
                 "numero_autorizacion": t.numero_autorizacion,
                 "mensaje": t.mensaje,
                 "creado_en": bogota(t.creado_en),
+                "documento_ref": _guardado((t.respuesta or {}).get("documento_ref")),
             }
             for t in tramites
         ],

@@ -23,7 +23,8 @@ export async function cuadroNitido(video: () => HTMLVideoElement | null, veces =
   for (let i = 0; i < veces; i += 1) {
     if (i) await new Promise((listo) => setTimeout(listo, 100));
     const v = video();
-    if (!v?.videoWidth) continue;
+    // Si otra app se quedó con la cámara, el video sigue mostrando el último cuadro: ese no sirve.
+    if (!v?.videoWidth || (v.srcObject as MediaStream | null)?.getVideoTracks?.()[0]?.readyState === "ended") continue;
     const lienzo = document.createElement("canvas");
     lienzo.width = v.videoWidth;
     lienzo.height = v.videoHeight;

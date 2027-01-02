@@ -2,7 +2,7 @@
 
 /** Descubrir en el celular: lo que se ve al manejar el video con los dedos, igual que en la app. Las reglas están en `@clover/datos-compradores`. */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { SEGUNDOS_ATRAS, VELOCIDAD_LENTA, fraccionEnBarra, textoVelocidad } from '@clover/datos-compradores';
+import { SEGUNDOS_SALTO, VELOCIDAD_LENTA, fraccionEnBarra, textoVelocidad } from '@clover/datos-compradores';
 import { Icono } from '@clover/ui-web';
 
 /** «0:32» */
@@ -29,11 +29,11 @@ export function PastillaVelocidad({ velocidad }: { velocidad: number }) {
   );
 }
 
-/** Lo que acaba de hacer un toque en un costado: «5 s atrás», «1,5×» o «Normal». */
-export const SenalToque = ({ lado, velocidad }: { lado: 'atras' | 'rapido'; velocidad: number }) => (
+/** Cuánto lleva saltado con los toques en un costado: «5 s atrás», «10 s adelante». */
+export const SenalToque = ({ lado, segundos }: { lado: 'atras' | 'adelante'; segundos: number }) => (
   <span className={`cw-des__senal cw-des__senal--${lado}`} aria-hidden="true">
-    <Flechas hacia={lado === 'atras' ? 'atras' : 'adelante'} tamano={34} />
-    {lado === 'atras' ? `${SEGUNDOS_ATRAS} s atrás` : velocidad === 1 ? 'Normal' : textoVelocidad(velocidad)}
+    <Flechas hacia={lado} tamano={34} />
+    {`${segundos} s ${lado === 'atras' ? 'atrás' : 'adelante'}`}
   </span>
 );
 
@@ -96,7 +96,7 @@ export function BarraAvance({ avance, dura, gruesa, alArrastrar, alLlevar, alSum
   const tecla = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    alSumar(e.key === 'ArrowLeft' ? -SEGUNDOS_ATRAS : SEGUNDOS_ATRAS);
+    alSumar(e.key === 'ArrowLeft' ? -SEGUNDOS_SALTO : SEGUNDOS_SALTO);
   };
 
   const va = dedo ?? avance;
@@ -151,18 +151,20 @@ export function BarraAvance({ avance, dura, gruesa, alArrastrar, alLlevar, alSum
   );
 }
 
-function Columna({ icono, toca, manten }: { icono: ReactNode; toca: string; manten?: string }) {
+/** `gesto`: «Dos toques». `nota`: letra pequeña debajo. */
+function Columna({ icono, gesto, hace, manten, nota }: { icono: ReactNode; gesto: string; hace: string; manten?: string; nota?: string }) {
   return (
     <li>
       {icono}
       <p>
-        Toca <b>{toca}</b>
+        {gesto} <b>{hace}</b>
       </p>
       {manten && (
         <p>
           Mantén <b>{manten}</b>
         </p>
       )}
+      {nota && <small>{nota}</small>}
     </li>
   );
 }
@@ -172,9 +174,9 @@ export const AyudaToques = ({ alCerrar }: { alCerrar: () => void }) => (
   <div className="cw-des__ayuda" role="group" aria-label="Así manejas el video" onClick={alCerrar}>
     <h2>Así manejas el video</h2>
     <ul>
-      <Columna icono={<Flechas hacia="atras" tamano={36} />} toca="5 s atrás" manten="Más lento" />
-      <Columna icono={<Icono nombre="reproducir" tamano={32} />} toca="Pausa o sigue" />
-      <Columna icono={<Flechas hacia="adelante" tamano={36} />} toca="Más rápido" manten="Al doble" />
+      <Columna icono={<Flechas hacia="atras" tamano={36} />} gesto="Dos toques" hace={`${SEGUNDOS_SALTO} s atrás`} manten="Más lento" />
+      <Columna icono={<Icono nombre="reproducir" tamano={32} />} gesto="Un toque" hace="Pausa o sigue" nota="En cualquier parte" />
+      <Columna icono={<Flechas hacia="adelante" tamano={36} />} gesto="Dos toques" hace={`${SEGUNDOS_SALTO} s adelante`} manten="Al doble" />
     </ul>
     <button type="button">Entendido</button>
     <p>Arrastra la barra para ir a otra parte</p>

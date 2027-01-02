@@ -102,6 +102,26 @@ async def _vida(app: FastAPI) -> AsyncIterator[None]:
             await tarea
 
 
+# La API busca la ruta de cada pedido una por una: comprar va de primeras. `tests/test_orden_de_rutas.py` cuida que el
+# orden no cambie quién atiende cada dirección.
+MODULOS = (
+    boletos,
+    pagos,
+    catalogo,
+    internacional,
+    acceso,
+    acceso_cuenta,
+    rifadores,
+    rifas,
+    operador,
+    sorteos,
+    auditoria,
+    aprobaciones,
+    archivos,
+    jugadores,
+)
+
+
 def crear_app() -> FastAPI:
     configurar_registros()
     s = obtener_settings()
@@ -166,22 +186,10 @@ def crear_app() -> FastAPI:
         ],
     )
     app.add_middleware(Comprimir)
-    for modulo in (
-        catalogo,
-        internacional,
-        acceso,
-        acceso_cuenta,
-        rifadores,
-        rifas,
-        operador,
-        boletos,
-        pagos,
-        sorteos,
-        auditoria,
-        aprobaciones,
-        archivos,
-        jugadores,
-    ):
+    for m in modulos_extension.activos():
+        for router in m.de_primeras:
+            app.include_router(router, responses=RESPUESTAS_ERROR)
+    for modulo in MODULOS:
         app.include_router(modulo.router, responses=RESPUESTAS_ERROR)
     _cargar_extensiones(app)
     return app
@@ -192,7 +200,8 @@ def _cargar_extensiones(app: FastAPI) -> None:
     modulos_extension.verificar_base(obtener_settings().database_url)
     for m in modulos_extension.activos():
         for router in m.routers:
-            app.include_router(router, responses=RESPUESTAS_ERROR)
+            if router not in m.de_primeras:
+                app.include_router(router, responses=RESPUESTAS_ERROR)
         for nombre, funcion in m.trabajos.items():
             registrar_trabajo(nombre if nombre.startswith(f"{m.nombre}.") else f"{m.nombre}.{nombre}", funcion)
         if m.al_iniciar is not None:

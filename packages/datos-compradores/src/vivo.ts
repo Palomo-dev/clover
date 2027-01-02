@@ -2,7 +2,7 @@
  * El en vivo de un rifador: quién está ahora, qué viene y la página que se comparte (antes, durante y después, con el mismo
  * enlace). Lo que cambia mientras está al aire llega en el pulso, que es igual para todos y se pide sin sesión.
  */
-import type { FechaISO, Id, Pesos } from './tipos';
+import type { FechaISO, Id, Pesos, Rifa } from './tipos';
 
 /** Cada cuánto se pide el pulso mientras está en vivo. El servidor y la red lo comparten entre todos los que miran. */
 export const PULSO_VIVO_MS = 2_000;
@@ -47,16 +47,27 @@ export interface PulsoAlAire {
   enVivo: true;
   estado: 'en_vivo' | 'reconectando';
   inicio?: FechaISO;
+  /** El que conviene abrir ahora. Puede cambiar en pleno en vivo. */
   video?: string;
+  /** La misma transmisión por otro camino, si también está llegando: se puede abrir si `video` se queda quieto. */
+  videoRespaldo?: string;
+  /** Cuál de los dos sale del servidor de Clover. */
+  videoPropio?: string;
+  /** A cuáles de los dos no les está llegando video. Sirve para escoger al abrir o al fallar, no para mover a quien ve bien. */
+  sinSenal?: string[];
   llegaVideo: boolean;
   conectados: number;
+  /** Avisa que está mirando 1 de cada tantos reproductores (`leTocaAvisar`). Sin dato, todos. */
+  unoDe?: number;
+  /** Cada cuánto volver a pedirlo. Sin dato, `PULSO_VIVO_MS`. */
+  cadaMs?: number;
   meGusta: number;
   vendidos: number;
   disponibles: number;
   /** Falso cuando las ventas ya cerraron, aunque el en vivo siga. */
   enVenta?: boolean;
   fijado?: Id;
-  /** Máximo 50, del más viejo al más nuevo. */
+  /** Máximo 50, del más viejo al más nuevo. Con mucha gente no caben todos: no estar aquí no es que lo hayan quitado. */
   comentarios: ComentarioVivo[];
 }
 /** Sin nadie al aire: cómo acabó el último, o `nada` si nunca ha salido o fue hace más de un día. */
@@ -78,6 +89,16 @@ export interface MotivoReporteVivo {
   texto: string;
 }
 
+/** Lo de quien mira. `oculta`: por su autoexclusión no se le muestra la ficha de la rifa. */
+export interface MioVivo {
+  sigue: boolean;
+  meGusta: boolean;
+  recordar: boolean;
+  puedeComentar: boolean;
+  esMio: boolean;
+  oculta?: boolean;
+}
+
 export interface PaginaVivo {
   rifa: RifaVivo;
   rifador: RifadorVivo;
@@ -86,7 +107,13 @@ export interface PaginaVivo {
   anterior?: GrabacionVivo;
   ahora: PulsoVivo;
   /** Lo de quien mira; sin sesión no llega. */
-  mio?: { sigue: boolean; meGusta: boolean; recordar: boolean; puedeComentar: boolean; esMio: boolean };
+  mio?: MioVivo;
+  /** Hay sesión y mucha gente: `mio` se pide aparte y repartido en el tiempo, con `mioEnVivo`. */
+  mioPendiente?: boolean;
+  /** Sin cuenta: si lo sigue desde este equipo. */
+  loSigo?: boolean;
+  /** La ficha de la rifa, si ya vino con la página: no hay que pedir `rifa`. */
+  ficha?: Rifa;
   motivosReporte: MotivoReporteVivo[];
 }
 
@@ -112,8 +139,10 @@ export interface ReporteVivo {
 export interface MetodosVivo {
   /** Quién está en vivo ahora y lo que viene. */
   enVivos(): Promise<ListaVivos>;
-  /** La página del en vivo de una rifa, con lo de quien mira si hay sesión. */
+  /** La página del en vivo de una rifa, con lo de quien mira si hay sesión (o `mioPendiente`, con mucha gente). */
   enVivo(rifaId: Id): Promise<PaginaVivo>;
+  /** Solo lo de quien mira. */
+  mioEnVivo(rifaId: Id): Promise<MioVivo>;
   /** Lo que cambia, igual para todos: va sin sesión ni encabezados propios para que la red lo comparta. */
   pulsoEnVivo(rifaId: Id): Promise<PulsoVivo>;
   /** El reproductor avisa que sigue abierto, cada `PRESENCIA_MS`. */

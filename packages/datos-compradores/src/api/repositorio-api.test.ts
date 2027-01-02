@@ -1577,6 +1577,33 @@ describe('reserva y pago', () => {
     expect(llamadas.some((l) => l.ruta.startsWith('/ensayo/'))).toBe(false);
   });
 
+  it('con el pago aprobado olvida lo que recordaba: la rifa ya no dice lo de antes de comprar', async () => {
+    let vendidos = 640;
+    let visto: Promise<unknown> | undefined;
+    const base = { reserva_id: RESERVA, rifa_codigo: MOTO, textos: [], referencia_intento: 'PAG-0012' };
+    const { repo } = repoCon(
+      {
+        ...rutasRifa,
+        [`GET /rifas/${MOTO}`]: () => ({ cuerpo: { ...ficha, conteos: { ...ficha.conteos, vendidos } } }),
+        'GET /entorno': () => ({ cuerpo: { entorno: 'ensayo', es_ensayo: true, pago_externo: true } }),
+        [`POST /reservas/${RESERVA}/pagos`]: () => ({ estado: 201, cuerpo: { referencia: 'PAG-0012', estado: 'pendiente', url_pasarela: 'https://pagos.prueba/p' } }),
+        [`GET /reservas/${RESERVA}/resultado`]: () => {
+          if (vendidos === 641) return { cuerpo: { ...base, tipo: 'boletos_emitidos', titulo: 'Compra confirmada', boletos: [{ ...talon, id: 'b-700', numero: 700, numero_texto: '0700', codigo_verificacion: 'CLV-0700-AB12', codigo_corto: 'CLV-0700-AB12' }] } };
+          // Mientras el banco confirma, otra pantalla mira la rifa.
+          visto = repo.rifa(MOTO).then((r) => {
+            vendidos = 641;
+            return r.rifa.vendidos;
+          });
+          return { cuerpo: { ...base, tipo: 'confirmando_pago', titulo: 'Estamos confirmando tu pago' } };
+        },
+      },
+      { token: () => TOKEN, abrirPasarela: async () => undefined, intervaloPagoMs: 30 },
+    );
+    expect((await repo.pagar(RESERVA, 'tarjeta')).estado).toBe('aprobado');
+    expect(await visto).toBe(640);
+    expect((await repo.rifa(MOTO)).rifa.vendidos).toBe(641);
+  });
+
   it('paga sin salir de Clover: la tarjeta va solo a la pasarela y la página del banco se abre una vez', async () => {
     const abiertas: string[] = [];
     let consultas = 0;

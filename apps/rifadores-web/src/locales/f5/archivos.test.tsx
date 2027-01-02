@@ -325,6 +325,15 @@ describe('R11 · póliza propia', () => {
     return repo;
   }
 
+  it('con la aliada no finge una consulta: muestra de una vez la prima y dice que es estimada', async () => {
+    nav.ruta = '/crear/poliza';
+    nav.params = '';
+    montar(<R11Poliza />, await sinPoliza());
+    fireEvent.click(await screen.findByRole('radio', { name: /Cotizar con la aseguradora aliada/ }));
+    expect(document.body.textContent).not.toContain('Cotizando');
+    expect(document.body.textContent).toContain('Prima estimada');
+  });
+
   it('sube el PDF y guarda poliza.documentoRef', async () => {
     nav.ruta = '/crear/poliza';
     nav.params = '';

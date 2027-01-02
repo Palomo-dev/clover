@@ -3,7 +3,7 @@
  * Para regenerar (desde apps/panel): npm run api:tipos
  *
  * Contrato: Clover API 0.1.0 · OpenAPI 3.1.0
- * Esquemas: 600 · Rutas: 679
+ * Esquemas: 600 · Rutas: 683
  */
 
 export interface AbrirConversacion {
@@ -2230,6 +2230,8 @@ export interface DocumentoRifador {
   detalle: string | null;
   rifa_codigo: string | null;
   rifa_nombre: string | null;
+  /** Lo que subiste: se baja con GET /archivos/{archivo_ref}/contenido. null si no hay */
+  archivo_ref?: string | null;
   /** Lo último que mandaste para reemplazarlo. null si ya se aprobó o no has mandado */
   renovacion?: RenovacionDocumento | null;
 }
@@ -4129,7 +4131,7 @@ export interface PerfilPublicoRespuesta {
   /** «Cali · En Clover desde 03/2025» */
   linea: string;
   cifras_pie: string;
-  /** null: la capa social llega en otra ronda */
+  /** Cuántas personas con cuenta activa lo siguen */
   seguidores: number | null;
   editables: string[];
   mensaje?: string | null;
@@ -5212,6 +5214,8 @@ export interface RifadorPanel {
   verificado_en: string | null;
   rifas_realizadas: number;
   rifas_en_el_mes: number;
+  /** El certificado de Cámara que subió (ARC-…) */
+  certificado_ref?: string | null;
 }
 
 export interface RifadorTarjeta {
@@ -6018,6 +6022,8 @@ export interface TramitePanel {
   numero_autorizacion: string | null;
   mensaje: string | null;
   creado_en: string;
+  /** Lo que adjuntó el equipo al registrar la respuesta (ARC-…). null: no adjuntó nada */
+  documento_ref?: string | null;
 }
 
 export interface TramiteSalida {
@@ -7055,6 +7061,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /admin/descubrir",
   "GET /admin/en-vivos",
   "GET /admin/en-vivos/{en_vivo_id}",
+  "GET /admin/en-vivos/{en_vivo_id}/comentarios",
   "GET /admin/entregas",
   "GET /admin/entregas/reporte-premios",
   "GET /admin/entregas/{codigo}",
@@ -7296,6 +7303,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifador/rifas/{codigo}/dia-sorteo",
   "GET /rifador/rifas/{codigo}/documentos",
   "GET /rifador/rifas/{codigo}/en-vivo",
+  "GET /rifador/rifas/{codigo}/en-vivo/comentarios",
   "GET /rifador/rifas/{codigo}/entrega",
   "GET /rifador/rifas/{codigo}/liquidacion",
   "GET /rifador/rifas/{codigo}/liquidacion.pdf",
@@ -7336,6 +7344,8 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "GET /rifas/{codigo}/conteos",
   "GET /rifas/{codigo}/documentos",
   "GET /rifas/{codigo}/en-vivo",
+  "GET /rifas/{codigo}/en-vivo/mio",
+  "GET /rifas/{codigo}/en-vivo/publico",
   "GET /rifas/{codigo}/en-vivo/pulso",
   "GET /rifas/{codigo}/fotos/{n}",
   "GET /rifas/{codigo}/garantias",
@@ -7705,6 +7715,7 @@ export const RUTAS_CONTRATO: readonly string[] = [
   "PUT /premios/{boleto_id}/declaracion",
   "PUT /regalos/{codigo}/aviso",
   "PUT /regalos/{codigo}/datos",
+  "PUT /rifador/avisos/sorteo-aleatorio",
   "PUT /rifador/cuenta-bancaria",
   "PUT /rifador/preguntas/{codigo}/respuesta",
   "PUT /rifador/regalos/{codigo}/fecha",

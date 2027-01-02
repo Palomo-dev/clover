@@ -849,6 +849,19 @@ def prueba_valida(db: Session, h: Huella) -> bool:
     return lote is not None and merkle.verificar(h.huella, h.prueba, lote.raiz)
 
 
+def comprobar_lote(lote: Lote, huellas: list[Huella]) -> dict[str, Any]:
+    """Los boletos del lote, comprobados AHORA uno por uno: lo guardado da su huella y su prueba llega a la raíz.
+    Comparar con los datos de hoy de cada boleto es `verificador.comprobar_boleto`."""
+    boletos = [h for h in huellas if h.tipo == TipoHuella.BOLETO]
+    validos = sum(
+        h.prueba is not None
+        and merkle.verificar(h.huella, h.prueba, lote.raiz)
+        and (h.origen == OrigenHuella.NUCLEO or comun.huella_de(h.contenido) == h.huella)
+        for h in boletos
+    )
+    return {"boletos": len(boletos), "validos": validos, "comprobado_en": comun.iso(reloj.ahora())}
+
+
 def ots_de(db: Session, h: Huella) -> bytes | None:
     """`.ots` de la huella (boleto o documento): su camino de Merkle + el sello del lote. Solo con OpenTimestamps."""
     ancla = ancla_de(db, h.lote_id)

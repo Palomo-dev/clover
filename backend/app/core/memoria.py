@@ -39,6 +39,18 @@ class Memoria[T]:
                     self._armando.pop(clave, None)
         return valor
 
+    def si_hay(self, clave: Hashable) -> T | None:
+        """Lo guardado, sin armarlo ni esperar a quien lo arma."""
+        with self._candado:
+            hay = self._vigente(clave)
+            return hay[1] if hay is not None else None
+
+    def lo_ultimo(self, clave: Hashable) -> tuple[T, float] | None:
+        """Lo que se supo de último, aunque ya haya que volverlo a mirar, y hace cuántos segundos se supo."""
+        with self._candado:
+            hay = self._listo.get(clave)
+            return (hay[1], time.monotonic() - hay[0]) if hay is not None else None
+
     def olvidar(self) -> None:
         with self._candado:
             self._listo.clear()

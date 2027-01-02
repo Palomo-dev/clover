@@ -8,7 +8,7 @@ Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores m�
 
 ## 01/01/2027 · Para qué te gustan los premios, y lo aprendido de todos (CM, CW, P)
 
-Migración `0081`. Aditivo.
+Migración `0082`. Aditivo.
 
 | Qué | Cómo queda |
 | --- | --- |
@@ -17,6 +17,60 @@ Migración `0081`. Aditivo.
 | `GET /videos/{codigo}/por-que` | En `razones` puede venir «Porque te gustan los premios para trabajar». `detalles`: de algunas razones, qué hizo la persona, con la misma frase como llave («Viste 6 videos así hasta el final»). |
 | `GET /admin/descubrir` | `aprendido`: `estado` (`faltan_datos`, `sin_mejora`, `listo`), `personas_ayer`, `minimo_personas` y las últimas tres `noches`. En `prueba`, `con_lo_aprendido`. |
 | `POST /admin/descubrir/aprendido` | Nuevo. Pide que lo aprendido les salga a una parte de las personas; empieza cuando otra persona lo apruebe (`descubrir.probar_aprendido`). `APRENDIDO_NO_LISTO` (409): no le gana al orden de hoy. Se apaga con `POST /admin/descubrir/prueba/fin`. |
+
+## 01/01/2027 · La grabación del en vivo, completa (CM, CW, RM, RW, P si quieren)
+
+Sin migración. Aditivo: las apps instaladas siguen abriendo `video`.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `anterior` en `GET /rifas/{codigo}/en-vivo` y `/publico`, `grabacion` en el resumen del rifador y en `GET /admin/en-vivos/{id}` | `partes`: nuevo, `[{video, duracion_segundos}]` en orden. Si el en vivo se cortó a la mitad, son todas; si no, una sola, igual a `video`; sin video, `[]`. Para verlo completo se reproducen una detrás de otra. |
+| `video` ahí mismo | Sigue siendo un solo enlace: la parte más larga que quedó. Puede ser de Mux o propia, y puede cambiar unas horas después si aparece una claramente más completa. |
+| `estado` | Los mismos valores. Desde el día siguiente a `hasta` siempre es `borrada` y `video` es `null`, aunque los archivos todavía se estén borrando. |
+
+## 01/01/2027 · El en vivo con mucha gente mirando (CM, CW; RW y P si quieren)
+
+Migraciones `0080` y `0081`. Aditivo: las apps instaladas siguen igual.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /rifas/{codigo}/en-vivo/pulso` | Trae `presencia.uno_de` (N) y `cada_ms`. Avisa que está mirando 1 de cada N: quien tenga su `sesion`, leída como un número de 0 a 1, por debajo de 1/N. `conectados` es avisos por N; con menos de 3.000 personas N es 1 y la cuenta es exacta. `cada_ms`: cada cuánto volver a pedirlo (2.000, 3.000 o 5.000). |
+| `video_respaldo` en el pulso, en `ahora` de la página (`GET /rifas/{codigo}/en-vivo` y `/publico`) y en `GET /admin/en-vivos` y su detalle | Nuevo, al lado de `video`: otro enlace `.m3u8` con lo mismo, por otro camino, o `null`. Si `video` se congela, se abre ese. Las dos direcciones se quedan quietas todo el en vivo, aunque a una no le llegue señal: no se cambian entre sí ni se quitan. `llega_video` es `true` si a cualquiera de los dos le llega. |
+| `video_camino`, `video_respaldo_camino`, `video_llega` y `video_respaldo_llega` en el pulso y en `ahora` de la página | Nuevos. Por dónde va cada enlace (`propio`, `mux`, o `null` si no hay) y si le está llegando señal. Con `…_llega` se escoge cuál abrir al entrar o cuando se congela; a quien está viendo bien no se le cambia. |
+| `GET /admin/en-vivos` y su detalle | `video` es el camino al que le está llegando señal: si al de siempre no le llega y al otro sí, `video` y `video_respaldo` se cambian de puesto. Solo en el panel. |
+| `comentarios` del pulso | Siguen siendo máximo 50. Con mucha gente siempre van el fijado, lo que dijeron el rifador y Clover en el último minuto, y la pregunta que respondieron. |
+| `GET /rifas/{codigo}/en-vivo/publico` | Nuevo, sin sesión e igual para todos (`public, max-age=5`): la página del en vivo sin `mio` y con `ficha`, que es lo mismo que `GET /rifas/{codigo}` sin sesión. |
+| `GET /rifas/{codigo}/en-vivo/mio` | Nuevo, con sesión: lo mismo que `mio` en la página, más `oculta` (por su autoexclusión no se le muestra la ficha). Con poca gente cuenta como abrir la ficha, para Descubrir; con mucha (`uno_de` mayor que 1), no. **Con sesión y mientras no se sepa si la persona se autoexcluyó** (por aquí o por «Tu control»), o si no se pudo saber, no se muestra la ficha ni se deja comprar. |
+| `POST /rifas/{codigo}/en-vivo/comentarios` | 429 `MUCHOS_COMENTARIOS` si en ese en vivo entran más de 30 por segundo. Hay que devolverle el texto a la persona. El rifador no tiene ese tope. Cada persona, 20 por minuto: 429 `DEMASIADAS_CONSULTAS`. |
+| `GET …/pulso`, `GET …/publico`, `PUT …/me-gusta`, `GET …/mio`, `POST …/presencia` | 429 `MUCHA_GENTE` si no hay lugar: se vuelve a intentar solo, más tarde. |
+| `GET /rifador/rifas/{codigo}/en-vivo/comentarios`, `GET /admin/en-vivos/{id}/comentarios` | Nuevos: todos los comentarios guardados, de a 100 hacia atrás con `antes`. |
+
+## 01/01/2027 · De «en persona» a verificarse en la app (CM, CW, P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `POST /premios/{boleto}/verificacion` | Quien había escogido mostrar la cédula en persona puede mandar sus fotos mientras no haya acta. La entrega no cambia de paso ni de fecha. Si no sirven, sigue en persona o lo intenta otra vez. Con `biometria_autorizada: false` otra vez, se queda en persona. |
+| `GET /premios/{boleto}` | `verificacion.verificada`: si alguien ya comprobó quién es. Con `modalidad: "en_persona"`, `pasos.identidad` dice `hecho` (ya puede acordar la entrega) pero `verificada` es `false` hasta que hay acta: no mostrar «Identidad verificada». `verificacion.en_la_app`: `disponible`, `en_revision` o `rechazada`; `null` si no le toca. |
+| `POST /admin/entregas/{rifa}/verificacion/decision` | También decide esas fotos, con la entrega ya andando. `acciones.decidir_verificacion` ya lo dice. |
+| Avisos | Con «en persona» ya no llega «Verificamos tu identidad»: se le recuerda llevar la cédula, y al rifador, que la va a ver ese día. |
+
+## 01/01/2027 · Nada dibujado como si fuera real (CM, CW, RM, RW, P)
+
+Migración `0079`: tabla `avisos_sorteo_aleatorio`. Aditivo, salvo `boletos_validos` y las cifras de una transmisión sin
+video de verdad.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `PUT /rifador/avisos/sorteo-aleatorio` | Nuevo, 204, solo quien rifa. «Avisarme cuando esté»: se puede repetir. Cuando el sorteo con número al azar se enciende, llega una vez el aviso `sorteo_aleatorio_listo` (pantalla `mis_rifas`). 409 `SORTEO_ALEATORIO_DISPONIBLE` si ya está. |
+| `GET /rifador/documentos` y `POST /rifador/documentos/certificado` | `archivo_ref`: el archivo que subió esa persona (certificado, certificación bancaria, póliza). Se baja con `GET /archivos/{ref}/contenido`. `null`: no hay archivo para abrir; la cédula siempre va en `null`. |
+| `GET /rifador/perfil-publico` | `seguidores`: cuántos lo siguen hoy. Antes, siempre `null`. |
+| `GET /rifador/rifas/{codigo}/dia-sorteo` | `redes`: solo las que están conectadas a la transmisión. |
+| `GET /fiscalizacion/resumen` | `sorteos_realizados`: rifas con resultado confirmado. Antes el panel contaba también las que seguían a la venta. |
+| `GET /admin/rifas/{codigo}` | `rifador.certificado_ref` y `tramites[].documento_ref`: la referencia del archivo guardado, o `null`. |
+| `GET /admin/transparencia/lotes/{codigo}` | `comprobacion`: `{boletos, validos, comprobado_en}`, comprobados uno por uno al pedirlo. Reemplaza a `boletos_validos`, que era una frase fija. |
+| Transmisiones (`/admin/transparencia/transmisiones/{codigo}`, `/autoridad/transmisiones`, `GET /rifas/{codigo}/sorteo-en-vivo`) | Sin video de verdad no hay señal ni audiencia: `audiencia` y la calidad llegan en `null` y `conectados` en 0. Antes salían cifras calculadas. |
 
 ## 01/01/2027 · Si el SMS con el código es rechazado, se dice (todas)
 

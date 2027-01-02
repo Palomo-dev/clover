@@ -70,9 +70,11 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_MUX_CLAVE_ENTORNO`, `CLOVER_MUX_TOKEN_ID`, `CLOVER_MUX_TOKEN_SECRETO`, `CLOVER_MUX_SECRETO_AVISOS` | no | vacías | Mux, para el sorteo en vivo. Las usa `CLOVER_TRN_TRANSMISION=mux`: hacen falta las tres últimas. La primera solo mide lo que se ve y hoy nada la lee. El aviso (webhook) de Mux apunta a `/transmisiones/avisos/mux` |
 | `CLOVER_YOUTUBE_CLAVE`, `CLOVER_FACEBOOK_CLAVE` | no | vacías | **Secretas.** Clave de transmisión de cada red. La red sin clave aparece «Sin conectar» y no cuenta para el mínimo de dos |
 | `CLOVER_MUX_GRATIS` | no | sin poner | Señal gratis de Mux (igual pide un plan distinto del gratis): con marca de agua, se corta a los 5 minutos y se borra en un día. Sin poner, es gratis fuera de producción. En producción no puede ser `true` |
-| `CLOVER_VIV_ESTUDIO` | no | `livekit` cuando estén sus llaves y las de Mux; si no, `simulado` | El en vivo de los rifadores. Se lee del ambiente del proceso, no del archivo `.env` |
+| `CLOVER_VIV_ESTUDIO` | no | `livekit` cuando estén sus llaves y las de Mux; `propio` con la sala de Clover; si no, `simulado` | El en vivo de los rifadores. Se lee del ambiente del proceso, no del archivo `.env` |
 | `CLOVER_LIVEKIT_URL`, `CLOVER_LIVEKIT_API_KEY`, `CLOVER_LIVEKIT_API_SECRET` | no | vacías | La sala con cámara del en vivo. Las usa `CLOVER_VIV_ESTUDIO=livekit`; con `propio` son la sala de repuesto |
 | `CLOVER_SALA_URL`, `CLOVER_SALA_URL_INTERNA`, `CLOVER_SALA_LLAVE`, `CLOVER_SALA_SECRETO` | no | vacías | La sala propia (`video/`). Las usa `CLOVER_VIV_ESTUDIO=propio`, con las de Mux. La primera es por donde entra la cámara (`wss://`); la segunda, por donde le habla la API, puede ser `http` dentro de la red. Las dos últimas son **secretas** |
+| `CLOVER_VIDEO_URL`, `CLOVER_VIDEO_LLAVE` | no | vacías | El empaque propio (`video/empaque`). Las usa `CLOVER_VIV_ESTUDIO=propio`: el en vivo sale a la vez por ahí y por Mux. Vacías, solo por Mux. La primera es la dirección de adentro, puede ser `http`; la segunda es **secreta** y es la misma del empaque |
+| `CLOVER_VIDEO_PRINCIPAL` | no | `mux` | `mux` o `propio`: cuál de los dos abre primero la gente. El otro queda de respaldo |
 | `CLOVER_TRN_TRANSMISION` | no | `mux` cuando sus llaves estén puestas; si no, `simulada` | Transmisión en vivo. Se lee del ambiente del proceso, no del archivo `.env` |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO,https://rifadores.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |
@@ -90,6 +92,25 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 Fijas por código (no se configuran): sesión de 720 h, códigos de 10 min, 3 intentos, reenvío a los 60 s. Los
 parámetros del negocio (tope diario de correos, reserva para códigos, intentos de avisos) están en la tabla
 `parametros` con su fuente y se cambian desde el panel (A11) o por migración.
+
+## Empaque del en vivo propio (`video/empaque`)
+
+Solo las lee el empaque, no la API. En Amazon las pone `infra/aws/plantillas/60-video.yaml`. Lleva además
+`CLOVER_VIDEO_LLAVE`, la misma de la API.
+
+| Variable | Secreta | Valor | Para qué |
+| --- | --- | --- | --- |
+| `CLOVER_VIDEO_CUPO` | no | `1` | Cuántos en vivos recibe a la vez |
+| `CLOVER_VIDEO_ENTRADA` | no | `rtmp://empaque:1935` | La dirección, de adentro, que se le da a la mezcla |
+| `CLOVER_VIDEO_PUBLICA` | no | `https://video.DOMINIO` | Por dónde ve la gente |
+| `CLOVER_VIDEO_ALMACEN` | no | `disco`; en internet, `s3` | Dónde se guarda |
+| `CLOVER_VIDEO_S3_URL`, `CLOVER_VIDEO_S3_REGION` | no | vacía y `auto` | Con `s3`: la dirección de la cuenta de R2 |
+| `CLOVER_VIDEO_S3_BALDE`, `CLOVER_VIDEO_S3_BALDE_ESTADO` | no | vacías | Con `s3`: el balde público y el privado |
+| `CLOVER_VIDEO_S3_LLAVE`, `CLOVER_VIDEO_S3_SECRETO` | **sí** | vacías | Con `s3`: la llave de R2, solo para esos dos baldes |
+| `CLOVER_VIDEO_CF_ZONA` | no | vacía | La zona de Cloudflare. Sin ella, lo que se corta se seguiría viendo desde la red hasta 5 minutos |
+| `CLOVER_VIDEO_CF_LLAVE` | **sí** | vacía | La llave para borrar de la red, con solo el permiso *Cache Purge* |
+| `CLOVER_VIDEO_PUERTO`, `CLOVER_VIDEO_ESPERA` | no | `8090` y `120` | Puerto para la API, y segundos que espera una señal que se fue |
+| `CLOVER_VIDEO_CARPETA`, `CLOVER_VIDEO_ESPACIO_MB` | no | `/datos` y `4000` | Con `disco`: dónde, y cuánto debe haber libre para empezar otra |
 
 ## PostgreSQL (Railway, servicio `Postgres`)
 

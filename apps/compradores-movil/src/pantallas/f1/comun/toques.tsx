@@ -1,5 +1,5 @@
 /** Descubrir: lo que se ve al manejar el video con los dedos (láminas 2A a 2G). Las reglas están en `@clover/datos-compradores`. */
-import { fraccionEnBarra, SEGUNDOS_ATRAS, textoVelocidad, VELOCIDAD_LENTA } from "@clover/datos-compradores";
+import { fraccionEnBarra, SEGUNDOS_SALTO, textoVelocidad, VELOCIDAD_LENTA } from "@clover/datos-compradores";
 import { SOMBRA_TEXTO } from "@clover/ui-movil";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
@@ -39,8 +39,8 @@ export function PastillaVelocidad({ velocidad }: { velocidad: number }) {
   );
 }
 
-/** Lo que acaba de hacer un toque en un costado: «5 s atrás», «1,5×» o «Normal». */
-export function SenalToque({ lado, velocidad, alto }: { lado: "atras" | "rapido"; velocidad: number; alto: number }) {
+/** Cuánto lleva saltado con los toques en un costado: «5 s atrás», «10 s adelante». */
+export function SenalToque({ lado, segundos, alto }: { lado: "atras" | "adelante"; segundos: number; alto: number }) {
   const atras = lado === "atras";
   return (
     <View
@@ -52,9 +52,9 @@ export function SenalToque({ lado, velocidad, alto }: { lado: "atras" | "rapido"
         atras ? { left: 0, borderTopRightRadius: 200, borderBottomRightRadius: 200 } : { right: 0, borderTopLeftRadius: 200, borderBottomLeftRadius: 200 },
       ]}
     >
-      <Flechas hacia={atras ? "atras" : "adelante"} tamano={34} />
+      <Flechas hacia={lado} tamano={34} />
       <Texto nivel="pieFuerte" style={[SOMBRA_TEXTO, estilos.fuerte]}>
-        {atras ? `${SEGUNDOS_ATRAS} s atrás` : velocidad === 1 ? "Normal" : textoVelocidad(velocidad)}
+        {`${segundos} s ${atras ? "atrás" : "adelante"}`}
       </Texto>
     </View>
   );
@@ -168,10 +168,10 @@ export function BarraAvance({
         accessibilityLabel="Avance del video"
         accessibilityValue={{ min: 0, max: Math.round(dura), now: Math.round(va * dura), text: `${Math.round(va * dura)} de ${Math.round(dura)} segundos` }}
         accessibilityActions={[
-          { name: "increment", label: "5 segundos adelante" },
-          { name: "decrement", label: "5 segundos atrás" },
+          { name: "increment", label: `${SEGUNDOS_SALTO} segundos adelante` },
+          { name: "decrement", label: `${SEGUNDOS_SALTO} segundos atrás` },
         ]}
-        onAccessibilityAction={(e) => onSumar(e.nativeEvent.actionName === "increment" ? SEGUNDOS_ATRAS : -SEGUNDOS_ATRAS)}
+        onAccessibilityAction={(e) => onSumar(e.nativeEvent.actionName === "increment" ? SEGUNDOS_SALTO : -SEGUNDOS_SALTO)}
         style={{ position: "absolute", left: 0, right: 0, bottom: abajo - LINEA, height: ZONA }}
         onStartShouldSetResponder={() => true}
         /* Ya arrastrando, el feed no se la quita. */
@@ -206,7 +206,8 @@ export function BarraAvance({
   );
 }
 
-function Columna({ icono, toca, manten }: { icono: React.ReactNode; toca: string; manten?: string }) {
+/** `gesto`: «Dos toques». `nota`: letra pequeña debajo. */
+function Columna({ icono, gesto: toque, hace: logra, manten, nota }: { icono: React.ReactNode; gesto: string; hace: string; manten?: string; nota?: string }) {
   const par = (gesto: string, hace: string) => (
     <View style={{ alignItems: "center" }}>
       <Texto nivel="pie" style={{ color: BLANCO }}>
@@ -220,8 +221,13 @@ function Columna({ icono, toca, manten }: { icono: React.ReactNode; toca: string
   return (
     <View style={{ flex: 1, alignItems: "center", gap: 10, paddingHorizontal: espacio[1], paddingVertical: espacio[5] }}>
       {icono}
-      {par("Toca", toca)}
+      {par(toque, logra)}
       {manten ? par("Mantén", manten) : null}
+      {nota ? (
+        <Texto nivel="datoPie" alineacion="center" style={{ color: BLANCO }}>
+          {nota}
+        </Texto>
+      ) : null}
     </View>
   );
 }
@@ -237,11 +243,11 @@ export function AyudaToques({ arriba, abajo, onCerrar }: { arriba: number; abajo
           Así manejas el video
         </Texto>
         <View pointerEvents="none" style={{ flexDirection: "row", marginHorizontal: espacio[2] }}>
-          <Columna icono={<Flechas hacia="atras" tamano={32} />} toca="5 s atrás" manten="Más lento" />
+          <Columna icono={<Flechas hacia="atras" tamano={32} />} gesto="Dos toques" hace={`${SEGUNDOS_SALTO} s atrás`} manten="Más lento" />
           {raya}
-          <Columna icono={<Icono nombre="reproducir" tamano={32} color={BLANCO} />} toca="Pausa o sigue" />
+          <Columna icono={<Icono nombre="reproducir" tamano={32} color={BLANCO} />} gesto="Un toque" hace="Pausa o sigue" nota="En cualquier parte" />
           {raya}
-          <Columna icono={<Flechas hacia="adelante" tamano={32} />} toca="Más rápido" manten="Al doble" />
+          <Columna icono={<Flechas hacia="adelante" tamano={32} />} gesto="Dos toques" hace={`${SEGUNDOS_SALTO} s adelante`} manten="Al doble" />
         </View>
         <Pressable onPress={onCerrar} accessibilityRole="button" style={estilos.entendido}>
           <Texto style={[estiloFamilia(800, "marca"), { color: NEGRO, fontSize: 16, lineHeight: 24, letterSpacing: -0.32 }]}>

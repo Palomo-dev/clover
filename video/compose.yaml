@@ -1,6 +1,6 @@
-# Sala y mezcla propias del en vivo. Se levanta con `python video/sala.py subir` (crea las llaves). Guía: LEEME.md
+# Sala, mezcla y empaque propios del en vivo. Se levanta con `python video/sala.py subir` (crea las llaves). Guía: LEEME.md
 #
-# Hacia afuera solo sale la sala; redis y la mezcla no tienen puerto.
+# Hacia afuera solo salen la sala y los archivos que se ven. Redis, la mezcla y la entrada de la señal no tienen puerto.
 name: clover-video
 
 x-comun: &comun
@@ -9,6 +9,42 @@ x-comun: &comun
   logging:
     options: { max-size: 10m, max-file: "2" }
 
+x-empaque: &empaque
+  image: clover-video-empaque:local
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+  volumes: [video:/datos]
+
+x-mezcla: &mezcla
+  <<: *comun
+  image: livekit/egress:v1.16.0
+  depends_on: { redis: { condition: service_healthy } }
+  mem_limit: ${CLOVER_MEZCLA_MEMORIA:-1500m} # sin Chrome usa 0,4 GB; con Chrome, 0,9
+  cpus: 4
+  cpu_shares: 4096 # primero ella: si le falta procesador manda la señal rota; si le falta al empaque, solo se demora
+  shm_size: 1g
+  stop_grace_period: 20s
+  environment:
+    EGRESS_CONFIG_BODY: |
+      api_key: ${CLOVER_SALA_LLAVE:?falta}
+      api_secret: ${CLOVER_SALA_SECRETO:?falta}
+      ws_url: ws://sala:7880
+      redis: { address: "redis:6379" }
+      # Una a la vez en cada contenedor. Sin sitio, responde que no.
+      cpu_cost: { room_composite_cpu_cost: 2.5 }
+      # Armar la imagen sin Chrome ahorra procesador. Los hilos, los que tiene.
+      enable_template_sdk: ${CLOVER_MEZCLA_SIN_CHROME:-true}
+      video_encoder_threads: 4
+      logging: { level: ${CLOVER_MEZCLA_REGISTRO:-info} }
+      # Lo que la mezcla guarda antes de soltar. De fábrica: 2s, 2.75s y 3s.
+      latency:
+        jitter_buffer_latency: ${CLOVER_MEZCLA_RED:-2s}
+        audio_mixer_latency: ${CLOVER_MEZCLA_AUDIO:-2750ms}
+        pipeline_latency: ${CLOVER_MEZCLA_TODO:-3s}
+
 services:
   redis:
     <<: *comun
@@ -16,6 +52,7 @@ services:
     command: [redis-server, --save, "", --appendonly, "no"]
     mem_limit: 128m
     cpus: 0.25
+    tmpfs: [/data]
     healthcheck:
       test: [CMD, redis-cli, ping]
       interval: 3s
@@ -42,19 +79,30 @@ services:
         # Solo la API crea salas: un permiso viejo no abre otra.
         room: { auto_create: false }
 
-  mezcla:
-    <<: *comun
-    image: livekit/egress:v1.16.0
-    depends_on: { redis: { condition: service_healthy } }
-    mem_limit: 3g
-    cpus: 4
-    shm_size: 1g
-    stop_grace_period: 20s
+  # Una por destino, cada una en su contenedor: si una se daña, la otra sigue. La API pide dos y cada una toma una.
+  mezcla: *mezcla
+
+  mezcla2: *mezcla
+
+  empaque:
+    <<: [*comun, *empaque]
+    build: ./empaque
+    mem_limit: 1g
+    cpus: 2
+    cpu_shares: 512
+    ports: ["127.0.0.1:8090:8090"] # solo para la API
     environment:
-      EGRESS_CONFIG_BODY: |
-        api_key: ${CLOVER_SALA_LLAVE:?falta}
-        api_secret: ${CLOVER_SALA_SECRETO:?falta}
-        ws_url: ws://sala:7880
-        redis: { address: "redis:6379" }
-        # Una a la vez en este computador. Sin sitio, responde que no y la API busca la de repuesto.
-        cpu_cost: { room_composite_cpu_cost: 2.5 }
+      CLOVER_VIDEO_LLAVE: ${CLOVER_VIDEO_LLAVE:?falta}
+      CLOVER_VIDEO_PUBLICA: http://${CLOVER_SALA_IP:-127.0.0.1}:8091
+      CLOVER_VIDEO_CUPO: ${CLOVER_VIDEO_CUPO:-1}
+
+  archivos: # hace de almacén y de red: sigue sirviendo aunque el empaque se apague
+    <<: [*comun, *empaque]
+    command: [empaque.archivos]
+    pull_policy: never # la construye el empaque
+    mem_limit: 128m
+    cpus: 0.5
+    ports: ["${CLOVER_SALA_IP:-127.0.0.1}:8091:8091"]
+
+volumes:
+  video:

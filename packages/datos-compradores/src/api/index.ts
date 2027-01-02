@@ -46,6 +46,7 @@ import type {
   PreferenciasNotificacion,
   ResultadoPago,
   ResultadoSorteo,
+  Rifa,
   ReclamoCuenta,
   ArchivoDescargado,
   DocumentoDescarga,
@@ -65,6 +66,7 @@ import {
   type ClaveOperacion,
   type ConteosEnVivo,
   type CuentaSalida,
+  type FichaSalida,
   type NumerosRifa,
   type Operaciones,
   type RegistroJugador,
@@ -640,16 +642,17 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     nueva.then(olvidar, olvidar);
     return nueva;
   }
+  /** Lo recordado y lo que viene en camino ya es de antes. */
+  const olvidarTodo = () => {
+    enCamino.clear();
+    memoria.olvidar();
+  };
   async function cambiar(salir: () => Salida): Salida {
-    const cortar = () => {
-      enCamino.clear();
-      memoria.olvidar();
-    };
-    cortar();
+    olvidarTodo();
     try {
       return await salir();
     } finally {
-      cortar();
+      olvidarTodo();
     }
   }
 
@@ -824,6 +827,13 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     const rifa = M.rifaDe(ficha, resultado, catalogo, base);
     const rifador = M.rifadorDe(ficha.rifador, ficha.rifador_id, base);
     return { rifa, rifador };
+  }
+
+  /** La ficha que viene en la página del en vivo. De una ya sorteada falta el resultado: esa se pide completa. */
+  async function fichaDelVivo(ficha: unknown): Promise<Rifa | undefined> {
+    const f = ficha as FichaSalida | null | undefined;
+    if (!f || M.estadoRifaDe(f.estado) === 'sorteada') return undefined;
+    return M.rifaDe(f, undefined, await catalogoOpcional(), base);
   }
 
   /** Recuerda las fichas pedidas durante una misma llamada (p. ej. varios boletos de una rifa). */
@@ -1043,7 +1053,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     for (let vez = 1; ; vez++) {
       const r = await llamar('GET /reservas/{reserva_id}/resultado', { ruta: { reserva_id: id }, encabezados: tokenDe(id) });
       const resultado = M.resultadoPagoDe(r, referencia);
-      if (resultado) return resultado;
+      if (resultado) {
+        // El pago se resolvió por fuera (pasarela o banco): los conteos de hace unos segundos ya no son.
+        olvidarTodo();
+        return resultado;
+      }
       if (r.url_banco) alBanco?.(r.url_banco);
       if (Date.now() >= limite) {
         // El dominio no tiene «confirmando tu pago»: se avisa con el texto de la API (ver BRECHAS-api.md).
@@ -1341,7 +1355,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
     referenciaDe,
     usarIdioma: (i) => (idioma = i),
   };
-  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta), ...crearVivo({ ...contextoCuenta, pedirPublico }) };
+  const cuentaComunidad = { ...crearCuentaComunidad(contextoCuenta), ...crearControl(contextoCuenta), ...crearVivo({ ...contextoCuenta, pedirPublico, fichaDe: fichaDelVivo }) };
 
   // ---- Documentos -----------------------------------------------------------------------------
 
@@ -1399,6 +1413,11 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioApi {
       exigirSesion();
       const archivo = await subirArchivo('identidad', foto, `rostro-${paso}.jpg`);
       return pruebaVidaDe(await llamar('POST /identidad/rostro/{prueba_id}/pasos', { ruta: { prueba_id: id }, cuerpo: { paso, archivo } }));
+    },
+
+    async selfieHecha() {
+      exigirSesion();
+      return (await llamar('GET /identidad/avance')).selfie ?? null;
     },
 
     async municipioPorUbicacion(ubicacion) {

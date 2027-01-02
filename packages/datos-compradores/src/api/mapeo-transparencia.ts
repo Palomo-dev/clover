@@ -340,7 +340,7 @@ function momentoDe(x: unknown, estado: EstadoSorteoAleatorio): MomentoSorteo {
   return 'antes';
 }
 
-function transmisionDe(x: unknown, enlacePagina: string | undefined): TransmisionSorteo | undefined {
+function transmisionDe(x: unknown): TransmisionSorteo | undefined {
   const t = obj(x);
   if (Object.keys(t).length === 0) return undefined;
   const estadoCrudo = texto(t.estado);
@@ -352,14 +352,16 @@ function transmisionDe(x: unknown, enlacePagina: string | undefined): Transmisio
         : 'programada';
   const portada = obj(t.portada);
   const grabacion = obj(t.grabacion);
+  // Una red sale solo con su enlace de verdad: sin él, el botón llevaría a Clover otra vez.
   const redes = lista(t.destinos)
     .map(obj)
     .filter((d) => d.clave === 'youtube' || d.clave === 'facebook')
     .map((d) => ({
       red: d.clave as 'youtube' | 'facebook',
       nombre: texto(d.nombre) ?? (d.clave === 'youtube' ? 'YouTube' : 'Facebook'),
-      enlace: texto(d.enlace) ?? texto(d.url) ?? enlacePagina ?? '',
-    }));
+      enlace: texto(d.enlace) ?? texto(d.url) ?? '',
+    }))
+    .filter((d) => /^https:\/\//.test(d.enlace));
   return limpio({
     transmite: 'clover' as const,
     estado,
@@ -384,7 +386,9 @@ function transmisionDe(x: unknown, enlacePagina: string | undefined): Transmisio
         ? {
             titulo: 'La transmisión se cortó un momento',
             texto:
-              'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.',
+              redes.length > 0
+                ? 'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo o en las redes.'
+                : 'El sorteo sigue igual: el número no sale del video. Si la imagen no vuelve, mira el paso a paso aquí abajo.',
           }
         : undefined,
     dondeVerlo: redes.length > 0 ? 'Aquí en Clover y al mismo tiempo en estas redes. Es la misma señal.' : 'Aquí en Clover.',
@@ -573,7 +577,7 @@ export function sorteoDe(json: unknown, prueba?: unknown): SorteoRifa {
           fecha: texto(i.fecha) ?? texto(i.programado_para) ?? '',
         }),
       ),
-    transmision: tipo === 'numero_aleatorio' ? transmisionDe(r.transmision, texto(r.enlace)) : undefined,
+    transmision: tipo === 'numero_aleatorio' ? transmisionDe(r.transmision) : undefined,
     detallesTecnicos: Object.keys(datos).length > 0 ? detallesDe(datos, cifras, ganador, lista(p.comprobarlo).map((x) => texto(x) ?? '').filter(Boolean)) : undefined,
     tusBoletos: lista(r.tus_boletos).map((x) => textoNumero(Number(x), cifrasBoleto)),
     falla: texto(s.falla),

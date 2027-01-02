@@ -2,7 +2,7 @@
  * Perfil público (R19): la ficha que ven los compradores, con los botones apagados, y las ciudades del formulario.
  * Es la misma pieza que el perfil del rifador en la app de compradores.
  */
-import { InsigniaVerificado, LineaResponsable, SelloGarantias } from "@clover/ui-movil";
+import { InsigniaVerificado, LineaResponsable, SelloGarantias, textoPorcentaje } from "@clover/ui-movil";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { Pressable, VistaConEtiqueta } from "@clover/ui-movil";
@@ -127,11 +127,10 @@ export function VistaPreviaPerfil({
         <Seccion titulo="Rifas activas">
           <Grupo>
             {activas.map((r, i) => {
-              const vendido = Math.round((r.vendidos / r.boletos) * 100);
               return (
                 <FilaRifa key={r.id} titulo={r.titulo} detalle={`${formatearPesos(r.precio)} · Sorteo ${formatearFecha(r.fechaSorteo)}`} premio={r.premio} tono="pino" linea={i > 0}>
                   <View style={{ marginTop: espacio[2] }}>
-                    <Progreso valor={vendido} fina etiqueta={`${vendido} % vendido`} />
+                    <Progreso valor={(r.vendidos * 100) / r.boletos} fina etiqueta={`${textoPorcentaje(r.vendidos, r.boletos)} vendido`} />
                   </View>
                   <SelloGarantias transparente nivel={r.autorizacion ? "cinco" : "verificada"} resolucion={r.autorizacion} style={{ marginTop: espacio[1] }} />
                 </FilaRifa>

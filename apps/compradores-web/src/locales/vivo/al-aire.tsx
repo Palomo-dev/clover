@@ -27,10 +27,10 @@ function Senal({ ahora, ficha, pagina, silencio }: { ahora: PulsoAlAire; ficha: 
   const [vertical, setVertical] = useState(true);
   const volviendo = ahora.estado === 'reconectando';
   const montado = Boolean(ahora.video) && (ahora.llegaVideo || volviendo);
-  usePresencia(pagina.rifa.id, montado, presenciaVivo);
+  usePresencia(pagina.rifa.id, montado, presenciaVivo, ahora.unoDe);
   return (
     <div className={`cv-senal${vertical ? '' : ' is-horizontal'}`}>
-      {montado && ahora.video && <VideoEnVivo fuente={ahora.video} silencio={silencio} alCambiar={setSeVe} alMedir={setVertical} className="cv-senal__video" etiqueta={`En vivo de ${pagina.rifador.nombre}`} />}
+      {montado && ahora.video && <VideoEnVivo fuente={ahora.video} respaldo={ahora.videoRespaldo} propio={ahora.videoPropio} sinSenal={ahora.sinSenal} silencio={silencio} alCambiar={setSeVe} alMedir={setVertical} className="cv-senal__video" etiqueta={`En vivo de ${pagina.rifador.nombre}`} />}
       {(!seVe || !ahora.llegaVideo || volviendo) && (
         <div className="cv-senal__tapa">
           <FotoVivo rifa={pagina.rifa} ficha={ficha} />
@@ -63,10 +63,10 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
     texto: `${rifa.nombre}, en vivo con ${rifador.nombre} en Clover:`,
   });
 
-  // Sin cuenta, a quién sigue está en este navegador y lo sabe el perfil del rifador.
-  const perfil = useConsulta((r) => r.rifador(rifador.id), [rifador.id], { activa: !mio });
+  // Sin cuenta, a quién sigue está en este navegador: llega con la página, o lo sabe el perfil del rifador.
+  const perfil = useConsulta((r) => r.rifador(rifador.id), [rifador.id], { activa: !mio && !pagina.mioPendiente && pagina.loSigo === undefined });
   const [siguiendo, setSiguiendo] = useState<boolean | null>(null);
-  const sigue = siguiendo ?? mio?.sigue ?? perfil.datos?.loSigo ?? false;
+  const sigue = siguiendo ?? mio?.sigue ?? pagina.loSigo ?? perfil.datos?.loSigo ?? false;
   const seguir = async () => {
     setSiguiendo(!sigue);
     try {
@@ -89,7 +89,7 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
   const motivo = useMotivoSinCompra(rifa, ficha, ahora.disponibles);
   const comprar = motivo ? (
     <span className="cv-sin-compra">{motivo}</span>
-  ) : ficha ? (
+  ) : vivo.verRifa !== 'si' ? null : ficha ? (
     <button type="button" className="cl-btn cl-btn--compra" onClick={() => abrir('elegir')}>
       Elegir boleto
     </button>

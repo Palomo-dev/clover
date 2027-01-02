@@ -56,11 +56,6 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Crea el secreto de las llaves de Mux, para transmitir los sorteos (se llena a mano).
-  UsaLiveKit:
-    Type: String
-    Default: "no"
-    AllowedValues: ["si", "no"]
-    Description: Crea el secreto de las llaves de LiveKit, para el en vivo de los rifadores (se llena a mano).
   UsaMensajes:
     Type: String
     Default: "no"
@@ -77,7 +72,6 @@ Conditions:
   ConResend: !Equals [!Ref ProveedorCorreo, resend]
   ConAsistente: !Equals [!Ref UsaAsistente, "si"]
   ConMux: !Equals [!Ref UsaMux, "si"]
-  ConLiveKit: !Equals [!Ref UsaLiveKit, "si"]
   ConMensajes: !Equals [!Ref UsaMensajes, "si"]
   ConWompi: !Equals [!Ref UsaWompi, "si"]
   ConAvisosWeb: !Equals [!Ref UsaAvisosWeb, "si"]
@@ -302,13 +296,6 @@ Resources:
       Name: clover/mux
       Description: Llaves de Mux y claves de YouTube y Facebook - llenarlas en la consola
       SecretString: '{"token_id":"","token_secreto":"","secreto_avisos":"","youtube":"","facebook":""}'
-  SecretoLiveKit:
-    Type: AWS::SecretsManager::Secret
-    Condition: ConLiveKit
-    Properties:
-      Name: clover/livekit
-      Description: Llaves de LiveKit - llenarlas en la consola
-      SecretString: '{"url":"","api_key":"","api_secret":""}'
   # Los tres nombres tienen que existir siempre. El que no se use se deja vacio.
   # Si cambia, cada navegador tiene que volver a entrar para recibir avisos. 43 letras y numeros son 32 bytes en base64.
   SecretoAvisosWeb:
@@ -550,10 +537,6 @@ Outputs:
     Condition: ConMux
     Value: !Ref SecretoMux
     Export: { Name: clover-secreto-mux }
-  SecretoLiveKitArn:
-    Condition: ConLiveKit
-    Value: !Ref SecretoLiveKit
-    Export: { Name: clover-secreto-livekit }
   SecretoAvisosWebArn:
     Condition: ConAvisosWeb
     Value: !Ref SecretoAvisosWeb
@@ -566,4 +549,5 @@ Outputs:
   RolEjecucionArn: { Value: !GetAtt RolEjecucion.Arn, Export: { Name: clover-rol-ejecucion } }
   RolTareaApiArn: { Value: !GetAtt RolTareaApi.Arn, Export: { Name: clover-rol-tarea-api } }
   RolTareaWebArn: { Value: !GetAtt RolTareaWeb.Arn, Export: { Name: clover-rol-tarea-web } }
+  NombresInternosId: { Value: !Ref NombresInternos, Export: { Name: clover-nombres-internos } }
   NombreApiArn: { Value: !GetAtt NombreApi.Arn, Export: { Name: clover-nombre-api } }

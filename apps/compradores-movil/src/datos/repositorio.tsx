@@ -108,30 +108,42 @@ export function useCarga<T>(cargar: (repo: RepositorioCompradores) => Promise<T>
     };
   }, []);
 
+  /* Cada pedido lleva su turno: una respuesta vieja que llega tarde no tapa la nueva. */
+  const turno = useRef({ pedido: 0, puesto: 0 });
+  const entra = useCallback((mio: number) => {
+    if (!vivo.current || mio <= turno.current.puesto) return false;
+    turno.current.puesto = mio;
+    return true;
+  }, []);
+
   const ejecutar = useCallback(
     async (silencioso: boolean) => {
+      const mio = ++turno.current.pedido;
       repo.olvidar?.();
       if (!silencioso) setEstado({ estado: "cargando" });
       try {
         const datos = await cargarRef.current(repo);
-        if (vivo.current) setEstado({ estado: "listo", datos });
+        if (entra(mio)) setEstado({ estado: "listo", datos });
       } catch (error) {
         if (__DEV__) console.warn("Clover · falló una carga de datos:", error);
-        if (vivo.current) setEstado({ estado: "error", error });
+        if (entra(mio)) setEstado({ estado: "error", error });
       }
     },
-    [repo],
+    [repo, entra],
   );
 
   /* El estado inicial ya es «cargando»: la primera carga y las de cambio de deps no lo vuelven a poner. */
   useEffect(() => {
     let vigente = true;
+    /* Con otros datos que pedir, lo que venía en camino ya no sirve. */
+    turno.current.puesto = turno.current.pedido;
+    const mio = ++turno.current.pedido;
     cargarRef
       .current(repo)
-      .then((datos) => vigente && setEstado({ estado: "listo", datos }))
+      .then((datos) => vigente && entra(mio) && setEstado({ estado: "listo", datos }))
       .catch((error: unknown) => {
         if (__DEV__) console.warn("Clover · falló una carga de datos:", error);
-        if (vigente) setEstado({ estado: "error", error });
+        if (vigente && entra(mio)) setEstado({ estado: "error", error });
       });
     return () => {
       vigente = false;
@@ -149,13 +161,14 @@ export function useCarga<T>(cargar: (repo: RepositorioCompradores) => Promise<T>
 
   /** Vuelve a pedir sin que se note: al regresar a la pantalla. Si falla, queda lo que ya se veía. */
   const refrescar = useCallback(async () => {
+    const mio = ++turno.current.pedido;
     try {
       const datos = await cargarRef.current(repo);
-      if (vivo.current) setEstado({ estado: "listo", datos });
+      if (entra(mio)) setEstado({ estado: "listo", datos });
     } catch (error) {
-      if (vivo.current) setEstado((e) => (e.estado === "listo" ? e : { estado: "error", error }));
+      if (vivo.current && mio > turno.current.puesto) setEstado((e) => (e.estado === "listo" ? e : { estado: "error", error }));
     }
-  }, [repo]);
+  }, [repo, entra]);
 
   /** Cambia los datos en memoria sin volver a pedirlos (p. ej. tras seguir o guardar). */
   const actualizar = useCallback((f: (d: T) => T) => {

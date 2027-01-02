@@ -81,6 +81,9 @@ class Modulo:
     descripcion: str = ""
     # Rutas: se incluyen con el formato de error común. Prefijos sugeridos en docs/backend-modulos.md.
     routers: list[APIRouter] = field(default_factory=list)
+    # De esas, las que pide mucha gente a la vez: se incluyen antes que las de todos, porque la API busca la ruta de
+    # cada pedido una por una. Ninguna puede encajar con la dirección de otra (`tests/test_orden_de_rutas.py`).
+    de_primeras: list[APIRouter] = field(default_factory=list)
     # Permisos NUEVOS por rol (se SUMAN a la matriz de A11; no se quitan permisos de nadie).
     permisos: dict[str, list[str]] = field(default_factory=dict)
     # Listas de motivos nuevas: [{lista, codigo, texto, minimo_detalle, detalle_opcional, orden}]

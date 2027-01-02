@@ -20,6 +20,7 @@ import { boleto, cuando, fecha, fechaHora, NOMBRE_LOTERIA, pesos } from "@/local
 import { BarraDecision, BotonConCandado, BotonEnlace, EnlaceTexto } from "@/locales/marco";
 import { MiniPremio } from "@/locales/MiniPremio";
 import { ImagenesIdentidad, VisorComparar } from "@/locales/operacion/identidad";
+import { hrefDocumentoRifa, hrefGuardado } from "@/locales/servidor/enlaces";
 import { Etiq } from "@/locales/operacion/piezas";
 import { tienePermiso } from "@/reglas/permisos";
 import { DialogoDinero } from "../DialogoDinero";
@@ -140,6 +141,22 @@ function detalleDocumento(x: DocumentoEntrega): ReactNode {
   );
 }
 
+/** «Subida» y, si se puede abrir, «Ver»: quien cierra tiene que poder comprobar las firmas y la foto. */
+function estadoDocumento(d: TDetalle, x: DocumentoEntrega): ReactNode {
+  if (x.error) return "No abre";
+  if (!x.subido) return "Falta";
+  const href = x.tipo === "acta" ? x.archivo && hrefDocumentoRifa(d.rifa.id, x.archivo) + (d.cual ? `&premio=${encodeURIComponent(d.cual.id)}` : "") : hrefGuardado(x.archivo);
+  if (!href) return "Subida";
+  return (
+    <span className="pn-doc-estado">
+      Subida
+      <a className="cl-btn cl-btn--secundario cl-btn--compacto" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${NOMBRE_DOCUMENTO[x.tipo].que}`}>
+        Ver
+      </a>
+    </span>
+  );
+}
+
 function Documentos({ d }: { d: TDetalle }) {
   const plazo = d.plazoDeclaracion;
   const lista = (
@@ -149,7 +166,7 @@ function Documentos({ d }: { d: TDetalle }) {
         texto: NOMBRE_DOCUMENTO[x.tipo].nombre,
         detalle: detalleDocumento(x),
         estado: x.subido && !x.error ? "cumple" : "no-cumple",
-        dice: x.error ? "No abre" : x.subido ? "Subida" : "Falta",
+        dice: estadoDocumento(d, x),
       }))}
     />
   );

@@ -28,10 +28,15 @@ MODULO = Modulo(
     nombre="en_vivo",
     descripcion="El rifador en vivo con su premio: cámara, comentarios, compra y control desde el panel",
     routers=[rutas.publicas, rutas.comprador, rutas.rifador, rutas.panel],
+    de_primeras=[rutas.publicas, rutas.comprador],
     permisos=comun.PERMISOS,
     motivos=comun.MOTIVOS,
     parametros=comun.PARAMETROS,
-    trabajos={"vigilar_en_vivos": trabajos.vigilar, "guardar_en_vivos": trabajos.guardar_grabaciones},
+    trabajos={
+        "vigilar_en_vivos": trabajos.vigilar,
+        "guardar_en_vivos": trabajos.guardar_grabaciones,
+        "pulsos_en_vivo": trabajos.pulsos,
+    },
     al_iniciar=_al_iniciar,
     plan_contrato=_plan(),
 )
