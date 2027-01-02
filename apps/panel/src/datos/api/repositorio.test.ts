@@ -109,6 +109,7 @@ const parametros: C.ParametrosSalida = {
     { clave: "pasarela_pb", valor: 290, unidad: "pb", texto: "2,9 %", fuente: "supuesto", referencia: "", descripcion: "Costo de pasarela" },
     { clave: "umbral_doble_aprobacion", valor: 20_000_000, unidad: "pesos", texto: null, fuente: "supuesto", referencia: "", descripcion: "Umbral" },
   ],
+  medios_que_se_cobran: ["tarjeta", "pse"],
   tamanos_rifa: tamanos,
 };
 
