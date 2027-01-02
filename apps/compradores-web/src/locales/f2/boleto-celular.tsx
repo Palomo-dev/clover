@@ -8,6 +8,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
+  anchoAvance,
   avancePremio,
   fecha,
   fechaHora,
@@ -17,8 +18,8 @@ import {
   nombreLoteria,
   numeroBoleto,
   pesos,
-  porcentaje,
   premioRecibido,
+  textoPorcentaje,
   type BoletoConRifa,
   type EventoLinea,
   type Reclamo,
@@ -410,7 +411,6 @@ export function pasosDeLaRifa(d: {
   const r = rifa.resultado;
   const entregado = hecho('Entrega del premio');
   const vendidos = `${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`;
-  const pct = porcentaje(rifa.vendidos, rifa.cantidadBoletos);
   const lista: { titulo: string; hecho: boolean; texto: string; extra?: React.ReactNode }[] = [
     { titulo: 'Compra', hecho: true, texto: `Compraste el ${d.numero} el ${fecha(d.compradoEn)}.` },
     {
@@ -423,9 +423,9 @@ export function pasosDeLaRifa(d: {
             extra: (
               <span className="cb-avance">
                 <span aria-hidden="true">
-                  <i style={{ width: `${pct}%` }} />
+                  <i style={{ width: `${anchoAvance(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
                 </span>
-                <small>{pct} % vendido</small>
+                <small>{textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos)} vendido</small>
                 <small>{vendidos}</small>
               </span>
             ),

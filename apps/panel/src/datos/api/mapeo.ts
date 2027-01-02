@@ -1418,6 +1418,9 @@ export const TEXTO_ACCION_API: Record<string, string> = {
   "entrega.pausada": "Pausó la entrega",
   "entrega.reanudada": "Reanudó la entrega",
   "entrega.incumplimiento": "Abrió un caso por incumplimiento de la entrega",
+  "entrega.identidad_aprobada": "Verificó la identidad de quien ganó",
+  "entrega.identidad_en_revision": "Quien ganó mandó sus fotos para verificarse en la app",
+  "entrega.identidad_rechazada": "Pidió repetir una foto a quien ganó",
   "entrega.identidad_purgada": "Borró los datos de identidad del ganador (retención cumplida)",
 };
 

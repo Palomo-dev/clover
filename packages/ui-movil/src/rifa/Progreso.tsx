@@ -4,7 +4,7 @@ import { color, espacio, radio } from "@clover/tokens";
 import { Texto } from "../base/Texto";
 import { useNombreTema, useTema } from "../base/tema";
 import { useTraduccion } from "../base/traduccion";
-import { formatoMiles, porcentaje } from "../base/formato";
+import { anchoAvance, formatoMiles, porcentaje, textoPorcentaje } from "../base/formato";
 
 export interface ProgresoProps {
   vendidos: number;
@@ -30,6 +30,7 @@ export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos"
   const enTrebol = useNombreTema() === "trebol";
   const avance = enTrebol ? color.estructura : color.protagonista;
   const pct = porcentaje(vendidos, total);
+  const dicho = textoPorcentaje(vendidos, total);
   const derecha = texto ?? `${formatoMiles(vendidos)} de ${formatoMiles(total)}`;
   return (
     <VistaConEtiqueta
@@ -37,19 +38,19 @@ export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos"
       role="progressbar"
       accessible
       accessibilityLabel={t(etiqueta)}
-      accessibilityValue={{ min: 0, max: 100, now: pct, text: `${t(`${pct} % vendido`)}, ${t(derecha)}` }}
+      accessibilityValue={{ min: 0, max: 100, now: pct, text: `${t(`${dicho} vendido`)}, ${t(derecha)}` }}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
       style={[{ gap: 6 }, style]}
     >
       <View style={[estilos.riel, { height: fina ? 6 : 8, backgroundColor: enTrebol ? RIEL_SOBRE_TREBOL : tema.borde }]}>
-        <View style={[estilos.valor, { width: `${pct}%`, backgroundColor: avance }]} />
+        <View style={[estilos.valor, { width: `${anchoAvance(vendidos, total)}%`, backgroundColor: avance }]} />
       </View>
       <View style={estilos.texto}>
         <Texto nivel="metadato" mono tono="secundario">
           <Texto nivel="metadato" mono>
-            {`${pct} %`}
+            {dicho}
           </Texto>
           {" vendido"}
         </Texto>

@@ -109,6 +109,13 @@ describe("flujo 6 · pantallas", () => {
     expect(mockEmpujar).toHaveBeenCalledWith("/rifa/RF-00142/panel");
   });
 
+  it("con las primeras ventas Mis rifas dice «Menos del 1 %», no «0 %»", async () => {
+    const base = crearRepositorioEjemplo();
+    await montar(<MisRifas />, { ...base, listarRifas: async () => (await base.listarRifas()).map((r) => ({ ...r, vendidos: Math.min(r.vendidos, 4) })) });
+    expect((await screen.findAllByText("Menos del 1 %")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("0 %")).toBeNull();
+  });
+
   it("R14 pinta las ventas en vivo y cuándo cierran", async () => {
     mockParametros = { id: "RF-00142" };
     await montar(<Panel />);

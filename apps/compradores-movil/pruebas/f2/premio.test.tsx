@@ -164,6 +164,38 @@ describe("C13 · Verificación del ganador", () => {
     expect(enviarVerificacion).toHaveBeenCalledWith("b-0058", { cedula: [] }, { biometriaAutorizada: false });
   });
 
+  it("si cambió de «en persona» a la app, abre las fotos de una vez y al terminar vuelve a la entrega", async () => {
+    const enPersona: Reclamo = { ...base, modalidadIdentidad: "en_persona", identidadVista: false, enLaApp: "disponible" };
+    const enviarVerificacion = jest.fn(async () => ({ ...base, modalidadIdentidad: "proveedor", identidadVista: true }) as Reclamo);
+    parametros({ boletoId: "b-0058", cambiar: "1" });
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => enPersona, enviarVerificacion: enviarVerificacion as never })}>
+        <C13Verificacion />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Dos fotos de tu cédula y una selfie")).toBeTruthy();
+    await act(async () => {
+      for (const l of ["frente", "reverso", "selfie"] as const) guardarCaptura("b-0058", l, { uri: "file://x.jpg", ref: "ARC-X" });
+      autorizar("b-0058", true);
+    });
+    await fireEvent.press(screen.getByTestId("enviar"));
+    expect(await screen.findByText("Sí, eres tú")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Volver a la entrega"));
+    expect(routerMock().back).toHaveBeenCalledTimes(1);
+    expect(routerMock().push).not.toHaveBeenCalled();
+  });
+
+  it("en persona y con las fotos en revisión: lo dice, sin volver a pedirlas", async () => {
+    const enRevision: Reclamo = { ...base, modalidadIdentidad: "en_persona", identidadVista: false, enLaApp: "en_revision" };
+    parametros({ boletoId: "b-0058", cambiar: "1" });
+    await render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => enRevision })}>
+        <C13Verificacion />
+      </ProveedorDePrueba>,
+    );
+    expect(await screen.findByText("Recibimos tus fotos")).toBeTruthy();
+  });
+
   it("identidad ya verificada: «Coordinar la entrega»", async () => {
     await render(
       <ProveedorDePrueba repositorio={repoCon()}>
@@ -172,7 +204,9 @@ describe("C13 · Verificación del ganador", () => {
     );
     expect(await screen.findByText("Sí, eres tú")).toBeTruthy();
     await fireEvent.press(screen.getByText("Coordinar la entrega"));
-    expect(routerMock().replace).toHaveBeenCalledWith("/premio/b-0058/entrega");
+    // Cierra la verificación y sigue: con `replace`, atrás llevaba a Descubrir.
+    expect(routerMock().back).toHaveBeenCalledTimes(1);
+    expect(routerMock().push).toHaveBeenCalledWith("/premio/b-0058/entrega");
   });
 });
 
@@ -280,5 +314,30 @@ describe("C14 · Entrega del premio", () => {
     await fireEvent.press(await screen.findByText("Elegir un archivo"));
     expect(await screen.findByText("No pudimos leer la foto. Toma otra con buena luz.")).toBeTruthy();
     expect(subirDeclaracion).toHaveBeenCalledWith("b-0058", expect.objectContaining({ nombre: "firma.png", contenido: expect.objectContaining({ uri: "file:///firma.png", tipo: "image/png" }) }), undefined);
+  });
+});
+
+describe("C14 · quien escogió verificarse en persona", () => {
+  const enPersona: Reclamo = { ...base, modalidadIdentidad: "en_persona", identidadVista: false, enLaApp: "disponible" };
+  const abrir = (reclamo: Reclamo) =>
+    render(
+      <ProveedorDePrueba repositorio={repoCon({ reclamo: async () => reclamo })}>
+        <C14Entrega />
+      </ProveedorDePrueba>,
+    );
+
+  it("no dice que ya está verificada y deja hacerlo aquí mismo", async () => {
+    await abrir(enPersona);
+    expect(await screen.findByText("Muestras tu cédula al recibir")).toBeTruthy();
+    expect(screen.queryByText("Identidad verificada")).toBeNull();
+    expect(screen.getByLabelText("1 de 3 pasos")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Verificarme aquí mismo"));
+    expect(routerMock().push).toHaveBeenCalledWith({ pathname: "/verificacion/[boletoId]", params: { boletoId: "b-0058", cambiar: "1" } });
+  });
+
+  it("dice en qué van las fotos que mandó", async () => {
+    await abrir({ ...enPersona, enLaApp: "en_revision" });
+    expect(await screen.findByText("Estamos revisando tus fotos")).toBeTruthy();
+    expect(screen.queryByText("Verificarme aquí mismo")).toBeNull();
   });
 });

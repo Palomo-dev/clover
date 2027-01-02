@@ -16,7 +16,7 @@ export { estiloTexto, estiloDato, estiloFamilia, familiaPara, sinRecorte, type N
 export { CajaIcono, type CajaIconoProps } from "./CajaIcono";
 export { Giro, type GiroProps } from "./Giro";
 export { useReducirMovimiento } from "./movimiento";
-export { formatoMiles, porcentaje } from "./formato";
+export { anchoAvance, formatoMiles, porcentaje, textoPorcentaje } from "./formato";
 export { Boton, type BotonProps, type VarianteBoton } from "./Boton";
 export { BotonIcono, type BotonIconoProps, type VarianteBotonIcono } from "./BotonIcono";
 export { LineaPunteada } from "./LineaPunteada";

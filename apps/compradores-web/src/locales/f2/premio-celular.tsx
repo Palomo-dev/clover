@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { fecha, numeroBoleto, pesos, type PremioRifa, type Reclamo } from '@clover/datos-compradores';
+import { fecha, identidadEnPersona, numeroBoleto, pesos, type PremioRifa, type Reclamo } from '@clover/datos-compradores';
 import { Etiqueta, Icono, useIdioma } from '@clover/ui-web';
 import { DialogoPremio } from '@/locales/compra2026/combo';
 import { FotoDePremio } from '@/locales/compra2026/dibujos';
@@ -27,8 +27,10 @@ export function estadoPremio(reclamo: Reclamo, rifador: string, ahora: Date) {
   const franja = e ? minuscula(e.franja) : '';
 
   const uno = 'Verifica tu identidad';
-  const paso1: PasoAvance =
-    identidad === 'hecho'
+  const enPersona = identidadEnPersona(reclamo);
+  const paso1: PasoAvance = enPersona
+    ? { titulo: uno, estado: 'En persona', forma: 'disponible', texto: `${enPersona.texto}.` }
+    : identidad === 'hecho'
       ? { titulo: uno, estado: 'Hecho', forma: 'hecho' }
       : identidad === 'en_revision'
         ? { titulo: uno, estado: 'En revisión', forma: 'disponible', texto: 'Recibimos tus fotos. Te avisamos en menos de 24 horas.' }
@@ -90,6 +92,7 @@ export function PremioCelular({ datos, reclamo, ahora }: { datos: DatosPremio; r
   const base = `/boletos/${boleto.id}/premio`;
   const estado = estadoPremio(reclamo, rifador.nombre, ahora);
   const { combo } = reclamo;
+  const enPersona = identidadEnPersona(reclamo) !== undefined;
   const verificado = reclamo.pasos.identidad === 'hecho';
   // Un combo se entrega premio por premio: con la identidad lista, todo sigue en «Tus premios».
   const p = combo && !estado.vencido && verificado ? { ...estado, recibido: combo.entregados >= combo.total, accion: { texto: 'Ver mis premios', destino: 'entrega' as const } } : estado;
@@ -100,10 +103,10 @@ export function PremioCelular({ datos, reclamo, ahora }: { datos: DatosPremio; r
     : combo
       ? p.recibido
         ? [`Ya son tuyos los ${combo.total}`, `Guardamos las ${combo.total} actas en tu boleto.`]
-        : [`Son tuyos los ${combo.total}. Ahora reclámalos`, p.plazo ?? 'Ya verificamos tu identidad. Cada premio tiene su fecha y su acta.']
+        : [`Son tuyos los ${combo.total}. Ahora reclámalos`, p.plazo ?? (enPersona ? 'Cada premio tiene su fecha y su acta. Al recibir, muestra tu cédula original.' : 'Ya verificamos tu identidad. Cada premio tiene su fecha y su acta.')]
       : p.recibido && reclamo.entrega
         ? ['Ya es tuyo', `Entregado el ${fecha(reclamo.entrega.fecha)}. Guardamos el acta y tu declaración.`]
-        : ['Es tuyo. Ahora reclámalo', p.plazo ?? 'Ya verificamos tu identidad. Falta la entrega.'];
+        : ['Es tuyo. Ahora reclámalo', p.plazo ?? (enPersona ? 'Falta la entrega. Ese día muestras tu cédula original.' : 'Ya verificamos tu identidad. Falta la entrega.')];
   return (
     <>
       <Columna>

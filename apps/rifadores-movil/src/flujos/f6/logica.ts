@@ -171,9 +171,9 @@ export const TEXTO_ESTADO_PREMIO = { pendiente_por_reclamar: "Pendiente por recl
 
 // ---------------------------------------------------------------- Ventas y mapa
 
-/** Porcentaje vendido redondeado al entero (64 %). */
+/** Porcentaje vendido, entero y sin redondear hacia arriba, igual al que ve quien compra (64 %). */
 export function porcentajeVendido(vendidos: number, boletos: number): number {
-  return boletos > 0 ? Math.round((vendidos * 100) / boletos) : 0;
+  return boletos > 0 ? Math.floor((vendidos * 100) / boletos) : 0;
 }
 
 /**

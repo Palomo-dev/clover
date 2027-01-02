@@ -14,7 +14,7 @@ jest.mock("@/permisos/permisos", () => (jest.requireActual("../compra2026/ayuda"
 
 let mockVisor: { onCameraReady?: () => void; mirror?: boolean } = {};
 let mockTomadas = 0;
-const mockTomar = jest.fn(async () => ({ uri: `file:///rostro-${++mockTomadas}.jpg` }));
+const mockTomar = jest.fn(async (): Promise<{ uri: string }> => ({ uri: `file:///rostro-${++mockTomadas}.jpg` }));
 jest.mock("expo-camera", () => {
   const { forwardRef, useImperativeHandle } = jest.requireActual<Pick<typeof React, "forwardRef" | "useImperativeHandle">>("react");
   return {
@@ -73,7 +73,7 @@ it("hace los pasos, repite el que no salió y guarda la referencia de la selfie"
   });
   await empezar();
   expect(mockVisor.mirror).toBe(false);
-  expect(screen.getByText("Pon tu cara en el marco")).toBeTruthy();
+  expect(screen.getByText("Pon tu cara en el óvalo")).toBeTruthy();
   await pasar(2300);
   expect(screen.getByText("No te muevas")).toBeTruthy();
   expect(mockTomar).not.toHaveBeenCalled(); // la foto sale al terminar la cuenta
@@ -84,6 +84,8 @@ it("hace los pasos, repite el que no salió y guarda la referencia de la selfie"
   await pasar(4700);
   expect(screen.getByText("Gira un poco más")).toBeTruthy();
   await pasar(5600);
+  expect(screen.getByText("Foto 2 de 2")).toBeTruthy();
+  await pasar(1100);
   expect(screen.getByText("Ya tenemos tu selfie")).toBeTruthy();
   // Se ve la de frente, la que se guarda, y nada se manda hasta que la persona la acepta.
   expect(screen.getByLabelText("Tu selfie").props.source).toEqual({ uri: "file:///rostro-1.jpg" });
@@ -103,6 +105,56 @@ it("sin conexión se detiene y ofrece intentar otra vez", async () => {
   await pasar(4700);
   expect(screen.getByText("Intentar otra vez")).toBeTruthy();
   expect(screen.getByText("sin selfie")).toBeTruthy();
+});
+
+const tramos = () => screen.queryAllByTestId("tramo-listo", { includeHiddenElements: true }).length;
+
+it("si la respuesta de una foto se pierde, avisa, no se queda quieta y termina", async () => {
+  autorizar("b-0058", true);
+  let hechos = 0;
+  await pintar({
+    pasoPruebaVida: async (_id, paso) => {
+      if (PASOS.indexOf(paso) < hechos) throw new ErrorDatos("paso_no_disponible", "Ese no es el paso que sigue.", { codigoApi: "PASO_EQUIVOCADO", detalles: { siguiente: PASOS[hechos] } });
+      hechos += 1;
+      return hechos === 1 ? new Promise(() => undefined) : con(hechos);
+    },
+  });
+  await fireEvent(screen.getByTestId("zona-selfie", { includeHiddenElements: true }), "layout", { nativeEvent: { layout: { width: 375, height: 380 } } });
+  await empezar();
+  expect(tramos()).toBe(0);
+  await pasar(10_500);
+  expect(screen.getByText("Se está demorando un poco. Seguimos revisando")).toBeTruthy();
+  await pasar(5_000);
+  expect(tramos()).toBe(1);
+  await pasar(6_000);
+  expect(screen.getByText("Ya tenemos tu selfie")).toBeTruthy();
+  expect(screen.getByLabelText("Tu selfie").props.source).toEqual({ uri: "file:///rostro-1.jpg" });
+});
+
+it("si la cámara no devuelve la foto, la abre otra vez sin mover la caja y sigue", async () => {
+  autorizar("b-0058", true);
+  await pintar({ pasoPruebaVida: async (_id, paso) => con(PASOS.indexOf(paso) + 1) });
+  const caja = screen.getByTestId("caja-camara");
+  mockTomar.mockImplementationOnce(() => new Promise(() => undefined));
+  await empezar();
+  await pasar(11_700);
+  expect(screen.getByText("La cámara no respondió. La estamos abriendo otra vez")).toBeTruthy();
+  await act(async () => mockVisor.onCameraReady?.());
+  expect(screen.getByTestId("caja-camara")).toBe(caja);
+  await pasar(12_000);
+  expect(screen.getByText("Ya tenemos tu selfie")).toBeTruthy();
+});
+
+it("si la cámara nunca abre, lo dice y deja intentar otra vez", async () => {
+  autorizar("b-0058", true);
+  await pintar({});
+  await fireEvent.press(screen.getByText("Empezar"));
+  for (let i = 0; i < 3; i += 1) await pasar(6_100);
+  expect(screen.getByText("No pudimos abrir la cámara")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Intentar otra vez"));
+  await act(async () => mockVisor.onCameraReady?.());
+  await pasar(100);
+  expect(screen.getByText("Pon tu cara en el óvalo")).toBeTruthy();
 });
 
 it("sin la autorización no abre la cámara", async () => {

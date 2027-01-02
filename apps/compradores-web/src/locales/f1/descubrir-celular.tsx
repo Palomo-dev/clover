@@ -243,11 +243,11 @@ export function HojaMas({
     <Dialogo abierto alCerrar={alCerrar} titulo="Más">
       <div className="cw-grupoc">
         <FilaMas icono="rifas" titulo="Ver la rifa" href={`/rifas/${elemento.rifa.id}`} alPresionar={alCerrar} />
-        <FilaMas icono={pausado ? 'reproducir' : 'pausa'} titulo={pausado ? 'Reproducir' : 'Pausar'} detalle="También tocando el centro" flecha={false} alPresionar={y(alPausar)} />
+        <FilaMas icono={pausado ? 'reproducir' : 'pausa'} titulo={pausado ? 'Reproducir' : 'Pausar'} detalle="También con un toque" flecha={false} alPresionar={y(alPausar)} />
         <FilaMas
           icono="reloj"
           titulo="Velocidad"
-          detalle="También tocando la derecha"
+          detalle="Al doble: mantén la derecha"
           derecha={textoVelocidad(velocidad)}
           etiqueta={etiquetaVelocidad(velocidad)}
           alPresionar={alCambiarVelocidad}

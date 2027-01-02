@@ -92,6 +92,8 @@ IDENTIDAD_RESUELTA = {
     _E.CORRECCION_PEDIDA,
     _E.CERRADA,
 }
+# Ya reclamó y todavía nadie ha entregado: quien iba a mostrar la cédula en persona aún puede verificarse en la app.
+ANTES_DEL_ACTA = {_E.POR_COORDINAR, _E.PROPUESTA_RIFADOR, _E.PROPUESTA_GANADOR, _E.AGENDADA}
 
 
 class EstadoDeclaracion(StrEnum):

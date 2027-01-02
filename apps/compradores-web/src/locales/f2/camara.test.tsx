@@ -59,7 +59,7 @@ it('selfie: hace los movimientos que pide el servidor y entrega la selfie que é
   expect(screen.getByText('3')).toBeTruthy();
   await act(async () => vi.advanceTimersByTimeAsync(3700));
   expect(screen.getByText('Gira la cabeza a tu derecha')).toBeTruthy();
-  await act(async () => vi.advanceTimersByTimeAsync(4900));
+  await act(async () => vi.advanceTimersByTimeAsync(6000));
   expect(screen.getByText('Ya tenemos tu selfie')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Usar esta' }));
   expect(alCapturar).toHaveBeenCalledWith(expect.any(String), 'ARC-S');

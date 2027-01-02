@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { RepositorioCompradores } from '@clover/datos-compradores';
+import { DOBLE_TOQUE_MS, type RepositorioCompradores } from '@clover/datos-compradores';
 import { crearRepositorioEjemplo } from '@clover/datos-compradores/ejemplo';
 
 const h = vi.hoisted(() => ({
@@ -49,7 +49,7 @@ beforeEach(async () => {
   h.comprador = null;
   window.sessionStorage.clear();
   window.localStorage.clear();
-  window.localStorage.setItem('clover-f1-toques', 'true');
+  window.localStorage.setItem('clover-f1-toques-2', 'true');
   window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 767px'), media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
   vi.useFakeTimers();
 });
@@ -77,6 +77,7 @@ const pasar = (ms: number) =>
 const zonaVideo = () => screen.getByRole('region', { name: /^Video de la rifa/ });
 const info = () => document.querySelector('.cw-des__arriba') as HTMLElement;
 const anuncio = () => document.querySelector('.cw-des > [role="status"]')?.textContent?.trim();
+const senal = () => document.querySelector('.cw-des__senal')?.textContent;
 const pastilla = () => document.querySelector('.cw-des__rapido');
 
 /** El video mide 300 × 600: tercios en 0–100, 100–200 y 200–300. */
@@ -122,34 +123,118 @@ describe('C17 en celular · los toques de la app', () => {
     expect(fireEvent.touchEnd(zonaVideo())).toBe(false);
   });
 
-  it('la derecha va a 1,5×, a 2× y vuelve a normal; en pausa solo sigue', async () => {
+  it('la velocidad se escoge en «Más»: 1,5×, 2× y otra vez normal', async () => {
     await montarListo();
-    tocar(250);
+    fireEvent.click(screen.getByRole('button', { name: 'Más' }));
+    expect(screen.getByText('También con un toque')).toBeTruthy();
+    expect(screen.getByText('Al doble: mantén la derecha')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Velocidad normal. Cambiar a 1,5×' }));
     expect(pastilla()?.textContent).toBe('Más rápido · 1,5×');
     expect(anuncio()).toBe('Velocidad 1,5×');
-    tocar(250);
+    fireEvent.click(screen.getByRole('button', { name: 'Velocidad 1,5×. Cambiar a 2×' }));
     expect(pastilla()?.textContent).toBe('Más rápido · 2×');
-    tocar(250);
-    expect(pastilla()).toBeNull();
-    tocar(150);
-    tocar(250);
-    expect(enPausa()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Velocidad 2×. Volver a velocidad normal' }));
     expect(pastilla()).toBeNull();
   });
 
-  it('la izquierda vuelve cinco segundos, también en pausa', async () => {
+  it.each([['izquierda', 50], ['derecha', 250]])('un toque en la %s pausa o sigue cuando ya no puede venir el segundo', async (_, x) => {
     await montarListo();
-    pasar(8000);
+    tocar(x);
+    pasar(DOBLE_TOQUE_MS - 1);
+    expect(enPausa()).toBe(false);
+    pasar(1);
+    expect(enPausa()).toBe(true);
+    expect(anuncio()).toBe('En pausa');
+    tocar(x);
+    pasar(DOBLE_TOQUE_MS);
+    expect(enPausa()).toBe(false);
+    expect(senal()).toBeUndefined();
+    expect(pastilla()).toBeNull();
+  });
+
+  it('dos toques saltan cinco segundos y cada uno que sigue suma otros cinco, también en pausa', async () => {
+    await montarListo();
+    pasar(12_000);
     tocar(150);
     const antes = va();
     tocar(50);
-    expect(document.querySelector('.cw-des__senal')?.textContent).toBe('5 s atrás');
-    expect(va()).toBe(antes - 5);
-    expect(enPausa()).toBe(true);
-    pasar(800);
-    expect(document.querySelector('.cw-des__senal')).toBeNull();
+    expect(va()).toBe(antes);
     tocar(50);
-    expect(va()).toBe(0);
+    expect(senal()).toBe('5 s atrás');
+    expect(anuncio()).toBe('5 segundos atrás');
+    expect(va()).toBe(antes - 5);
+    tocar(50);
+    expect(senal()).toBe('10 s atrás');
+    expect(va()).toBe(antes - 10);
+    for (let i = 0; i < 4; i++) tocar(250);
+    expect(senal()).toBe('15 s adelante');
+    expect(document.querySelector('.cw-des__senal--adelante')).not.toBeNull();
+    expect(va()).toBe(antes + 5);
+    pasar(800);
+    expect(senal()).toBeUndefined();
+    expect(enPausa()).toBe(true);
+  });
+
+  it('tocar otra zona cumple el toque que esperaba y cuenta aparte', async () => {
+    await montarListo();
+    tocar(50);
+    tocar(150);
+    // Pausó y siguió.
+    expect(enPausa()).toBe(false);
+    tocar(50);
+    tocar(250);
+    expect(enPausa()).toBe(true);
+    pasar(DOBLE_TOQUE_MS);
+    expect(enPausa()).toBe(false);
+    expect(senal()).toBeUndefined();
+  });
+
+  it('un toque pendiente no pausa si empieza a mantener, a arrastrar la barra, a deslizar o cambia de video', async () => {
+    await montarListo();
+    tocar(250);
+    fireEvent.pointerDown(zonaVideo(), puntero(250));
+    pasar(MANTENER_MS);
+    expect(pastilla()?.textContent).toBe('Más rápido · 2×');
+    fireEvent.pointerUp(zonaVideo(), puntero(250));
+    tocar(250);
+    fireEvent.pointerDown(barra(), en(40));
+    fireEvent.pointerMove(barra(), en(100));
+    fireEvent.pointerUp(barra(), en(100));
+    tocar(250);
+    fireEvent.pointerDown(zonaVideo(), puntero(250));
+    fireEvent.pointerMove(zonaVideo(), { ...puntero(250), clientY: 280 });
+    fireEvent.pointerMove(zonaVideo(), { ...puntero(250), clientY: 300 });
+    fireEvent.pointerUp(zonaVideo(), puntero(250));
+    pasar(1000);
+    expect(enPausa()).toBe(false);
+    tocar(250);
+    fireEvent.click(screen.getByRole('button', { name: 'Video siguiente' }));
+    pasar(1000);
+    expect(h.replace).toHaveBeenCalled();
+    expect(enPausa()).toBe(false);
+  });
+
+  it('si venía saltando y pasa al siguiente, los toques de costado que sobran no lo pausan; el centro sí', async () => {
+    await montarListo();
+    const primero = zonaVideo().getAttribute('aria-label');
+    const total = barra().getAttribute('aria-valuemax');
+    for (let i = 0; i < 8; i++) tocar(250);
+    pasar(300);
+    expect(h.replace).toHaveBeenCalledTimes(1);
+    expect([zonaVideo().getAttribute('aria-label'), barra().getAttribute('aria-valuemax')]).not.toEqual([primero, total]);
+    medirVideo();
+    for (let i = 0; i < 3; i++) {
+      tocar(250);
+      pasar(DOBLE_TOQUE_MS + 120);
+      expect(enPausa()).toBe(false);
+    }
+    expect(senal()).toBeUndefined();
+    tocar(150);
+    expect(enPausa()).toBe(true);
+    pasar(700);
+    tocar(250);
+    pasar(DOBLE_TOQUE_MS);
+    expect(enPausa()).toBe(false);
   });
 
   it('mantener la izquierda va más lento y la derecha al doble, hasta soltar', async () => {
@@ -215,9 +300,14 @@ describe('C17 en celular · los toques de la app', () => {
   });
 
   it('la primera vez explica los toques con el video quieto, y no vuelve', async () => {
-    window.localStorage.removeItem('clover-f1-toques');
+    window.localStorage.removeItem('clover-f1-toques-2');
     const { unmount } = await montar();
     expect(screen.getByRole('heading', { name: 'Así manejas el video' })).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+      'Dos toques 5 s atrásMantén Más lento',
+      'Un toque Pausa o sigueEn cualquier parte',
+      'Dos toques 5 s adelanteMantén Al doble',
+    ]);
     pasar(3000);
     expect(va()).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));

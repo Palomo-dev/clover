@@ -307,6 +307,12 @@ describe('respaldo, sorteo y entrega', () => {
       ganadorEntrega: { verificacionIdentidad: 'verificada' },
       lineaGanador: [{ estado: 'hecho' }],
     });
+    // Muestra su cédula al recibir: ya se coordina, pero no se dice que esté verificada.
+    pendiente.verificacion_identidad_texto = 'Muestra su cédula el día de la entrega';
+    expect(await con({ nombre_completo: 'Laura Prueba', identidad_verificada_en: null, verificacion_en_persona: true })).toMatchObject({
+      ganadorEntrega: { nombreCompleto: 'Laura Prueba', verificacionIdentidad: 'verificada', verificacionTexto: 'Muestra su cédula el día de la entrega' },
+      lineaGanador: [{ estado: 'pendiente' }],
+    });
   });
   it('la declaración de quien ganó va por su referencia', async () => {
     const a = api({ ...comunes, 'PUT /rifador/rifas/RF-1/entrega/declaracion-ganador': leer('entrega') });

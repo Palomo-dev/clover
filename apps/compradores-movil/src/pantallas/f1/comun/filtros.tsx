@@ -3,7 +3,7 @@ import { cantidad, miles, type Loteria, type LugarVenta, type Rifa } from "@clov
 import { useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import type { Ciudad } from "@/estado/ciudad";
-import { Boton, Chip, FilaChips, Hoja, Texto } from "@/locales";
+import { Boton, Chip, FilaChips, Hoja, Interruptor, Texto } from "@/locales";
 import { espacio } from "@/tema";
 
 const PRECIOS = [
@@ -105,11 +105,13 @@ export function HojaFiltros({ visible, onCerrar, filtros, onAplicar, rifas, tama
           </Chip>
         ))}
       </GrupoFiltro>
-      <GrupoFiltro titulo="Compra mínima">
-        <Chip activo={borrador.sinMinimo} onPress={() => setBorrador((b) => ({ ...b, sinMinimo: !b.sinMinimo }))}>
-          Sin mínimo
-        </Chip>
-      </GrupoFiltro>
+      <Interruptor
+        nivel="h3"
+        etiqueta="Sin compra mínima"
+        detalle="Solo rifas que venden desde 1 boleto"
+        activo={borrador.sinMinimo}
+        onCambio={(si) => setBorrador((b) => ({ ...b, sinMinimo: si }))}
+      />
       <GrupoFiltro titulo="Fecha del sorteo">
         {FECHAS.map((f) => (
           <Chip key={f} activo={borrador.fecha === f} onPress={() => setBorrador((b) => ({ ...b, fecha: b.fecha === f ? null : f }))}>

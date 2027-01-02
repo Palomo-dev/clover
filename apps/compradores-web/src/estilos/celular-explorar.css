@@ -14,7 +14,7 @@
   /* ---- Descubrir ---- */
   .cw-des{width:100%;margin-bottom:calc(-1*var(--cw-abajo))}
   .cw-des,.cw-des__pantalla{touch-action:pinch-zoom}
-  .cw-des__pantalla{position:relative;height:calc(100dvh - var(--cw-cabeza));overflow:clip;background:#000}
+  .cw-des__pantalla{position:relative;height:calc(100dvh - var(--cw-cabeza));overflow:clip;background:#000;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
   .cw-des__pagina{position:absolute;inset:0;will-change:transform}
   .cw-des--celular .cw-des__video{position:absolute;inset:0;height:auto;touch-action:pinch-zoom}
   .cw-des--celular .cw-des__medio{border-radius:0;background:#000}
@@ -50,7 +50,7 @@
   .cw-des__pausa > span{padding:4px 12px;border-radius:999px;background:rgba(0,0,0,.52);color:#fff;font-family:var(--cl-familia-marca);font-size:.875rem;line-height:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
   .cw-des__senal{position:absolute;z-index:2;top:22.5%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:132px;height:35.5%;background:rgba(255,255,255,.2);color:#fff;font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.25rem;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
   .cw-des__senal--atras{left:0;border-radius:0 200px 200px 0}
-  .cw-des__senal--rapido{right:0;border-radius:200px 0 0 200px}
+  .cw-des__senal--adelante{right:0;border-radius:200px 0 0 200px}
   /* La barra de avance: se toca en 44 px aunque se vea delgada. */
   .cw-des--celular .cw-des__fijo{position:relative}
   .cw-des--celular .cw-des__fijo > .cw-des__avance{display:block}
@@ -75,6 +75,7 @@
   .cw-des__ayuda li svg{width:36px;height:36px}
   .cw-des__ayuda li p{font-size:.875rem;line-height:1.25rem;font-weight:500}
   .cw-des__ayuda li b{display:block;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;font-weight:800;letter-spacing:-.02em}
+  .cw-des__ayuda li small{font-size:.75rem;line-height:1rem;font-weight:500}
   .cw-des__ayuda button{min-width:180px;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:#fff;color:#000;font:inherit;font-family:var(--cl-familia-marca);font-weight:800;letter-spacing:-.02em;cursor:pointer}
   .cw-des__ayuda ~ .cw-des__encima::after{opacity:0}
   .cw-des__ayuda > p{margin-top:auto;font-family:var(--cl-familia-marca);font-size:.9375rem;line-height:1.25rem;font-weight:700}
@@ -252,6 +253,13 @@
   .ce-filtro{display:flex;flex-direction:column;gap:8px}
   .ce-filtro > div{display:flex;flex-wrap:wrap;gap:8px}
   .ce-filtros .cw-dialogo__cuerpo .ce-filtro > p{font-size:.75rem;line-height:1rem;font-weight:500;color:var(--cl-texto-terciario)}
+  /* Un filtro de sí o no: el interruptor a la derecha y toda la fila responde. */
+  .ce-filtro--interruptor{position:relative;display:grid;grid-template-columns:1fr auto;column-gap:12px;align-items:center;min-height:48px}
+  .ce-filtro--interruptor .cl-interruptor-fila{display:contents}
+  .ce-filtro--interruptor label{padding:0;font-family:var(--cl-familia-marca);font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em;font-weight:700}
+  .ce-filtro--interruptor label::after{content:"";position:absolute;inset:0}
+  .ce-filtro--interruptor .cl-interruptor{z-index:1;grid-area:1/2/3}
+  .ce-filtros .cw-dialogo__cuerpo .ce-filtro--interruptor > p{grid-area:2/1;font-size:.875rem;line-height:1.25rem;font-weight:500;color:var(--cl-texto-terciario)}
   .ce-filtros .cw-dialogo__pie{display:flex;flex-direction:row;gap:10px}
   .ce-filtros .cw-dialogo__pie > .cl-btn{flex:1;min-width:0;padding-inline:12px}
   .ce-filtros .cw-dialogo__pie > .cl-btn:last-child{flex:2}

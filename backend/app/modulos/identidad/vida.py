@@ -49,9 +49,9 @@ class MotivoRostro(StrEnum):
 
 
 _TEXTOS: dict[MotivoRostro, tuple[str, str]] = {
-    MotivoRostro.SIN_ROSTRO: ("No vemos tu rostro", "Ponlo dentro del marco, sin gafas oscuras, gorra ni tapabocas."),
+    MotivoRostro.SIN_ROSTRO: ("No vemos tu rostro", "Ponlo dentro del óvalo, sin gafas oscuras, gorra ni tapabocas."),
     MotivoRostro.VARIAS_PERSONAS: ("Vemos más de un rostro", "Busca un lugar donde solo salgas tú."),
-    MotivoRostro.LEJOS: ("Estás muy lejos", "Acerca el celular hasta que tu rostro llene el marco."),
+    MotivoRostro.LEJOS: ("Estás muy lejos", "Acerca el celular hasta que tu rostro llene el óvalo."),
     MotivoRostro.OSCURA: ("Hay muy poca luz", "Ponte frente a una ventana o una lámpara."),
     MotivoRostro.BORROSA: ("La foto salió movida", "Sostén el celular con firmeza un momento."),
     MotivoRostro.NO_DE_FRENTE: ("Mira de frente", "Mira directo a la cámara, sin girar la cabeza."),

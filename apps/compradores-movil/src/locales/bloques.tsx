@@ -138,10 +138,11 @@ export function Progreso({ valor, izquierda, derecha, fina, etiqueta }: { valor:
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={etiqueta ?? [izquierda, derecha].filter(Boolean).join(", ")}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(v) }}
+      accessibilityValue={{ min: 0, max: 100, now: Math.floor(v) }}
     >
       <View style={{ height: fina ? 6 : 8, borderRadius: radio.pildora, backgroundColor: tema.superficieHundida, overflow: "hidden" }}>
-        <View style={{ width: `${v}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: color.protagonista }} />
+        {/* Lo poco también se alcanza a ver. */}
+        <View style={{ width: `${v > 0 ? Math.max(2, v) : 0}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: color.protagonista }} />
       </View>
       {izquierda || derecha ? (
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: espacio[2] }}>

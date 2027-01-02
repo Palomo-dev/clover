@@ -10,16 +10,19 @@ export const formatearEntero = (n: number): string => {
   return signo + cifras.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 };
 
-/**
- * Porcentaje entero de vendidos. Solo muestra 100 cuando de verdad se vendió todo
- * (999 de 1.000 es 99 %, no 100 %).
- */
-export const porcentaje = (vendidos: number, total: number): number => {
-  if (total <= 0) return 0;
-  const valor = Math.round((Math.max(0, vendidos) / total) * 100);
-  if (valor >= 100 && vendidos < total) return 99;
-  return Math.min(100, valor);
+/** Porcentaje entero de vendidos, sin redondear hacia arriba, como en las apps: 999 de 1.000 es 99 %, nunca 100 %. */
+export const porcentaje = (vendidos: number, total: number): number =>
+  total > 0 ? Math.max(0, Math.min(100, Math.floor((vendidos * 100) / total))) : 0;
+
+/** «64 %». Con ventas que no llegan al 1 %, «Menos del 1 %»: nunca «0 %» si ya se vendió algo. */
+export const textoPorcentaje = (vendidos: number, total: number): string => {
+  const p = porcentaje(vendidos, total);
+  return p === 0 && vendidos > 0 && total > 0 ? "Menos del 1 %" : `${p} %`;
 };
+
+/** Ancho de la barra, en porcentaje: lo vendido, pero desde la primera venta se alcanza a ver. */
+export const anchoAvance = (vendidos: number, total: number): number =>
+  vendidos > 0 && total > 0 ? Math.max(2, porcentaje(vendidos, total)) : 0;
 
 /** Iniciales para el avatar: primeras letras de las dos primeras palabras con mayúscula («Motos del Valle S.A.S.» → «MV»). */
 export const iniciales = (nombre: string): string => {

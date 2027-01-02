@@ -36,6 +36,7 @@ from app.modulos.catalogo import servicio as catalogo
 from app.modulos.dinero_entrega import comun, por_premio, premio
 from app.modulos.dinero_entrega.comun import iso
 from app.modulos.dinero_entrega.modelos import (
+    ANTES_DEL_ACTA,
     IDENTIDAD_RESUELTA,
     MAQUINA_ENTREGA,
     MAQUINA_VERIFICACION,
@@ -388,13 +389,17 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
             f"El plazo para reclamar venció el {comun.fecha_txt(entrega.plazo_reclamo.date())}. "
             "Si crees que es un error, abre un reclamo.",
         )
-    if entrega.estado not in (E.IDENTIDAD_PENDIENTE, E.IDENTIDAD_RECHAZADA):
+    previa = _ultima_verificacion(db, entrega)
+    en_la_app = _en_la_app(db, entrega, previa)
+    if entrega.estado not in (E.IDENTIDAD_PENDIENTE, E.IDENTIDAD_RECHAZADA) and en_la_app in (None, "en_revision"):
         raise Conflicto(
             "VERIFICACION_NO_DISPONIBLE",
             "Tu identidad ya está en revisión o verificada. No hace falta enviarla de nuevo.",
             detalles={"estado": entrega.estado},
         )
     autoriza = bool(datos.get("biometria_autorizada"))
+    if not autoriza and en_la_app == "disponible":  # ya había escogido mostrar la cédula en persona
+        return reclamo(db, usuario, boleto_id)
     refs = {k: datos.get(k) for k in ("cedula_frente_ref", "cedula_reverso_ref", "selfie_ref")}
     intento = (
         db.scalar(
@@ -414,12 +419,12 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
             resuelta_en=ahora,
         )
         db.add(ver)
-        _reclamados(db, entrega, usuario, "en_persona", ahora)
+        if en_la_app is None:
+            _reclamados(db, entrega, usuario, "en_persona", ahora)
         db.commit()
         return reclamo(db, usuario, boleto_id)
 
     # Tras un rechazo se manda solo lo que hay que repetir; lo demás es lo del envío anterior.
-    previa = _ultima_verificacion(db, entrega)
     if previa is not None and previa.resultado == V.RECHAZADA:
         repetir = {f"{foto}_ref" for foto in _fotos_a_repetir(db, usuario, previa)}
         refs = {k: v or (None if k in repetir else getattr(previa, k)) for k, v in refs.items()}
@@ -478,6 +483,8 @@ def enviar_verificacion(db: Session, usuario: Usuario, boleto_id: uuid.UUID, dat
     db.add(ver)
     if resultado == V.APROBADA:
         _aprobar_identidad(db, entrega, usuario, "proveedor")
+    elif en_la_app is not None:  # la entrega sigue su curso: si las fotos no sirven, muestra la cédula ese día
+        _identidad_en_curso(db, entrega, usuario, resultado, {"intento": intento, "motivo": ver.motivo_codigo})
     elif resultado == V.EN_REVISION:
         for e in _hermanas(db, entrega):
             _cambiar(db, e, E.IDENTIDAD_EN_REVISION, usuario, {"intento": intento})
@@ -497,11 +504,62 @@ def _reclamados(db: Session, entrega: Entrega, actor: Any, modalidad: str, ahora
         _cambiar(db, e, E.POR_COORDINAR, actor, {"verificacion": modalidad})
 
 
+def _cedula_vista(db: Session, entrega: Entrega) -> bool:
+    """Quien entregó confirmó en el acta que vio la cédula original. Vale para todos los premios del boleto."""
+    ids = [e.id for e in _hermanas(db, entrega)]
+    return bool(db.scalar(select(exists().where(Acta.entrega_id.in_(ids), Acta.cedula_vista_en_persona.is_(True)))))
+
+
+def _identidad_vista(db: Session, entrega: Entrega) -> bool:
+    """Si alguien ya comprobó quién es. Con `en_persona`, nadie lo ha hecho hasta que hay acta."""
+    return entrega.identidad_verificada_en is not None or _cedula_vista(db, entrega)
+
+
+def _en_la_app(db: Session, entrega: Entrega, ver: VerificacionGanador | None) -> str | None:
+    """Quien escogió `en_persona` puede verificarse en la app mientras no le hayan entregado nada: `disponible`,
+    `en_revision` o `rechazada`. La fecha que acordó no se mueve. `None`: no le toca."""
+    if (
+        entrega.identidad_modalidad != "en_persona"
+        or entrega.estado not in ANTES_DEL_ACTA
+        or _identidad_vista(db, entrega)
+    ):
+        return None
+    resultado = ver.resultado if ver else None
+    return {V.EN_REVISION: "en_revision", V.RECHAZADA: "rechazada"}.get(resultado, "disponible")  # type: ignore[call-overload]
+
+
+def _identidad_en_curso(
+    db: Session, entrega: Entrega, actor: Any, resultado: V, datos: dict[str, Any] | None = None
+) -> None:
+    """El resultado de verificarse en la app con la entrega ya andando: queda en la historia y se avisa."""
+    rifa, ver = rifa_de(db, entrega), _ultima_verificacion(db, entrega)
+    auditoria.registrar(
+        db, f"entrega.identidad_{resultado}", "entrega", entrega.codigo, actor, {"rifa": rifa.codigo, **(datos or {})}
+    )
+    db.flush()
+    eventos.publicar(
+        db,
+        "entrega.identidad_en_curso",
+        {
+            "rifa_codigo": rifa.codigo,
+            "entrega": entrega.codigo,
+            "resultado": str(resultado),
+            "intento": ver.intento if ver else 0,
+        },
+    )
+
+
 def _aprobar_identidad(db: Session, entrega: Entrega, actor: Any, modalidad: str) -> None:
     ahora = reloj.ahora()
+    en_curso = entrega.estado in ANTES_DEL_ACTA
     for e in _hermanas(db, entrega):
         e.identidad_verificada_en = ahora
-    _reclamados(db, entrega, actor, modalidad, ahora)
+        if en_curso:
+            e.identidad_modalidad = modalidad
+    if en_curso:
+        _identidad_en_curso(db, entrega, actor, V.APROBADA, {"verificacion": modalidad})
+    else:
+        _reclamados(db, entrega, actor, modalidad, ahora)
     eventos.publicar(
         db, "entrega.ganador_verificado", {"rifa_codigo": rifa_de(db, entrega).codigo, "entrega": entrega.codigo}
     )
@@ -513,7 +571,8 @@ def decidir_verificacion(db: Session, actor: Usuario, codigo: str, datos: dict[s
     entrega = por_premio.activas(db, ciclo.obtener(db, codigo).id, bloquear=True)[0]
     if entrega.ganador_id == actor.id:
         raise SinPermiso("No puedes decidir tu propia verificación. Pásala a otra persona del equipo.")
-    if entrega.estado != E.IDENTIDAD_EN_REVISION:
+    en_curso = _en_la_app(db, entrega, _ultima_verificacion(db, entrega)) == "en_revision"
+    if entrega.estado != E.IDENTIDAD_EN_REVISION and not en_curso:
         raise Conflicto("VERIFICACION_NO_PENDIENTE", "La verificación de este ganador no está en revisión manual.")
     ver = db.scalar(
         select(VerificacionGanador)
@@ -537,7 +596,9 @@ def decidir_verificacion(db: Session, actor: Usuario, codigo: str, datos: dict[s
         MAQUINA_VERIFICACION.validar(ver.resultado, V.RECHAZADA)
         ver.resultado, ver.resuelta_en, ver.resuelta_por = V.RECHAZADA, ahora, actor.id
         ver.motivo_codigo, ver.foto_a_repetir, ver.nota = codigo_m, FOTO_POR_MOTIVO.get(codigo_m), detalle or nota
-        for e in _hermanas(db, entrega):
+        if en_curso:
+            _identidad_en_curso(db, entrega, actor, V.RECHAZADA, {"motivo": codigo_m})
+        for e in [] if en_curso else _hermanas(db, entrega):
             _cambiar(db, e, E.IDENTIDAD_RECHAZADA, actor, {"motivo": codigo_m})
     else:
         raise ErrorClover("DECISION_INVALIDA", "Elige aprobar o rechazar.", 422)
@@ -1940,6 +2001,8 @@ def reclamo(db: Session, usuario: Usuario, boleto_id: uuid.UUID, premio_id: uuid
             "modalidad": entrega.identidad_modalidad,
             "intentos": ver.intento if ver else 0,
             "rechazo": rechazo,
+            "verificada": _identidad_vista(db, entrega),
+            "en_la_app": _en_la_app(db, entrega, ver),
         },
         "entrega": _coordinacion(entrega, acta, "ganador"),
         "declaracion": {
@@ -2436,6 +2499,7 @@ def detalle_panel(db: Session, codigo: str, lector: Usuario, premio_id: uuid.UUI
         documentos.append(
             {"tipo": "tarjeta_propiedad", "referencia": acta.tarjeta_propiedad_ref, "subido": iso(acta.registrada_en)}
         )
+    por_decidir = entrega.estado == E.IDENTIDAD_EN_REVISION or _en_la_app(db, entrega, ver) == "en_revision"
     salida = {
         **base,
         "estado_interno": entrega.estado,
@@ -2512,11 +2576,11 @@ def detalle_panel(db: Session, codigo: str, lector: Usuario, premio_id: uuid.UUI
             "abrir_caso_incumplimiento": accion(entrega.estado not in ESTADOS_FINALES, "estado"),
             "escribir_al_rifador": accion(entrega.estado not in ESTADOS_FINALES, "estado"),
             "decidir_verificacion": True
-            if entrega.estado == E.IDENTIDAD_EN_REVISION
+            if por_decidir
             and entrega.ganador_id != lector.id
             and permisos.puede(db, lector, "perfiles.decidir")
             and not solo_lectura
-            else comun.bloqueo("estado" if entrega.estado != E.IDENTIDAD_EN_REVISION else "sin_permiso"),
+            else comun.bloqueo("sin_permiso" if por_decidir else "estado"),
         },
     }
     db.commit()

@@ -8,6 +8,22 @@ import type { SorteoRifa } from '../transparencia';
 import { fecha, fechaHora, hora, miles, partesColombia, pesos } from './formato';
 import { horaConSegundos } from './transparencia';
 
+// ---- Identidad de quien ganó -------------------------------------------------------------------
+
+/** Si alguien ya comprobó quién es. Con `en_persona` puede acordar la entrega, pero nadie ha visto su cédula. */
+export const identidadVista = (r: Reclamo): boolean => r.identidadVista ?? (r.pasos.identidad === 'hecho' && r.modalidadIdentidad !== 'en_persona');
+
+/** En qué va su verificación en la app: la de quien escogió hacerlo en persona no frena la entrega. */
+export const pasoIdentidad = (r: Reclamo): Reclamo['pasos']['identidad'] => (r.enLaApp === 'en_revision' ? 'en_revision' : r.enLaApp === 'rechazada' ? 'rechazado' : r.pasos.identidad);
+
+/** Lo que se dice mientras nadie ha visto su cédula, y el enlace para verificarse sin esperar a ese día. */
+export function identidadEnPersona(r: Reclamo): { texto: string; enlace?: string } | undefined {
+  if (r.pasos.identidad !== 'hecho' || identidadVista(r)) return undefined;
+  if (r.enLaApp === 'en_revision') return { texto: 'Estamos revisando tus fotos' };
+  if (r.enLaApp === 'rechazada') return { texto: 'Falta repetir una foto', enlace: 'Repetir la foto' };
+  return { texto: 'Muestras tu cédula al recibir', ...(r.enLaApp ? { enlace: 'Verificarme aquí mismo' } : {}) };
+}
+
 // ---- Dónde se vende ----------------------------------------------------------------------------
 
 const CORTOS: Record<string, string> = {

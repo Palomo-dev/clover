@@ -37,6 +37,17 @@ describe('cada foto se revisa apenas se toma', () => {
     expect(falloDeFoto(e).reinicia).toBe(true);
   });
 
+  it('si la foto ya le había llegado, dice en qué paso va; y la selfie terminada se puede pedir', async () => {
+    const { repo } = repoDePrueba({
+      'POST /archivos': { cuerpo: { referencia: 'ARC-2' } },
+      'POST /identidad/rostro/p1/pasos': { estado: 409, cuerpo: errorApi('PASO_EQUIVOCADO', 'Ese no es el paso que sigue.', { siguiente: 'izquierda' }) },
+      'GET /identidad/avance': { cuerpo: { frente: null, reverso: null, selfie: 'ARC-S' } },
+    });
+    const e = await repo.pasoPruebaVida('p1', 'frente', new Blob(['x'], { type: 'image/jpeg' })).catch((x: unknown) => x);
+    expect(falloDeFoto(e)).toMatchObject({ siguiente: 'izquierda', reinicia: true });
+    expect(await repo.selfieHecha()).toBe('ARC-S');
+  });
+
   it('sin conexión no le echa la culpa a la foto', () => {
     expect(falloDeFoto(new TypeError('Failed to fetch')).motivo).toBe('conexion');
   });

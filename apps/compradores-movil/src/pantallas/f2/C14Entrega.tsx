@@ -3,13 +3,14 @@
  * otra fecha), el acta, la declaración jurada (subida con expo-image-picker) y la confirmación
  * explícita de que se recibió el premio (diálogo + casilla; no se puede deshacer).
  */
-import { type Reclamo, diaMes, diaYMes, fecha, numeroBoleto, premioDeLaRifa, premioEnFrase, corto as enCorto } from "@clover/datos-compradores";
+import { type Reclamo, diaMes, diaYMes, fecha, identidadEnPersona, identidadVista, numeroBoleto, premioDeLaRifa, premioEnFrase, corto as enCorto } from "@clover/datos-compradores";
 import { Bloque } from "@clover/ui-movil";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useDocumento } from "@/datos/documentos";
 import { useCarga, useRepositorio } from "@/datos/repositorio";
+import { volverAlBoleto } from "@/navegacion/volver";
 import { useApp } from "@/estado/app";
 import {
   Aviso,
@@ -38,6 +39,7 @@ import {
   TituloGrande,
 } from "@/locales";
 import { espacio, esquina, margen } from "@/tema";
+import { useAlVolver } from "../cuenta/gustos-comun";
 import { FilaDeRifa, FotoRifa } from "../comun/rifa";
 import { Fallo } from "../cuenta/piezas";
 import { FilaPlazoVencido, escribirAClover, useChatRifador } from "../compra2026/caso-piezas";
@@ -85,7 +87,9 @@ export default function C14Entrega() {
   /* `null`: como está en Privacidad. */
   const [mostrar, setMostrar] = useState<boolean | null>(null);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(premio ? `/premio/${boletoId}/entrega` : `/premio/${boletoId}`));
+  const volver = () => volverAlBoleto(premio ? `/premio/${boletoId}/entrega` : `/premio/${boletoId}`);
+  /* Al volver de verificarse, el paso ya tiene que decirlo. */
+  useAlVolver(() => void carga.refrescar());
 
   if (carga.estado !== "listo") {
     return (
@@ -116,7 +120,9 @@ export default function C14Entrega() {
   if (reclamo.combo && !premio) return <EntregaCombo datos={{ ...carga.datos, reclamo: { ...reclamo, combo: reclamo.combo } }} cambiar={(r) => carga.actualizar((d) => ({ ...d, reclamo: r }))} />;
   if (reclamo.vivienda) return <EscrituraVivienda datos={{ ...carga.datos, reclamo: { ...reclamo, vivienda: reclamo.vivienda } }} />;
 
-  const hechos = [reclamo.pasos.identidad === "hecho", reclamo.pasos.entrega === "hecho", recibido || Boolean(e?.declaracionSubida)].filter(Boolean).length;
+  const vista = identidadVista(reclamo);
+  const enPersona = identidadEnPersona(reclamo);
+  const hechos = [vista, reclamo.pasos.entrega === "hecho", recibido || Boolean(e?.declaracionSubida)].filter(Boolean).length;
   const diaEntrega = e ? Date.parse(`${e.fecha.slice(0, 10)}T00:00:00-05:00`) : Infinity;
   const declaracion = Boolean(e?.declaracionSubida);
   const puedeConfirmar = acordada && declaracion && ahora.getTime() >= diaEntrega;
@@ -207,13 +213,20 @@ export default function C14Entrega() {
     <Tarjeta style={{ gap: espacio[3] }}>
       <Progreso valor={(hechos / 3) * 100} fina izquierda={`${hechos} de 3 pasos`} etiqueta={`${hechos} de 3 pasos`} />
       {[
-        { t: "Identidad verificada", h: reclamo.pasos.identidad === "hecho" },
+        { t: enPersona?.texto ?? "Identidad verificada", h: vista },
         { t: "Entrega acordada", h: reclamo.pasos.entrega === "hecho" },
         { t: "Declaración jurada", h: recibido || declaracion },
-      ].map((p) => (
-        <View key={p.t} style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }} accessible accessibilityLabel={`${p.t}, ${p.h ? "hecho" : "por hacer"}`}>
-          <Icono nombre={p.h ? "check-circulo" : "reloj"} tamano={20} />
-          <Texto tono={p.h ? "1" : "2"}>{p.t}</Texto>
+      ].map((p, i) => (
+        <View key={p.t}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: espacio[2] }} accessible accessibilityLabel={`${p.t}, ${p.h ? "hecho" : "por hacer"}`}>
+            <Icono nombre={p.h ? "check-circulo" : "reloj"} tamano={20} />
+            <Texto tono={p.h ? "1" : "2"}>{p.t}</Texto>
+          </View>
+          {i === 0 && enPersona?.enlace ? (
+            <View style={{ alignItems: "flex-start", paddingLeft: 20 + espacio[2] }}>
+              <Enlace onPress={() => router.push({ pathname: "/verificacion/[boletoId]", params: { boletoId, cambiar: "1" } })}>{enPersona.enlace}</Enlace>
+            </View>
+          ) : null}
         </View>
       ))}
     </Tarjeta>

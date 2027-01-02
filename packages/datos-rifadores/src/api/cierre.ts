@@ -158,7 +158,7 @@ export interface EntregaApi {
   estado_interno: string;
   vence: string | null;
   pide_codigo_verificacion: boolean;
-  ganador: { nombre_publico: string; numero: string; nombre_completo?: string | null; ciudad?: string | null; identidad_verificada_en?: string | null } | null;
+  ganador: { nombre_publico: string; numero: string; nombre_completo?: string | null; ciudad?: string | null; identidad_verificada_en?: string | null; verificacion_en_persona?: boolean } | null;
   coordinacion: {
     propuesta_por: string;
     fecha: string | null;
@@ -293,11 +293,13 @@ export function conIdentidad(r: ResultadoSorteo, e: EntregaApi | null): Resultad
   if (!nombre || !r.ganadorEntrega) return r;
   const cuando = instante(e.ganador?.identidad_verificada_en ?? null);
   const ciudad = e.ganador?.ciudad ?? r.ganadorEntrega.ciudad;
+  // Muestra su cédula el día de la entrega: se puede coordinar, pero nadie la ha visto. Lo dice el servidor.
+  const sinVer = e.ganador?.verificacion_en_persona === true && !cuando && r.ganadorEntrega.verificacionIdentidad !== 'verificada';
   return {
     ...r,
     ...(r.ganador ? { ganador: { ...r.ganador, nombre, ciudad, verificado: cuando?.slice(0, 10) ?? '' } } : {}),
-    ganadorEntrega: { ...r.ganadorEntrega, nombreCompleto: nombre, ciudad, verificacionIdentidad: 'verificada', verificacionTexto: 'Identidad verificada', ...(cuando ? { identidadVerificada: cuando } : {}) },
-    ...(r.lineaGanador ? { lineaGanador: r.lineaGanador.map((p) => ({ ...p, estado: 'hecho' as const, ...(cuando && p.paso === 'identidad_verificada' ? { fecha: cuando } : {}) })) } : {}),
+    ganadorEntrega: { ...r.ganadorEntrega, nombreCompleto: nombre, ciudad, verificacionIdentidad: 'verificada', verificacionTexto: sinVer ? r.ganadorEntrega.verificacionTexto : 'Identidad verificada', ...(cuando ? { identidadVerificada: cuando } : {}) },
+    ...(r.lineaGanador ? { lineaGanador: r.lineaGanador.map((p) => ({ ...p, ...(sinVer && p.paso === 'identidad_verificada' ? {} : { estado: 'hecho' as const }), ...(cuando && p.paso === 'identidad_verificada' ? { fecha: cuando } : {}) })) } : {}),
   };
 }
 

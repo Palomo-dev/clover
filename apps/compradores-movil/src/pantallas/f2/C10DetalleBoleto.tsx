@@ -2,7 +2,7 @@
  * C10 · Detalle de boleto: los boletos que tienes en la rifa (se deslizan o se eligen por su número), con su QR y su código, cómo va el sorteo, sus datos, cómo sale el ganador y la
  * historia de la rifa. «Verificar» abre C15 con el código puesto. Guardar en fotos, compartir y copiar van en «···».
  */
-import { type BoletoConRifa, type EventoLinea, type Reclamo, avancePremio, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, porcentaje, premioRecibido } from "@clover/datos-compradores";
+import { type BoletoConRifa, type EventoLinea, type Reclamo, avancePremio, esCombo, fecha, fechaHora, hora, miles, nivelDe, nombreLoteria, numeroBoleto, pesos, premioRecibido, textoPorcentaje } from "@clover/datos-compradores";
 import { Boleto, type EstadoBoleto, ModalCapa, useReducirMovimiento } from "@clover/ui-movil";
 import * as MediaLibrary from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
@@ -45,6 +45,7 @@ import { CambioDeFecha } from "../comun/cambio-fecha";
 import { AsiSaleElGanador, autorizacionDe, Enlaces } from "../comun/rifa";
 import { enlaceBoleto, QrEnlace } from "../compra2026/caso-piezas";
 import { RecordarEnBoleto } from "../compra2026/recordar";
+import { useAlVolver } from "../cuenta/gustos-comun";
 import { RegalosDeLaRifa } from "../cuenta/regalo-entradas";
 import { copiarTexto, FichaNumero } from "./comun/componentes";
 import { useAhora } from "./comun/estado";
@@ -82,6 +83,8 @@ export default function C10DetalleBoleto() {
     },
     [id],
   );
+  /* Si compró más de esta rifa y volvió, salen también los nuevos. */
+  useAlVolver(() => void carga.refrescar());
   const permisoFotos = usePermiso("guardarFotos");
   const capturas = useRef<Record<string, ComponentRef<typeof View> | null>>({});
   const carrusel = useRef<FlatList<BoletoConRifa>>(null);
@@ -133,7 +136,6 @@ export default function C10DetalleBoleto() {
   };
   const numero = numeroBoleto(boleto.numero, rifa.cifras);
   const cuenta = boleto.estado === "en_venta" || boleto.estado === "sorteo_pendiente" ? cuentaRegresiva(rifa, ahora) : null;
-  const pct = porcentaje(rifa.vendidos, rifa.cantidadBoletos);
   const ganadorNumero = rifa.resultado ? ganadorDe(rifa, rifa.resultado) : null;
   const mensaje = `Mi boleto ${numero} de la rifa ${rifa.nombre}. Verifícalo con el código ${boleto.codigo}.`;
 
@@ -228,7 +230,6 @@ export default function C10DetalleBoleto() {
     linea,
     plazo: reclamo?.plazo,
     ganadorNumero,
-    pct,
   });
 
   const combo = esCombo(rifa);
@@ -266,7 +267,7 @@ export default function C10DetalleBoleto() {
           <View style={{ gap: espacio[3] }}>
             <View style={{ marginHorizontal: -margen }} onLayout={(e) => setAncho(Math.round(e.nativeEvent.layout.width))}>
               <FlatList
-                key={ancho}
+                key={`${ancho}-${mios.length}`}
                 ref={carrusel}
                 testID="mis-boletos"
                 data={mios}
@@ -435,7 +436,6 @@ export function pasosLinea(d: {
   linea: EventoLinea[];
   plazo?: string;
   ganadorNumero: string | null;
-  pct: number;
 }): PasoVisual[] {
   const { rifa } = d;
   const hecho = (titulo: string) => d.linea.find((e) => e.titulo === titulo)?.hecho ?? false;
@@ -456,7 +456,7 @@ export function pasosLinea(d: {
           : `Ventas cerradas · ${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos.`,
       accion: !cierreHecho ? (
         <View style={{ marginTop: espacio[2] }}>
-          <Progreso valor={d.pct} fina izquierda={`${d.pct} % vendido`} derecha={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`} />
+          <Progreso valor={(rifa.vendidos * 100) / rifa.cantidadBoletos} fina izquierda={`${textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos)} vendido`} derecha={`${miles(rifa.vendidos)} de ${miles(rifa.cantidadBoletos)} vendidos`} />
         </View>
       ) : undefined,
     },

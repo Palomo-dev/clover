@@ -75,10 +75,6 @@ export function cifrasDe(r: RifaPasada, reglas: ReglasRifa): number {
   return r.cifras ?? buscarTamano(r.boletos, reglas.tamanos)?.cifras ?? 4;
 }
 
-export function porcentajeVendido(vendidos: number, boletos: number): number {
-  return boletos > 0 ? Math.round((vendidos * 100) / boletos) : 0;
-}
-
 /** «1.000 boletos a $ 80.000»; si el repositorio no da cantidad o precio, el texto de la API. */
 export function textoBoletos(r: RifaPasada): string {
   if (r.boletos > 0 && r.precio > 0) return `${formatearCantidad(r.boletos)} boletos a ${formatearPesos(r.precio)}`;

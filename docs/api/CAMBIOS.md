@@ -6,6 +6,17 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 01/01/2027 · De «en persona» a verificarse en la app (CM, CW, P)
+
+Sin migración. Aditivo.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `POST /premios/{boleto}/verificacion` | Quien había escogido mostrar la cédula en persona puede mandar sus fotos mientras no haya acta. La entrega no cambia de paso ni de fecha. Si no sirven, sigue en persona o lo intenta otra vez. Con `biometria_autorizada: false` otra vez, se queda en persona. |
+| `GET /premios/{boleto}` | `verificacion.verificada`: si alguien ya comprobó quién es. Con `modalidad: "en_persona"`, `pasos.identidad` dice `hecho` (ya puede acordar la entrega) pero `verificada` es `false` hasta que hay acta: no mostrar «Identidad verificada». `verificacion.en_la_app`: `disponible`, `en_revision` o `rechazada`; `null` si no le toca. |
+| `POST /admin/entregas/{rifa}/verificacion/decision` | También decide esas fotos, con la entrega ya andando. `acciones.decidir_verificacion` ya lo dice. |
+| Avisos | Con «en persona» ya no llega «Verificamos tu identidad»: se le recuerda llevar la cédula, y al rifador, que la va a ver ese día. |
+
 ## 01/01/2027 · Si el SMS con el código es rechazado, se dice (todas)
 
 Sin migración. Afecta `POST /acceso/codigos` y todo lo que manda un código por SMS.
