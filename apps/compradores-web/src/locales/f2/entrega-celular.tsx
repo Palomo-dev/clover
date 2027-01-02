@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ErrorDatos, fecha, numeroBoleto, partesColombia, type Reclamo, type Rifa } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, identidadEnPersona, identidadVista, numeroBoleto, partesColombia, type Reclamo, type Rifa } from '@clover/datos-compradores';
 import { Campo, Casilla, Entrada, Icono, useIdioma } from '@clover/ui-web';
 import { EnlaceDocumento } from '@/datos/documentos';
 import { useRepositorio } from '@/datos/proveedor';
@@ -135,6 +135,7 @@ export function EntregaCelular({ datos, control: c }: { datos: DatosPremio; cont
   // Sin fecha y sin poder proponerla: la entrega está en pausa, falta la identidad o Clover ya compró el premio.
   const enEspera = !e && reclamo.puedeProponer === false;
   const sinIdentidad = reclamo.pasos.identidad !== 'hecho';
+  const enPersona = identidadEnPersona(reclamo);
   const [titulo, detalle] = !e
     ? enEspera
       ? reclamo.pausada
@@ -150,7 +151,7 @@ export function EntregaCelular({ datos, control: c }: { datos: DatosPremio; cont
         : ['¿Te sirve esta fecha?', undefined];
   const dia = e ? partesColombia(e.fecha) : null;
   const pasos = [
-    ['Identidad verificada', !sinIdentidad],
+    [enPersona?.texto ?? 'Identidad verificada', identidadVista(reclamo)],
     ['Entrega acordada', reclamo.pasos.entrega === 'hecho'],
     ['Declaración jurada', declaracion],
   ] as const;
@@ -226,13 +227,14 @@ export function EntregaCelular({ datos, control: c }: { datos: DatosPremio; cont
           </span>
           <small aria-hidden="true">{t(`${hechos} de 3 pasos`)}</small>
           <ul>
-            {pasos.map(([texto, hecho]) => (
+            {pasos.map(([texto, hecho], i) => (
               <li key={texto} className={hecho ? undefined : 'is-pendiente'}>
                 <Icono nombre={hecho ? 'check-circulo' : 'reloj'} tamano={20} />
                 <span>
                   {t(texto)}
                   <span className="cl-oculto">{t(hecho ? ', hecho' : ', por hacer')}</span>
                 </span>
+                {i === 0 && enPersona?.enlace && <EnlaceCelular href={`/boletos/${boleto.id}/premio/identidad?cambiar=1`}>{enPersona.enlace}</EnlaceCelular>}
               </li>
             ))}
           </ul>

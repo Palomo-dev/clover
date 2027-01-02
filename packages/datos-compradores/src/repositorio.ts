@@ -600,6 +600,8 @@ export interface RepositorioCompradores extends MetodosRegalos, MetodosGustos, M
   empezarPruebaVida(): Promise<PruebaVida>;
   /** La foto de un paso, sin espejo. Si no se ve lo que se pidió, `rostro_no_sirve`. */
   pasoPruebaVida(id: string, paso: PasoVida, foto: ImagenDocumento): Promise<PruebaVida>;
+  /** La selfie de la última prueba terminada que todavía no se ha enviado, o null. */
+  selfieHecha(): Promise<string | null>;
   /** Municipio (con código DANE) más cercano a unas coordenadas, o null si está fuera de Colombia. */
   municipioPorUbicacion(ubicacion: Ubicacion): Promise<Municipio | null>;
   /** Municipio aproximado de la conexión, sin pedir permiso. Sirve para mirar, no para comprar. null si no se sabe. */

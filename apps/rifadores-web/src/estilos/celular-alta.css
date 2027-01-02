@@ -299,20 +299,15 @@
   .rw-alta-foco .rw-marco.is-mal .rw-cedula{opacity:.75}
   .rw-alta-foco .rw-marco .rw-cedula{background:var(--cl-color-neutro-200)}
   .rw-alta-foco .rw-marco video{position:fixed;z-index:-1;inset:0}
-  .rw-alta-foco .rw-ovalo{width:min(262px,72vw);aspect-ratio:262/336}
-  .rw-alta-foco .rw-ovalo__dentro{inset:4px;background:none}
-  .rw-alta-foco .rw-ovalo__fondo{stroke:rgba(255,255,255,.24)}
-  .rw-alta-foco .rw-ovalo__senal svg{padding:16px}
-  .rw-alta-palomita{width:96px;height:96px;fill:none;stroke:var(--cl-protagonista);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
   .rw-alta-foco .rw-foco__pie{position:relative;flex-wrap:nowrap;align-items:center;gap:10px;min-height:110px;padding:0 20px calc(34px + env(safe-area-inset-bottom))}
   .rw-alta-foco .rw-foco__pie .cl-btn{flex:1}
   .rw-alta-foco .cl-btn--secundario{background:var(--cl-superficie-elevada);color:var(--cl-texto);box-shadow:0 0 0 1px var(--cl-borde)}
   .rw-alta-foco .rw-obturador{width:76px;height:76px;border:4px solid #fff;background:radial-gradient(circle,#fff 29.5px,transparent 30px);box-shadow:none}
   .rw-alta-foco .rw-obturador.is-lista{background:radial-gradient(circle,var(--cl-protagonista) 29.5px,transparent 30px)}
   .rw-alta-fotos{position:absolute;left:20px;top:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:72px;min-height:48px;padding:0;border:0;background:none;color:#fff;font-family:inherit;font-size:.75rem;line-height:1rem;font-weight:600;cursor:pointer}
-  .rw-alta-sola{margin:0;text-align:center;font-size:.75rem;line-height:1rem;font-weight:600;color:rgba(255,255,255,.7)}
+  .rw-alta-selfie{overflow:hidden;background:#000}
+  .rw-alta-selfie .rw-foco__cabeza h1{margin:0;text-align:center;font-size:1.0625rem;line-height:1.375rem;letter-spacing:-.02em}
   .rw-alta-fallo{flex:1;display:flex;flex-direction:column}
-  .rw-alta-fallo .rw-ovalo{opacity:.75}
   .rw-alta-panel{padding:26px 20px calc(34px + env(safe-area-inset-bottom));border-radius:32px 32px 0 0;background:var(--cl-superficie-elevada);color:var(--cl-texto)}
   .rw-alta-panel__que{display:flex;gap:12px}
   .rw-alta-panel__que > .cl-icono{flex:none;color:var(--cl-alerta-texto)}

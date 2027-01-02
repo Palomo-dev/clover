@@ -6,7 +6,7 @@
  */
 import Link from 'next/link';
 import { useState } from 'react';
-import { avancePremio, cantidad, fecha, numeroBoleto, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
+import { avancePremio, cantidad, fecha, miles, numeroBoleto, type BoletoConRifa, type Reclamo } from '@clover/datos-compradores';
 import { CifraMonumental, Etiqueta, Icono, useIdioma } from '@clover/ui-web';
 import { BannerExcluido } from '@/locales/control/en-compra';
 import { FotoRifa } from '@/locales/kit/rifa';
@@ -171,6 +171,8 @@ function Ganado({ grupo }: { grupo: GrupoBoletos }) {
         </span>
         <CifraMonumental valor={numero} tamano="numero" />
         <strong>{rifa.nombre}</strong>
+        {/* Los otros números de esta rifa no se ven aquí: sin decirlo, el total de arriba no cuadra. */}
+        {grupo.items.length > 1 && <small>{t(`Jugaste con ${miles(grupo.items.length)} boletos`)}</small>}
       </Link>
       <Link className="cl-btn cl-btn--bloque" href={`/boletos/${boleto.id}/premio`}>
         {t(avance === 'por_reclamar' ? (combo ? 'Reclamar mis premios' : 'Reclamar mi premio') : combo ? 'Ver mis premios' : 'Ver mi premio')}

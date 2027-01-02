@@ -12,7 +12,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { destinoDelSalto, PRESENCIA_MS, sesionReproductor, type SaltoVideo } from "@clover/datos-compradores";
+import { destinoDelSalto, PRESENCIA_MS, SEGUIR_SALTANDO_MS, sesionReproductor, type SaltoVideo } from "@clover/datos-compradores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useALaVista } from "@/navegacion/aLaVista";
 import { Icono } from "../locales/Icono";
@@ -101,11 +101,15 @@ function Reproductor({ fuente, activo, pausado, silenciado, velocidad = 1, onPro
   useEffect(() => {
     dura.current = duracion;
   });
+  /* Recién movido, el reproductor puede seguir diciendo el segundo de antes: en varios saltos seguidos se perdería alguno. */
+  const llevado = useRef({ a: 0, cuando: 0 });
   // eslint-disable-next-line react-hooks/immutability
   useEffect(() => {
     if (!salto) return;
     const total = jugador.duration > 0 ? jugador.duration : dura.current;
-    const a = destinoDelSalto(salto, jugador.currentTime, total);
+    const reciente = Date.now() - llevado.current.cuando < SEGUIR_SALTANDO_MS;
+    const a = destinoDelSalto(salto, reciente ? llevado.current.a : jugador.currentTime, total);
+    llevado.current = { a, cuando: Date.now() };
     if ("fraccion" in salto) llamadas.current.onLlevado?.(a);
     // eslint-disable-next-line react-hooks/immutability
     jugador.currentTime = a;

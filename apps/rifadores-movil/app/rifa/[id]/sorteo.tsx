@@ -280,7 +280,7 @@ function SorteoResultado() {
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   <Icono nombre="check" tamano={20} color={claro.textoVerde} />
                   <Texto nivel="cuerpoFuerte" style={{ flex: 1 }}>
-                    {porCoordinar ? "Identidad verificada. Ya puedes coordinar la entrega." : "Identidad verificada."}
+                    {`${ge?.verificacionTexto || "Identidad verificada"}.${porCoordinar ? " Ya puedes coordinar la entrega." : ""}`}
                   </Texto>
                 </View>
               ) : null}

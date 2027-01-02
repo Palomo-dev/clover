@@ -295,9 +295,10 @@ export function Progreso({ valor, texto, fina, sobreTinta, etiqueta }: { valor: 
   const tema = useTema();
   const v = Math.max(0, Math.min(100, valor));
   return (
-    <VistaConEtiqueta style={{ gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={etiqueta ?? texto} accessibilityValue={{ min: 0, max: 100, now: Math.round(v) }}>
+    <VistaConEtiqueta style={{ gap: 6 }} accessible accessibilityRole="progressbar" accessibilityLabel={etiqueta ?? texto} accessibilityValue={{ min: 0, max: 100, now: Math.floor(v) }}>
       <View style={{ height: fina ? 6 : 8, borderRadius: radio.pildora, backgroundColor: sobreTinta ? "rgba(255,255,255,.16)" : tema.superficieHundida, overflow: "hidden" }}>
-        <View style={{ width: `${v}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: color.protagonista }} />
+        {/* Lo poco también se alcanza a ver. */}
+        <View style={{ width: `${v > 0 ? Math.max(2, v) : 0}%`, height: "100%", borderRadius: radio.pildora, backgroundColor: color.protagonista }} />
       </View>
       {texto ? (
         <Texto nivel="pie" tono={sobreTinta ? "sobreTinta2" : "secundario"}>

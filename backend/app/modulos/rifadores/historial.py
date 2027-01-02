@@ -151,6 +151,7 @@ def _documento(
     detalle: str | None,
     vence: date | None = None,
     rifa: Rifa | None = None,
+    archivo_ref: str | None = None,
 ) -> dict[str, Any]:
     return {
         "tipo": tipo,
@@ -163,7 +164,19 @@ def _documento(
         "detalle": detalle,
         "rifa_codigo": rifa.codigo if rifa else None,
         "rifa_nombre": rifa.nombre_premio if rifa else None,
+        "archivo_ref": archivo_ref,
     }
+
+
+def _suyo(db: Session, referencia: str | None, usuario_id: uuid.UUID) -> str | None:
+    """La referencia solo si es un archivo guardado de este rifador: la que él mismo puede bajar."""
+    if not referencia or not referencia.startswith("ARC-"):
+        return None
+    return db.scalar(
+        select(Archivo.referencia).where(
+            Archivo.referencia == referencia, Archivo.propietario_id == usuario_id, Archivo.eliminado_en.is_(None)
+        )
+    )
 
 
 def _fecha_archivo(db: Session, referencia: str | None, por_defecto: datetime | None) -> datetime | None:
@@ -199,6 +212,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
                 "verificado" if perfil.verificado else "en_revision",
                 fecha,
                 f"Subido {_fecha(fecha)}" if fecha else None,
+                archivo_ref=_suyo(db, perfil.certificado_camara_ref, perfil.usuario_id),
             )
             | {
                 "renovacion": {
@@ -246,6 +260,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
                 {"confirmada": "verificado", "devuelta": "rechazado"}.get(cuenta.estado, "en_revision"),
                 fecha,
                 f"Cuenta terminada en {cuenta.ultimos4}" + (f" · {_fecha(fecha)}" if fecha else ""),
+                archivo_ref=_suyo(db, cuenta.certificacion_ref, perfil.usuario_id),
             )
         )
 
@@ -273,6 +288,7 @@ def documentos(db: Session, usuario: Usuario) -> dict[str, Any]:
                 " · ".join(x for x in (r.nombre_premio, quien_emite) if x) or None,
                 r.poliza_vigente_hasta,
                 r,
+                _suyo(db, r.poliza_documento_ref, perfil.usuario_id),
             )
         )
     return {"items": salida, "total": len(salida)}

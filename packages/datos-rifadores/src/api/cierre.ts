@@ -158,7 +158,7 @@ export interface EntregaApi {
   estado_interno: string;
   vence: string | null;
   pide_codigo_verificacion: boolean;
-  ganador: { nombre_publico: string; numero: string; nombre_completo?: string | null; ciudad?: string | null; identidad_verificada_en?: string | null } | null;
+  ganador: { nombre_publico: string; numero: string; nombre_completo?: string | null; ciudad?: string | null; identidad_verificada_en?: string | null; verificacion_en_persona?: boolean } | null;
   coordinacion: {
     propuesta_por: string;
     fecha: string | null;
@@ -293,11 +293,13 @@ export function conIdentidad(r: ResultadoSorteo, e: EntregaApi | null): Resultad
   if (!nombre || !r.ganadorEntrega) return r;
   const cuando = instante(e.ganador?.identidad_verificada_en ?? null);
   const ciudad = e.ganador?.ciudad ?? r.ganadorEntrega.ciudad;
+  // Muestra su cédula el día de la entrega: se puede coordinar, pero nadie la ha visto. Lo dice el servidor.
+  const sinVer = e.ganador?.verificacion_en_persona === true && !cuando && r.ganadorEntrega.verificacionIdentidad !== 'verificada';
   return {
     ...r,
     ...(r.ganador ? { ganador: { ...r.ganador, nombre, ciudad, verificado: cuando?.slice(0, 10) ?? '' } } : {}),
-    ganadorEntrega: { ...r.ganadorEntrega, nombreCompleto: nombre, ciudad, verificacionIdentidad: 'verificada', verificacionTexto: 'Identidad verificada', ...(cuando ? { identidadVerificada: cuando } : {}) },
-    ...(r.lineaGanador ? { lineaGanador: r.lineaGanador.map((p) => ({ ...p, estado: 'hecho' as const, ...(cuando && p.paso === 'identidad_verificada' ? { fecha: cuando } : {}) })) } : {}),
+    ganadorEntrega: { ...r.ganadorEntrega, nombreCompleto: nombre, ciudad, verificacionIdentidad: 'verificada', verificacionTexto: sinVer ? r.ganadorEntrega.verificacionTexto : 'Identidad verificada', ...(cuando ? { identidadVerificada: cuando } : {}) },
+    ...(r.lineaGanador ? { lineaGanador: r.lineaGanador.map((p) => ({ ...p, ...(sinVer && p.paso === 'identidad_verificada' ? {} : { estado: 'hecho' as const }), ...(cuando && p.paso === 'identidad_verificada' ? { fecha: cuando } : {}) })) } : {}),
   };
 }
 
@@ -456,6 +458,7 @@ export function rutaDescarga(p: PedidoDescarga): string | null {
   if (p.clave === 'terminos') return '/legales/terminos.pdf';
   if (p.clave === 'terminos_rifadores') return '/legales/terminos-rifadores.pdf';
   if (p.clave === 'politica_datos') return '/legales/politica-datos.pdf';
+  if (p.clave === 'archivo') return p.archivo ? `/archivos/${encodeURIComponent(p.archivo)}/contenido` : null;
   if (p.clave === 'extracto') {
     const q = new URLSearchParams({ ...(p.desde ? { desde: p.desde } : {}), ...(p.hasta ? { hasta: p.hasta } : {}) }).toString();
     return `/rifador/extracto.${f}${q ? `?${q}` : ''}`;

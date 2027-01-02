@@ -4,7 +4,7 @@ import {
   miles,
   nombreLoteria,
   pesos,
-  porcentaje,
+  textoPorcentaje,
   temporizador,
   temporizadorHablado,
   VELOCIDAD_DOBLE,
@@ -36,7 +36,7 @@ export function disponiblesDe(rifa: Pick<Rifa, "cantidadBoletos" | "vendidos" | 
 
 /** «64 % vendido · 342 disponibles» */
 export function textoVendido(rifa: Rifa): string {
-  return `${porcentaje(rifa.vendidos, rifa.cantidadBoletos)} % vendido · ${miles(disponiblesDe(rifa))} disponibles`;
+  return `${textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos)} vendido · ${miles(disponiblesDe(rifa))} disponibles`;
 }
 
 /** «Mira esta rifa en Clover: Moto Yamaha MT-03 2027. Boleto: $ 80.000. Sorteo: 15/01/2027, Lotería de Medellín.» */
@@ -245,7 +245,7 @@ export function reproduce(activo: boolean, e: Pick<EstadoReproductor, "pausado" 
   return !(e.presionado && zona === "centro");
 }
 
-/** A qué velocidad va: la que eligió tocando, o la del costado que mantiene presionado. */
+/** A qué velocidad va: la que eligió en «Más», o la del costado que mantiene presionado. */
 export function velocidadDe(presionado: boolean, zona: Zona | null, elegida: VelocidadVideo = 1): number {
   if (!presionado || zona === "centro" || zona === null) return elegida;
   return zona === "derecha" ? VELOCIDAD_DOBLE : VELOCIDAD_LENTA;

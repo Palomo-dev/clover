@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { ErrorDatos, fecha, pesos, type BoletoConRifa, type Reclamo, type Rifa, type Rifador } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, identidadEnPersona, pesos, type BoletoConRifa, type Reclamo, type Rifa, type Rifador } from '@clover/datos-compradores';
 import { Etiqueta, InsigniaVerificado } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { Icono, Marco, Migas, Pagina } from '@/locales';
@@ -169,6 +169,7 @@ const APOYO_PASO = ['Tu cédula y una selfie', 'Fecha, hora y lugar', 'El día d
 /** Los tres pasos: los hechos con su fecha y el que toca en negro, con su botón. */
 export function PasosPremio({ reclamo, rifa, rifador, variante, accion }: { reclamo: Reclamo; rifa: Rifa; rifador: Rifador; variante: VariantePremio; accion: { texto: string; href: string } | null }) {
   const e = reclamo.entrega;
+  const enPersona = identidadEnPersona(reclamo);
   const hechos = [reclamo.pasos.identidad === 'hecho', reclamo.pasos.entrega === 'hecho', reclamo.pasos.declaracion === 'hecho'];
   const actual = hechos.indexOf(false);
   const cuando = [reclamo.fechas?.identidad, reclamo.fechas?.entrega ?? e?.confirmadaEn, reclamo.fechas?.declaracion];
@@ -192,15 +193,23 @@ export function PasosPremio({ reclamo, rifa, rifador, variante, accion }: { recl
         const dia = cuando[i];
         return (
           <li key={titulo} className={toca ? 'is-actual' : hecho ? 'is-hecho' : undefined} aria-current={toca ? 'step' : undefined}>
-            <Cuadro tono={toca || hecho ? 'trebol' : 'gris'}>{hecho ? <Icono nombre="check" /> : i + 1}</Cuadro>
+            <Cuadro tono={toca || hecho ? 'trebol' : 'gris'}>{hecho && !(i === 0 && enPersona) ? <Icono nombre="check" /> : i + 1}</Cuadro>
             <div className="cw-pasos-premio__texto">
               <h2>{titulo}</h2>
-              <p>{toca && apoyoActual ? apoyoActual : hecho && dia ? `${APOYO_PASO[i]} · ${fecha(dia)}` : APOYO_PASO[i]}</p>
+              <p>{i === 0 && enPersona ? `${enPersona.texto}.` : toca && apoyoActual ? apoyoActual : hecho && dia ? `${APOYO_PASO[i]} · ${fecha(dia)}` : APOYO_PASO[i]}</p>
             </div>
-            {hecho && (
-              <Etiqueta tono="exito" icono="check">
-                Listo
-              </Etiqueta>
+            {i === 0 && enPersona ? (
+              enPersona.enlace && (
+                <Link className="cw-enlace" href={`/boletos/${reclamo.boletoId}/premio/identidad?cambiar=1`}>
+                  {enPersona.enlace}
+                </Link>
+              )
+            ) : (
+              hecho && (
+                <Etiqueta tono="exito" icono="check">
+                  Listo
+                </Etiqueta>
+              )
             )}
             {toca && accion && (
               <Link className="cl-btn cl-btn--compra" href={accion.href}>

@@ -16,8 +16,9 @@
  *   se oculta a los 4 s; un toque en el video la muestra y otro la oculta; mover el ratón sobre el video la muestra.
  *   Nunca se ocultan la franja legal (nivel · +18 · Juega con responsabilidad), la barra de avance ni la compra.
  * - Mantener presionado el centro pausa; un costado, 2× (con la pastilla «2×»). Toque corto: información.
- * - En el celular los toques son los de la app (`./toques-celular`): el centro pausa o sigue, la derecha va más rápido,
- *   la izquierda vuelve 5 s (mantenida, 0,5×) y la barra de avance se arrastra para ir a cualquier parte.
+ * - En el celular los toques son los de la app (`./toques-celular`): uno en cualquier parte pausa o sigue; dos saltan 5 s,
+ *   a la izquierda atrás y a la derecha adelante, y cada toque más suma otros 5. Mantener la izquierda va a 0,5×.
+ *   La velocidad (1,5× y 2×) se escoge en «Más» y la barra de avance se arrastra para ir a cualquier parte.
  * - Teclado: Espacio pausa, ↑/↓ cambian de video, M silencia; pausar y la velocidad también están en «Más».
  * - Lector de pantalla: no se detecta de forma fiable en la web. Por eso, en cuanto se usa el teclado
  *   (cualquier tecla, incluido Tab) la información queda visible y no hay avance automático, hasta el
@@ -28,7 +29,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo, SEGUNDOS_ATRAS, SENAL_TOQUE_MS, siguienteVelocidad, textoVelocidad, VELOCIDAD_LENTA } from '@clover/datos-compradores';
+import { anchoAvance, contadorDeToques, diaMes, fecha, hora, miles, nombreLoteria, parteDelPremio, pesos, porcentaje, premioEnSegundo, SENAL_TOQUE_MS, siguienteVelocidad, textoPorcentaje, textoVelocidad, VELOCIDAD_LENTA } from '@clover/datos-compradores';
 import type { ElementoDescubrir, PremioRifa, PropuestaGusto, RespuestaNoInteresa, RespuestaPropuesta, SaltoVideo, VelocidadVideo } from '@clover/datos-compradores';
 import { Avatar, BotonIcono, Icono, InsigniaVerificado } from '@clover/ui-web';
 import type { NombreIcono } from '@clover/tokens/iconos';
@@ -124,8 +125,8 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
   /** En el celular: está moviendo la barra, o leyendo cómo se maneja el video la primera vez. */
   const [arrastrando, setArrastrando] = useState(false);
   const [ayudaPendiente, setAyudaPendiente] = useState(() => !memoria.toquesVistos());
-  /** «5 s atrás» o la velocidad nueva, un momento después de tocar un costado. */
-  const [senal, setSenal] = useState<{ lado: 'atras' | 'rapido' } | null>(null);
+  /** «5 s atrás» o «10 s adelante», un momento después de saltar. */
+  const [senal, setSenal] = useState<{ lado: 'atras' | 'adelante'; segundos: number } | null>(null);
   const pausado = pausaElegida || sostenido === 'pausa';
   const velocidad = sostenido === 'rapido' ? 2 : sostenido === 'lento' ? VELOCIDAD_LENTA : velocidadElegida;
   const [silencio, setSilencio] = useState(true);
@@ -276,12 +277,18 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     return () => window.clearTimeout(t);
   }, [puedeOcultar, interaccion]);
 
+  // Dos toques en zonas distintas pueden alternarla dos veces antes de volver a pintar.
+  const vaEnPausa = useRef(pausaElegida);
+  useLayoutEffect(() => {
+    vaEnPausa.current = pausaElegida;
+  });
   const alternarPausa = useCallback(() => {
-    const nuevo = !pausaElegida;
+    const nuevo = !vaEnPausa.current;
+    vaEnPausa.current = nuevo;
     setPausadoUsuario(nuevo);
     if (celular) setInfoVisible(true);
     setAnuncio((a) => ({ texto: nuevo ? 'En pausa' : 'Reproduciendo', n: a.n + 1 }));
-  }, [pausaElegida, celular]);
+  }, [celular]);
 
   const alternarVelocidad = () => {
     const nueva = celular ? siguienteVelocidad(velocidadElegida) : velocidadElegida === 1 ? 2 : 1;
@@ -338,18 +345,24 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     return () => document.removeEventListener('keydown', tecla);
   }, [ir, alternarPausa]);
 
+  /** Dos o más toques en un costado, solo en el celular. */
+  const saltar = (suma: number, total: number) => {
+    const lado = suma < 0 ? 'atras' : 'adelante';
+    mover({ suma });
+    setSenal({ lado, segundos: total });
+    anunciar(`${total} segundos ${lado === 'atras' ? 'atrás' : 'adelante'}`);
+  };
+  const [toques] = useState(() => contadorDeToques());
+  useEffect(() => toques.usar({ pausar: alternarPausa, saltar }));
+  // Al pasar a otro video, o al irse la pantalla.
+  useEffect(() => toques.cambiarVideo, [toques, idActual, celular]);
+
   const gestos = useGestosVideo({
+    alBajar: toques.bajar,
     alTocar: (zona: Zona) => {
       if (celular) {
         contarInteraccion();
-        if (zona === 'izquierda') {
-          mover({ suma: -SEGUNDOS_ATRAS });
-          setSenal({ lado: 'atras' });
-          anunciar(`${SEGUNDOS_ATRAS} segundos atrás`);
-        } else if (zona === 'derecha' && !pausaElegida) {
-          alternarVelocidad();
-          setSenal({ lado: 'rapido' });
-        } else alternarPausa();
+        toques.tocar(zona);
         return;
       }
       anclaRaton.current = null;
@@ -357,6 +370,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
       contarInteraccion();
     },
     alMantener: (zona: Zona) => {
+      toques.cancelar();
       // En pausa no hay qué acelerar ni qué detener.
       if (celular && pausaElegida) return;
       if (celular && zona === 'izquierda') {
@@ -581,7 +595,10 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
     hayAnterior: indice > 0,
     haySiguiente: Boolean(actual),
     sinMovimiento: reducirMovimiento,
-    alEmpezar: () => setSostenido(null),
+    alEmpezar: () => {
+      toques.cancelar();
+      setSostenido(null);
+    },
     alPasar: ir,
     alJalar: desdeElPrimero,
   });
@@ -659,7 +676,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                 <span>{`${duracion(avance * actual.video.duracion)} / ${duracion(actual.video.duracion)}`}</span>
               </div>
             )}
-            {senal && !limpio && <SenalToque lado={senal.lado} velocidad={velocidadElegida} />}
+            {senal && !limpio && <SenalToque {...senal} />}
             {pista && !pausado && !limpio && indice < 2 && <PistaDeslizar />}
           </div>
         ) : cargando ? (
@@ -686,6 +703,7 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                 dura={actual.video.duracion}
                 gruesa={pausado || ayuda}
                 alArrastrar={(si) => {
+                  toques.cancelar();
                   setArrastrando(si);
                   if (!si) setInfoVisible(true);
                   contarInteraccion();
@@ -1044,10 +1062,10 @@ function Videos({ municipio, sinCiudad }: { municipio?: string; sinCiudad: boole
                       aria-valuenow={porcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)}
                       aria-label={`${miles(actual.rifa.vendidos)} de ${miles(actual.rifa.cantidadBoletos)} boletos vendidos`}
                     >
-                      <span style={{ ['--valor' as string]: `${porcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)}%` }} />
+                      <span style={{ ['--valor' as string]: `${anchoAvance(actual.rifa.vendidos, actual.rifa.cantidadBoletos)}%` }} />
                     </div>
                     <p>
-                      <span>{porcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)} % vendido</span>
+                      <span>{textoPorcentaje(actual.rifa.vendidos, actual.rifa.cantidadBoletos)} vendido</span>
                       <span>{cerradas ? 'Ventas cerradas' : esCombo(actual.rifa) ? `Sortea el ${diaMes(actual.rifa.fechaSorteo)}` : `${miles(disponibles(actual.rifa))} disponibles`}</span>
                     </p>
                   </div>

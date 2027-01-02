@@ -3,6 +3,7 @@
  * ganador, garantías, premio, reglas y preguntas. La compra va en el dock. Variantes: ventas cerradas y sorteada.
  */
 import {
+  anchoAvance,
   conConteos,
   cuantosPremios,
   ErrorDatos,
@@ -19,6 +20,7 @@ import {
   pesos,
   porcentaje,
   seCompraDesde,
+  textoPorcentaje,
   ventasAbiertas,
   type Boleto,
   type Pregunta,
@@ -466,7 +468,7 @@ function Ficha() {
       ) : fuera && rifa.lugar && ciudad ? (
         <DockFuera lugar={rifa.lugar} ciudad={ciudad} />
       ) : abiertas ? (
-        <Dock total={minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto, rifa.moneda)}` : `${miles(libres)} disponibles`} detalle={minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `${pct} % vendido`}>
+        <Dock total={minimo > 1 ? `Desde ${pesos(rifa.pagoMinimo ?? minimo * rifa.precioBoleto, rifa.moneda)}` : `${miles(libres)} disponibles`} detalle={minimo > 1 ? `${minimo} boletos de ${pesos(rifa.precioBoleto, rifa.moneda)}` : `${textoPorcentaje(vendidos, rifa.cantidadBoletos)} vendido`}>
           <Boton variante="compra" iconoFinal={minimo > 1 ? undefined : "adelante"} onPress={() => router.push(`/numeros/${rifa.id}`)}>
             {combo && rifa.cantidadBoletos > 1000 ? "Elegir número" : "Elegir números"}
           </Boton>
@@ -531,6 +533,7 @@ function TarjetaValor({ rifa, libres, pct, rotulo, abiertas }: { rifa: Rifa; lib
   const { t } = useIdioma();
   const izquierda = `${miles(rifa.vendidos)} vendidos${abiertas && rifa.reservados > 0 ? ` · ${miles(rifa.reservados)} en reserva` : ""}`;
   const derecha = abiertas ? `${miles(libres)} disponibles` : "Ventas cerradas";
+  const vendido = textoPorcentaje(rifa.vendidos, rifa.cantidadBoletos);
   return (
     <Tarjeta style={{ gap: espacio[3] }}>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: espacio[3] }}>
@@ -540,11 +543,13 @@ function TarjetaValor({ rifa, libres, pct, rotulo, abiertas }: { rifa: Rifa; lib
           </Texto>
           <Texto nivel="h3">{pesos(rifa.valorPremio, rifa.moneda)}</Texto>
         </View>
-        <Texto importantForAccessibility="no" style={{ ...mono, fontSize: 24, lineHeight: 28, letterSpacing: -0.7 }}>{`${pct} %`}</Texto>
+        <Texto importantForAccessibility="no" style={{ ...mono, ...(pct === 0 && rifa.vendidos > 0 ? { fontSize: 17, lineHeight: 22, letterSpacing: -0.3 } : { fontSize: 24, lineHeight: 28, letterSpacing: -0.7 }) }}>
+          {vendido}
+        </Texto>
       </View>
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={`${t(`${pct} % vendido`)}. ${t(izquierda)}, ${t(derecha)}`} accessibilityValue={{ min: 0, max: 100, now: pct }} style={{ gap: espacio[2] }}>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`${t(`${vendido} vendido`)}. ${t(izquierda)}, ${t(derecha)}`} accessibilityValue={{ min: 0, max: 100, now: pct }} style={{ gap: espacio[2] }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: tema.borde }}>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: color.protagonista, width: `${pct}%` }} />
+          <View testID="avance" style={{ height: 6, borderRadius: 3, backgroundColor: color.protagonista, width: `${anchoAvance(rifa.vendidos, rifa.cantidadBoletos)}%` }} />
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: espacio[3] }}>
           <Texto nivel="datoPie">{izquierda}</Texto>

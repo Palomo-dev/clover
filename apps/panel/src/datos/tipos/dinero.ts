@@ -718,7 +718,7 @@ export interface FilaContracargo {
 }
 
 export interface DetalleContracargo extends FilaContracargo {
-  pago: { cuando: FechaHora; nominativoA: string; verificacionBanco: "aprobada" | "sin_verificacion" };
+  pago: { cuando: FechaHora; nominativoA: string; /** Solo si la pasarela lo dice: sin el dato va «—». */ verificacionBanco?: "aprobada" | "sin_verificacion" };
   motivoBanco: string;
   evidencias: Evidencia[];
   /** «Los cinco contracargos llegaron en 48 horas y están ligados a la alerta CS-0424». */
@@ -1489,6 +1489,8 @@ export interface ResumenFiscalizacion {
   rifasAutorizadas: number;
   ventas: Pesos;
   derechosPagados: Pesos;
+  /** Rifas con resultado confirmado; cada una tiene su acta. */
+  sorteosRealizados?: number;
 }
 
 export interface FilaFiscalRifa {
@@ -1573,6 +1575,8 @@ export interface ComprobanteFiscal {
   /** Sin fecha ni disponible: «Este comprobante todavía no existe. Aparece cuando se complete el paso.» */
   fecha?: Fecha;
   disponible: boolean;
+  /** Hay constancia (fecha, número) pero ningún archivo que bajar. */
+  sinArchivo?: true;
   paginas?: number;
   /** Línea Mono del visor: «Lotería de Medellín · 27/11/2026 23:00 · Premio mayor 5381 · Boleto ganador N.º 0381». */
   descripcion?: string;
@@ -1698,8 +1702,8 @@ export interface DetalleLote extends FilaLote {
   raiz: string;
   pasos: PasoLote[];
   calendarios: { respondieron: number; total: number };
-  /** Los boletos ya son válidos aunque falte el sello público (§7.1.5). */
-  boletosValidos: number;
+  /** Cuántos boletos trae el lote y cuántos pasaron la comprobación al abrirlo. Sin ella no se dice que son válidos. */
+  comprobados?: { boletos: number; validos: number };
   proximaRevision?: FechaHora;
   listaIntentos: IntentoLote[];
   /** Boletos del lote agrupados por rifa (solo en lotes pequeños o con falla). */
@@ -1835,14 +1839,15 @@ export interface FilaTransmision {
   rifa: RifaSorteo;
   horaAutorizada: FechaHora;
   alAire: { desde: FechaHora; hasta: FechaHora };
-  unicos: number;
+  /** Faltan si nadie contó a quienes la vieron. */
+  unicos?: number;
   fallas: { cantidad: number; segundos?: number };
 }
 
 export interface DetalleTransmision extends FilaTransmision {
   grabacion: { duracion: string; huella: string };
   destinos: string[];
-  pico: number;
+  pico?: number;
   dispositivos: { nombre: string; porcentaje: number }[];
   ubicaciones: { nombre: string; porcentaje: number }[];
   fallasLista: { cuando: FechaHora; texto: string }[];

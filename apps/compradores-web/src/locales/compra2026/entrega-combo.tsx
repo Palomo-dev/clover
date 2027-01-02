@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { ErrorDatos, fecha, pesos, type ComboReclamo, type PremioComboReclamo, type Reclamo, type RespaldoPremio } from '@clover/datos-compradores';
+import { ErrorDatos, fecha, identidadEnPersona, pesos, type ComboReclamo, type PremioComboReclamo, type Reclamo, type RespaldoPremio } from '@clover/datos-compradores';
 import { AreaTexto, Campo, Casilla, Entrada, Etiqueta } from '@clover/ui-web';
 import { useConsulta } from '@/datos/consulta';
 import { EnlaceDocumento } from '@/datos/documentos';
@@ -70,6 +70,7 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
   const caso = reclamado ? respaldos[reclamado.id]?.caso : undefined;
   const cerrar = () => setAbierto(null);
   const chat = `/mensajes/c-${rifador.id}`;
+  const enPersona = identidadEnPersona(datos.reclamo);
   const conCodigo = datos.reclamo.pasos.identidad === 'hecho' && pendientes.length > 0;
 
   const actas = (
@@ -262,6 +263,11 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
               <Fila icono="perfil" titulo="Primero verifica tu identidad" detalle="Desde ahí corre el plazo del rifador" href={`${base}/identidad`} />
             </Grupo>
           )}
+          {enPersona && (
+            <Grupo>
+              <Fila icono="cedula" titulo={enPersona.texto} detalle={enPersona.enlace} href={enPersona.enlace ? `${base}/identidad?cambiar=1` : undefined} />
+            </Grupo>
+          )}
           <ul className="ca-tarjeta cb-premios cb-premios--entrega">
             {combo.premios.map((p) => {
               const fila = filaDePremio(p, { responde, pedidoEl: respaldos[p.id]?.caso?.pedidoEn, conRespaldo: Boolean(respaldos[p.id]?.respaldo), hoy });
@@ -387,6 +393,21 @@ export function EntregaCombo({ datos }: { datos: DatosPremio }) {
               }
             >
               Primero verifica tu identidad. Desde ahí corre el plazo del rifador.
+            </Franja>
+          )}
+          {enPersona && (
+            <Franja
+              icono="cedula"
+              className="cw-caso__fallo"
+              accion={
+                enPersona.enlace && (
+                  <Link className="cw-enlace" href={`${base}/identidad?cambiar=1`}>
+                    {enPersona.enlace}
+                  </Link>
+                )
+              }
+            >
+              {enPersona.texto}.
             </Franja>
           )}
           <ul className="cw-entregas">

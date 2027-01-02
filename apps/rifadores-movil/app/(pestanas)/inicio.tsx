@@ -17,6 +17,7 @@ import {
   type ResumenInicio,
   type Rifa,
 } from "@clover/datos-rifadores";
+import { textoPorcentaje } from "@clover/ui-movil";
 import { router, useLocalSearchParams, useNavigation, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View, type ScrollViewInstance } from "react-native";
@@ -55,7 +56,7 @@ import { cambiarAlta, useAlta } from "@/flujos/f4/estado";
 import { HOY_ALTA, LINEA_VERIFICACION, MOTIVOS, motivoDe, RIFA_EN_REVISION } from "@/flujos/f4/historia";
 import { EN_CURSO, fechaSaludo, nombreSaludo, pasosDeRifas, textoCupo } from "@/flujos/f4/inicio";
 import { PedirNotificaciones } from "@/flujos/f4/notificaciones";
-import { porcentajeVendido, rutaDeRifa } from "@/flujos/f6/logica";
+import { rutaDeRifa } from "@/flujos/f6/logica";
 
 const VARIANTES = [
   "hoy",
@@ -557,7 +558,6 @@ function Cupo({ titulo, detalle, boton, onPress }: { titulo: string; detalle: st
 }
 
 function TarjetaRifa({ rifa, hoy }: { rifa: Rifa; hoy?: string }) {
-  const pct = porcentajeVendido(rifa.vendidos, rifa.boletos);
   const recaudo = formatearPesos(rifa.vendidos * rifa.precio);
   const vendidos = `${formatearCantidad(rifa.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
   const disponibles = `${formatearCantidad(disponiblesDe(rifa))} disponibles`;
@@ -591,11 +591,11 @@ function TarjetaRifa({ rifa, hoy }: { rifa: Rifa; hoy?: string }) {
             {recaudo}
           </Texto>
           <Texto nivel="h3" accessibilityRole="text">
-            {pct} %
+            {textoPorcentaje(rifa.vendidos, rifa.boletos)}
           </Texto>
         </View>
         <View style={{ marginTop: espacio[2] }}>
-          <Progreso valor={pct} />
+          <Progreso valor={(rifa.vendidos * 100) / rifa.boletos} />
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: espacio[3], marginTop: espacio[2] }}>
           <Texto nivel="pieFuerte" style={{ color: claro.texto }}>

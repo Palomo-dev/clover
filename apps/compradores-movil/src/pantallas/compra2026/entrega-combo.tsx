@@ -20,6 +20,7 @@ import {
   type Reclamo,
   type RespaldoPremio,
   type Rifa,
+  identidadEnPersona,
 } from "@clover/datos-compradores";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
@@ -65,6 +66,7 @@ export function EntregaCombo({ datos, cambiar }: { datos: DatosEntrega & { recla
   const abrirDocumento = useDocumento();
   const { boleto, rifa, reclamo } = datos;
   const { combo } = reclamo;
+  const enPersona = identidadEnPersona(reclamo);
   const hoy = useAhora(60_000);
   const premios = porFecha(combo.premios);
   const numero = numeroBoleto(boleto.numero, rifa.cifras);
@@ -334,6 +336,16 @@ export function EntregaCombo({ datos, cambiar }: { datos: DatosEntrega & { recla
       {reclamo.pasos.identidad !== "hecho" ? (
         <Grupo>
           <Fila icono="perfil" titulo="Primero verifica tu identidad" detalle="Desde ahí corre el plazo del rifador" onPress={() => router.push(`/verificacion/${boleto.id}`)} linea={false} />
+        </Grupo>
+      ) : enPersona ? (
+        <Grupo>
+          <Fila
+            icono="cedula"
+            titulo={enPersona.texto}
+            detalle={enPersona.enlace}
+            onPress={enPersona.enlace ? () => router.push({ pathname: "/verificacion/[boletoId]", params: { boletoId: boleto.id, cambiar: "1" } }) : undefined}
+            linea={false}
+          />
         </Grupo>
       ) : null}
       <View style={[{ paddingHorizontal: espacio[4], paddingVertical: espacio[2], backgroundColor: tema.superficieElevada }, esquina.tarjeta, sombra.tarjeta]}>

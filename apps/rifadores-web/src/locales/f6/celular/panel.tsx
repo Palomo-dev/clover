@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { calcularAdelanto, formatearCantidad, formatearFecha, formatearHora, formatearPesos, numeroBoleto, quienAutoriza, quienesCompran, textoLugar, type CompraMinima, type Conversacion, type Entrega, type Liquidacion, type ReglasRifa, type ResultadoSorteo, type ResumenVentas, type Rifa, type Rifador, type SelloBoletos, type TamanoRifa, type VivoDeRifa } from '@clover/datos-rifadores';
-import { Bloque, BotonIcono, Icono, useIdioma } from '@clover/ui-web';
+import { Bloque, BotonIcono, Icono, textoPorcentaje, useIdioma } from '@clover/ui-web';
 import { textoCerrada, type EtapaRifa } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { enMayuscula, nombreCorto } from '../../f5/combo';
@@ -236,8 +236,7 @@ function Arriba({ rifa, cifras, etapa, hora, viejo, cierre, entrega, sinVentas, 
       </Bloque>
     );
   const cerrado = etapa !== 'venta';
-  // Falta por vender: nunca dice 100 %.
-  const pct = Math.min(cifras.vendidos < rifa.boletos ? 99 : 100, Math.round((cifras.vendidos * 100) / rifa.boletos));
+  const avance = textoPorcentaje(cifras.vendidos, rifa.boletos);
   const vendidosDe = `${formatearCantidad(cifras.vendidos)} de ${formatearCantidad(rifa.boletos)} vendidos`;
   const plata = t(formatearPesos(cifras.recaudo));
   const sinVender = rifa.boletos - cifras.vendidos;
@@ -257,10 +256,10 @@ function Arriba({ rifa, cifras, etapa, hora, viejo, cierre, entrega, sinVentas, 
           <span className="rwa-recaudo__hora" aria-live="polite">{t(cuando)}</span>
         </p>
         <CifraApp valor={plata} />
-        <ProgresoApp fina valor={pct} etiqueta={`${pct} % vendido: ${vendidosDe}`} />
+        <ProgresoApp fina valor={(cifras.vendidos * 100) / rifa.boletos} etiqueta={`${avance} vendido: ${vendidosDe}`} />
         <p className="rwa-entre">
           <span className="rwa-pief">{t(vendidosDe)}</span>
-          <span className="rwa-dato">{pct} %</span>
+          <span className="rwa-dato">{t(avance)}</span>
         </p>
         <p className="rwa-recaudo__pie rwa-pief is-menta">{t(pie)}</p>
       </Bloque>

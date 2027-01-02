@@ -16,4 +16,17 @@ describe("Progreso", () => {
     await render(<Progreso vendidos={999} total={1000} testID="p" />);
     expect(screen.getByTestId("p").props.accessibilityValue.now).toBe(99);
   });
+
+  it("4 de 1.000 no es «0 %»: «Menos del 1 %» y la barra se alcanza a ver", async () => {
+    await render(<Progreso vendidos={4} total={1000} testID="p" />);
+    expect(screen.getByText("Menos del 1 %")).toBeTruthy();
+    expect(screen.getByTestId("p").props.accessibilityValue).toMatchObject({ now: 0, text: "Menos del 1 % vendido, 4 de 1.000" });
+    expect(JSON.stringify(screen.toJSON())).toContain('"width":"2%"');
+  });
+
+  it("sin ventas sigue diciendo «0 %»", async () => {
+    await render(<Progreso vendidos={0} total={1000} testID="p" />);
+    expect(screen.getByText("0 %")).toBeTruthy();
+    expect(JSON.stringify(screen.toJSON())).toContain('"width":"0%"');
+  });
 });

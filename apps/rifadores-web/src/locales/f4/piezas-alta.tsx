@@ -282,15 +282,6 @@ export function Silueta({ fina }: { fina?: boolean }) {
   );
 }
 
-/** La palomita grande de «Ya tenemos tu selfie», mientras no haya foto. */
-export function Palomita() {
-  return (
-    <svg className="rw-alta-palomita" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 12.8l4.8 4.7L20.2 6.4" />
-    </svg>
-  );
-}
-
 /** Frases con chulo de las pantallas de permiso. */
 export function Chulos({ textos }: { textos: readonly string[] }) {
   return (

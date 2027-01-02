@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { NombreIcono } from '@clover/tokens/iconos';
-import { falloDeFoto, fecha, hora, type Comprador, type FalloFoto, type Reclamo } from '@clover/datos-compradores';
+import { falloDeFoto, fecha, hora, identidadEnPersona, pasoIdentidad, type Comprador, type FalloFoto, type Reclamo } from '@clover/datos-compradores';
 import { Casilla, Etiqueta, InsigniaVerificado, QrMarcador } from '@clover/ui-web';
 import { useParametros } from '@/datos/parametros';
 import { useRepositorio, useSesion } from '@/datos/proveedor';
@@ -64,8 +64,9 @@ function porRepetir(rechazo: Reclamo['rechazo']): Captura[] {
 
 export default function PaginaIdentidad() {
   const params = useSearchParams();
-  // En celular, después de un rechazo: ya tocó «Repetir» y vuelve la lista de fotos.
-  const [corrigiendo, setCorrigiendo] = useState(false);
+  // En celular, después de un rechazo: ya tocó «Repetir» y vuelve la lista de fotos. `cambiar`: había escogido en
+  // persona y prefirió verificarse aquí.
+  const [corrigiendo, setCorrigiendo] = useState(params.get('cambiar') === '1');
   return (
     <PantallaPremio
       invita="Ingresa para verificar tu identidad."
@@ -73,8 +74,9 @@ export default function PaginaIdentidad() {
       hoja="Tu identidad"
       volverAlPremio
       enCelular={(d) => {
-        const estado = d && reclamoDemo(d.reclamo, params.get('reclamo')).pasos.identidad;
-        return { titulo: estado === 'en_revision' || estado === 'hecho' || (estado === 'rechazado' && !corrigiendo) ? '' : 'Verifica tu identidad' };
+        const reclamo = d && reclamoDemo(d.reclamo, params.get('reclamo'));
+        const estado = reclamo && pasoIdentidad(reclamo);
+        return { titulo: estado === 'en_revision' || (estado === 'hecho' && !(corrigiendo && reclamo?.enLaApp)) || (estado === 'rechazado' && !corrigiendo) ? '' : 'Verifica tu identidad' };
       }}
     >
       {(datos, poner) => <Identidad datos={datos} poner={poner} corrigiendo={corrigiendo} alCorregir={setCorrigiendo} />}
@@ -90,7 +92,10 @@ function Identidad({ datos, poner, corrigiendo, alCorregir }: { datos: DatosPrem
   const { boleto, rifa, rifador } = datos.actual;
   const reclamo = reclamoDemo(datos.reclamo, params.get('reclamo'));
   const base = `/boletos/${boleto.id}/premio`;
-  const estado = reclamo.pasos.identidad;
+  // Con «en persona» puede verificarse aquí sin perder la fecha: mientras lo hace, es como si estuviera pendiente.
+  const porVer = identidadEnPersona(reclamo);
+  const paso = pasoIdentidad(reclamo);
+  const estado = paso === 'hecho' && corrigiendo && reclamo.enLaApp ? 'pendiente' : paso;
   const rechazada = estado === 'rechazado';
   // Se repite solo lo que falló; las demás las guarda el servidor.
   const rechazo = reclamo.rechazo;
@@ -193,7 +198,7 @@ function Identidad({ datos, poner, corrigiendo, alCorregir }: { datos: DatosPrem
       </Pagina>
     );
 
-  if (estado === 'hecho' && !enCelular && reclamo.modalidadIdentidad === 'en_persona')
+  if (estado === 'hecho' && !enCelular && porVer)
     return (
       <Pagina className="cw-llena">
         <EstadoCentrado
@@ -201,9 +206,16 @@ function Identidad({ datos, poner, corrigiendo, alCorregir }: { datos: DatosPrem
           titulo="Te verificas en persona"
           texto={conPunto(`Lleva tu cédula original y tu boleto el día de la entrega. Ya puedes acordarla con ${rifador.nombre}`)}
           acciones={
-            <Link className="cl-btn" href={`${base}/entrega`}>
-              Coordinar la entrega
-            </Link>
+            <>
+              <Link className="cl-btn" href={`${base}/entrega`}>
+                Coordinar la entrega
+              </Link>
+              {porVer.enlace && (
+                <button type="button" className="cl-btn cl-btn--secundario" onClick={() => alCorregir(true)}>
+                  {porVer.enlace}
+                </button>
+              )}
+            </>
           }
         />
       </Pagina>
@@ -324,6 +336,7 @@ function Identidad({ datos, poner, corrigiendo, alCorregir }: { datos: DatosPrem
       <>
         <IdentidadCelular
           reclamo={reclamo}
+          estado={estado}
           numero={boleto.numero}
           comprador={comprador}
           rifador={rifador.nombre}

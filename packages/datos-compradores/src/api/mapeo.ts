@@ -1674,6 +1674,9 @@ export function reclamoDe(r: unknown, declaracionRecordada?: { nombre: string; t
   const verificacion = abierto(o.verificacion);
   const modalidad = textoDe(verificacion.modalidad);
   if (modalidad) reclamo.modalidadIdentidad = modalidad;
+  if (typeof verificacion.verificada === 'boolean') reclamo.identidadVista = verificacion.verificada;
+  const enLaApp = (['disponible', 'en_revision', 'rechazada'] as const).find((x) => x === verificacion.en_la_app);
+  if (enLaApp) reclamo.enLaApp = enLaApp;
   const rechazo = abierto(verificacion.rechazo);
   const motivo = textoDe(rechazo.motivo) ?? textoDe(rechazo.motivo_codigo);
   if (motivo) {

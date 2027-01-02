@@ -181,7 +181,7 @@ export function SorteoCelular({
           {verificado ? (
             <p className="rwa-listo rwa-fuerte">
               <Icono nombre="check" tamano={20} />
-              <span>{t('Identidad verificada. Ya puedes coordinar la entrega.')}</span>
+              <span>{t(`${ge?.verificacionTexto || 'Identidad verificada'}. Ya puedes coordinar la entrega.`)}</span>
             </p>
           ) : null}
         </>

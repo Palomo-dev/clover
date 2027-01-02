@@ -11,7 +11,7 @@ import { descargar } from '@/datos/descargas';
 import { useRepositorio } from '@/datos/proveedor';
 import { AvisoFlotante, EstadoCentrado, MiniaturaPremio, type TonoMiniatura } from '@/locales/kit';
 import { CERTIFICADO_POR_VENCER } from '../datos-locales';
-import { esCertificado, esDeRifas, fechasDocumento, iconoDocumento, pesoArchivo, porVencer, problemaArchivo, PROPOSITO, rutaVista, seRevisa, TIPOS_ARCHIVO, visita, type DatosHistorial } from './datos';
+import { archivoDe, esCertificado, esDeRifas, fechasDocumento, iconoDocumento, pesoArchivo, porVencer, problemaArchivo, PROPOSITO, rutaVista, seRevisa, TIPOS_ARCHIVO, visita, type DatosHistorial } from './datos';
 
 /** El certificado y cuándo vence: el de la API si lo trae; en la escena, el marcador. */
 function useCertificado(d: DatosHistorial): { doc: Documento | undefined; vence: string | null } {
@@ -164,18 +164,21 @@ export function Carpeta({ d, tipo }: { d: DatosHistorial; tipo: string }) {
 
 // ---------------------------------------------------------------- Ver un documento
 
-const RENGLONES = [60, 95, 88, 92, 40, 0, 90, 96, 84, 93, 55, 0, 88, 70] as const;
-
-const PEDIR_A_SOPORTE = 'Todavía no puedes descargarlo desde aquí. Pídelo a Soporte.';
-
-export function Visor({ doc, nombre, rifaId }: { doc: Documento | undefined; nombre: string; rifaId?: string | undefined }) {
+/** Un documento: sus datos y cómo bajarlo. No se dibuja uno que no se ha abierto. */
+export function Visor({ d, doc, nombre, rifaId }: { d: DatosHistorial; doc: Documento | undefined; nombre: string; rifaId?: string | undefined }) {
   const repo = useRepositorio();
   const [aviso, setAviso] = useState('');
-  // La liquidación la arma el servidor; los demás documentos todavía no tienen de dónde bajarse.
+  const [bajando, setBajando] = useState(false);
+  // El acta y la liquidación las arma el servidor; lo que subió el rifador se baja de su archivo; lo demás se pide.
+  const clave = doc || !rifaId ? undefined : nombre.startsWith('Acta · ') ? ('acta_entrega' as const) : nombre.startsWith('Liquidación · ') ? ('liquidacion' as const) : undefined;
+  const archivo = archivoDe(d, doc, nombre, rifaId);
   const bajar = async () => {
-    if (repo.origen !== 'api' || !rifaId || !nombre.startsWith('Liquidación')) return setAviso(PEDIR_A_SOPORTE);
-    const r = await descargar(repo, { clave: 'liquidacion', rifaId }, () => false);
-    setAviso(r.ok ? 'Liquidación descargada.' : r.mensaje);
+    const que = clave && rifaId ? { clave, rifaId } : archivo ? { clave: 'archivo' as const, archivo } : null;
+    if (!que) return;
+    setBajando(true);
+    const r = await descargar(repo, que, () => false);
+    setBajando(false);
+    setAviso(r.ok ? 'Documento descargado.' : r.mensaje);
   };
   const estado = doc && seRevisa(doc) ? 'En revisión' : doc?.estado;
   const datos: [string, string][] = [];
@@ -184,19 +187,9 @@ export function Visor({ doc, nombre, rifaId }: { doc: Documento | undefined; nom
   if (estado) datos.push(['Estado', estado]);
   if (doc?.detalle) datos.push(['Detalle', doc.detalle]);
   return (
-    <div className="rw-his-visor">
-      <div>
-        <div className="rw-his-visor__mesa">
-          <div className="rw-his-visor__hoja" role="img" aria-label={`Vista previa de ${nombre}`}>
-            <b>{nombre}</b>
-            {RENGLONES.map((ancho, i) => (
-              <i key={i} style={{ width: `${ancho}%` }} />
-            ))}
-          </div>
-        </div>
-        <p className="rw-his-nota rw-his-nota--centro">Vista previa</p>
-      </div>
-      <aside aria-label="Datos del documento">
+    <div className="rw-his-visor rw-his-ancho rw-his-ancho--700">
+      <section aria-label="Datos del documento">
+        <h2 className="rw-his-titulo">{nombre}</h2>
         {datos.length > 0 && (
           <dl className="rw-his-datos">
             {datos.map(([t, v]) => (
@@ -207,15 +200,24 @@ export function Visor({ doc, nombre, rifaId }: { doc: Documento | undefined; nom
             ))}
           </dl>
         )}
-        <Boton icono="descargar" bloque onClick={() => void bajar()} aria-label={`Descargar ${nombre}`}>
-          Descargar
-        </Boton>
+        {clave || archivo ? (
+          <Boton icono="descargar" bloque cargando={bajando} onClick={() => void bajar()} aria-label={`Descargar ${nombre}`}>
+            Descargar
+          </Boton>
+        ) : (
+          <>
+            <p className="rw-his-nota">Si necesitas una copia, pídesela a Soporte.</p>
+            <Boton variante="secundario" bloque href={rutaVista('escribir', { tema: 'Mis documentos' })} comoEnlace={Link}>
+              Escribir a Soporte
+            </Boton>
+          </>
+        )}
         {doc && !esDeRifas(doc) && !seRevisa(doc) && (repo.origen === 'ejemplo' || esCertificado(doc)) && (
           <Boton variante="secundario" bloque href={rutaVista('subir', { doc: doc.id })} comoEnlace={Link}>
             Subir una versión nueva
           </Boton>
         )}
-      </aside>
+      </section>
       {aviso && <AvisoFlotante icono="info" texto={aviso} alCerrar={() => setAviso('')} />}
     </div>
   );

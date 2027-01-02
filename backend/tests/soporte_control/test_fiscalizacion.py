@@ -124,6 +124,9 @@ def test_ventas_resultados_y_derechos(cliente, db) -> None:  # type: ignore[no-u
     res = cliente.get("/fiscalizacion/resultados", headers=h).json()
     fila = next(i for i in res["items"] if i["codigo"] == sorteada.codigo)
     assert (fila["premio_mayor"], fila["boleto_ganador"], fila["fuentes"], fila["cifras"]) == ("5381", "0381", 2, 3)
+    # Las que siguen a la venta o programadas no son sorteos realizados.
+    assert res["total"] > 1
+    assert cliente.get("/fiscalizacion/resumen", headers=h).json()["sorteos_realizados"] == 1
     der = cliente.get("/fiscalizacion/derechos", headers=h).json()
     fila = next(i for i in der["items"] if i["codigo"] == sorteada.codigo)
     assert fila["total_emitido"] == 25_000_000 and fila["derechos"] == 3_500_000

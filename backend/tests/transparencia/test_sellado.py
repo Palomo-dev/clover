@@ -114,9 +114,27 @@ def test_reintento_manual_y_aviso_a_las_24_horas(db: Session, cliente: TestClien
     # El detalle del lote muestra sus intentos.
     d = cliente.get(f"/admin/transparencia/lotes/{lote.codigo}", headers=e.h("andrea")).json()
     assert [i["resultado"] for i in d["intentos_detalle"]] == ["falla", "ok"]
+    # «N de N válidos» sale de comprobarlos en ese momento, no de una frase fija.
+    assert (d["comprobacion"]["boletos"], d["comprobacion"]["validos"]) == (4, 4)
+    assert d["comprobacion"]["comprobado_en"] and "boletos_validos" not in d
     # El rifador ve el resumen de su rifa (TR3).
     t = cliente.get(f"/rifador/rifas/{e.rifa.codigo}/sellos", headers=e.h("rifador")).json()
     assert t["sellando"] == 4 and t["demorado"] == 0
+
+
+def test_un_boleto_cambiado_deja_de_contar_como_valido(db: Session) -> None:
+    ayudas.escena(db, tipo="loteria", cerrar=False)
+    ayudas.sellar_todo(db)
+    lote = db.scalars(select(Lote)).one()
+    huellas = list(db.scalars(select(Huella).where(Huella.lote_id == lote.id)))
+    boletos = [h for h in huellas if h.tipo == "boleto"]
+    assert len(boletos) >= 2
+    with db.no_autoflush:
+        assert sellado.comprobar_lote(lote, huellas)["validos"] == len(boletos)
+        boletos[0].huella = "0" * 64
+        boletos[1].prueba = None
+        assert sellado.comprobar_lote(lote, huellas)["validos"] == len(boletos) - 2
+    db.rollback()
 
 
 def test_lista_de_vendidos_sellada_al_cierre_tambien_con_loteria(db: Session, cliente: TestClient) -> None:

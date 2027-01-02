@@ -92,8 +92,8 @@ export const memoria = {
   pistaVista: () => leer<boolean>('session', 'clover-f1-pista') === true,
   marcarPista: () => escribir('session', 'clover-f1-pista', true),
   /** «Así manejas el video» en Descubrir: una sola vez en este navegador. */
-  toquesVistos: () => leer<boolean>('local', 'clover-f1-toques') === true,
-  marcarToques: () => escribir('local', 'clover-f1-toques', true),
+  toquesVistos: () => leer<boolean>('local', 'clover-f1-toques-2') === true,
+  marcarToques: () => escribir('local', 'clover-f1-toques-2', true),
 };
 
 function crudo(almacen: 'session' | 'local', clave: string): string | null {

@@ -6,7 +6,9 @@ from typing import Any
 import pytest
 
 from app.core import reloj
+from app.modulos.acceso.modelos import Rol
 from app.modulos.social_mensajes.modelos import Participante
+from tests.fabricas import crear_usuario
 from tests.social_mensajes.ayudas import (
     aprobar_fotos,
     comprador,
@@ -285,8 +287,15 @@ def test_grupo_de_seguidores_de_un_rifador(cliente: Any, db: Any) -> None:
     cliente.put(f"/seguimientos/{e['rifador'].codigo}", headers=h(t_andres))
     assert cliente.get(perfil, headers=h(t_andres)).json()["grupos"][0]["puedes_pedir"] is True
     assert _union(cliente, t_andres, g).json()["mi_estado"] == "solicitado"
-    invitables = cliente.get(f"/grupos/{g['id']}/invitables", headers=h(e["t_rif"])).json()["items"]
-    assert [x["nombre"] for x in invitables] == ["andres.m"]
+    # Quien no ha elegido nombre público sale con uno neutro: el nombre de su cédula no se muestra nunca.
+    sin_alias, t_sin = crear_usuario(db, (Rol.COMPRADOR,), "Hermenegildo", "Quiñones")
+    sin_alias.alias = None
+    db.commit()
+    cliente.put(f"/seguimientos/{e['rifador'].codigo}", headers=h(t_sin))
+    r = cliente.get(f"/grupos/{g['id']}/invitables", headers=h(e["t_rif"]))
+    nombres = {x["nombre"] for x in r.json()["items"]}
+    assert len(nombres) == 2 and "andres.m" in nombres
+    assert "Hermenegildo" not in r.text and "Quiñones" not in r.text
 
 
 def test_un_grupo_publico_se_puede_reportar_sin_estar_adentro(cliente: Any, db: Any) -> None:

@@ -9,7 +9,7 @@ import { Etiqueta, FRASE_SIN_AUTORIZACION, Icono, InsigniaVerificado, Segmentado
 import { useRepositorio } from '@/datos/proveedor';
 import { cuantosPremios, esCombo, palabraPremio } from '../compra2026/combo';
 import { Datos, Seccion } from './celular-piezas';
-import { ORDEN_GARANTIAS, conComprobante, fichaGarantia, type FichaGarantia, type TipoGarantia } from './garantias';
+import { ORDEN_GARANTIAS, SIN_DOCUMENTO, conComprobante, fichaGarantia, type FichaGarantia, type TipoGarantia } from './garantias';
 
 const PAGINAS = 3;
 const RENGLONES = [60, 100, 80, 100, 100, 60, 100, 90];
@@ -111,8 +111,9 @@ export function ComprobanteCelular({ rifa, ficha, documento, alReintentar }: { r
       ]
     : ficha.filas;
   const titulo = premio?.nombre ?? ficha.titulo;
-  // El servidor da los datos del comprobante, no siempre el documento: sin documento no hay visor.
-  const conVisor = Boolean(documento) || modo !== 'api';
+  // El servidor da los datos del comprobante, no el documento: la hoja por páginas solo es del ejemplo.
+  const conVisor = modo !== 'api';
+  const nota = t(conVisor || documento ? 'Ocultamos los datos personales del documento.' : SIN_DOCUMENTO);
   return (
     <div className="ca-comprobante">
       <div className="ca-comprobante__cabeza">
@@ -123,17 +124,17 @@ export function ComprobanteCelular({ rifa, ficha, documento, alReintentar }: { r
         <p>{t(rifa.nombre)}</p>
       </div>
       {premio && <Segmentado etiqueta={t('Premio')} opciones={premios.map((p) => ({ clave: p.id, etiqueta: t(palabraPremio(p)) }))} activa={cual} alCambiar={setCual} />}
-      {conVisor && <Visor documento={documento} alReintentar={alReintentar} ejemplo={modo !== 'api'} />}
+      {conVisor && <Visor documento={documento} alReintentar={alReintentar} />}
       <div className="ca-tarjeta">
         <Datos pares={filas} />
       </div>
       {ficha.verificar && !premio ? (
         <Seccion id="ca-verificar" titulo="Verifícalo por tu cuenta">
           <p className="ca-ficha__texto">{t(ficha.verificar)}</p>
-          <p className="ca-comprobante__nota">{t('Ocultamos los datos personales del documento.')}</p>
+          <p className="ca-comprobante__nota">{nota}</p>
         </Seccion>
       ) : (
-        <p className="ca-comprobante__nota">{t('Ocultamos los datos personales del documento.')}</p>
+        <p className="ca-comprobante__nota">{nota}</p>
       )}
       {documento ? (
         <a className="cl-btn cl-btn--secundario cl-btn--bloque" href={documento} download>
@@ -153,7 +154,7 @@ export function ComprobanteCelular({ rifa, ficha, documento, alReintentar }: { r
 }
 
 /** Vista previa por páginas; se acerca con dos toques. */
-function Visor({ documento, ejemplo, alReintentar }: { documento?: string; ejemplo: boolean; alReintentar: () => void }) {
+function Visor({ documento, alReintentar }: { documento?: string; alReintentar: () => void }) {
   const { t } = useIdioma();
   const [pagina, setPagina] = useState(1);
   const [cerca, setCerca] = useState(false);
@@ -171,7 +172,7 @@ function Visor({ documento, ejemplo, alReintentar }: { documento?: string; ejemp
     <div className="ca-visor">
       <div className={`ca-visor__hoja${cerca ? ' is-cerca' : ''}`} role="img" aria-label={t(`Vista previa, página ${pagina} de ${PAGINAS}`)} onDoubleClick={() => setCerca(!cerca)}>
         <div>
-          <small>{t(ejemplo ? 'Documento de ejemplo' : 'Resumen de lo que revisó Clover')}</small>
+          <small>{t('Documento de ejemplo')}</small>
           {RENGLONES.map((ancho, i) => (
             <i key={i} style={{ width: `${ancho}%` }} />
           ))}

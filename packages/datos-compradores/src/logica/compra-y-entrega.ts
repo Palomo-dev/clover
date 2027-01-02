@@ -8,6 +8,22 @@ import type { SorteoRifa } from '../transparencia';
 import { fecha, fechaHora, hora, miles, partesColombia, pesos } from './formato';
 import { horaConSegundos } from './transparencia';
 
+// ---- Identidad de quien ganó -------------------------------------------------------------------
+
+/** Si alguien ya comprobó quién es. Con `en_persona` puede acordar la entrega, pero nadie ha visto su cédula. */
+export const identidadVista = (r: Reclamo): boolean => r.identidadVista ?? (r.pasos.identidad === 'hecho' && r.modalidadIdentidad !== 'en_persona');
+
+/** En qué va su verificación en la app: la de quien escogió hacerlo en persona no frena la entrega. */
+export const pasoIdentidad = (r: Reclamo): Reclamo['pasos']['identidad'] => (r.enLaApp === 'en_revision' ? 'en_revision' : r.enLaApp === 'rechazada' ? 'rechazado' : r.pasos.identidad);
+
+/** Lo que se dice mientras nadie ha visto su cédula, y el enlace para verificarse sin esperar a ese día. */
+export function identidadEnPersona(r: Reclamo): { texto: string; enlace?: string } | undefined {
+  if (r.pasos.identidad !== 'hecho' || identidadVista(r)) return undefined;
+  if (r.enLaApp === 'en_revision') return { texto: 'Estamos revisando tus fotos' };
+  if (r.enLaApp === 'rechazada') return { texto: 'Falta repetir una foto', enlace: 'Repetir la foto' };
+  return { texto: 'Muestras tu cédula al recibir', ...(r.enLaApp ? { enlace: 'Verificarme aquí mismo' } : {}) };
+}
+
 // ---- Dónde se vende ----------------------------------------------------------------------------
 
 const CORTOS: Record<string, string> = {
@@ -423,3 +439,24 @@ export const avancePremio = (r: Pick<Reclamo, 'combo' | 'entrega' | 'pasos'> | n
   if (premioRecibido(r) || (!r.combo && r.entrega?.actaFirmada)) return 'entregado';
   return r.combo && r.pasos.identidad === 'hecho' ? 'en_camino' : 'por_reclamar';
 };
+
+/** El último paso de la línea de tiempo: «Entrega del premio» o, en un combo, «Entrega de los premios». */
+export const yaSeEntrego = (linea: readonly { titulo: string; hecho: boolean }[]): boolean => linea.some((e) => /^Entrega de/.test(e.titulo) && e.hecho);
+
+/** Cómo va la entrega de lo que ganó, en una frase: lo mismo que dice su premio paso por paso. */
+export function textoEntrega(r: Pick<Reclamo, 'combo' | 'entrega' | 'pasos' | 'plazo' | 'rechazo' | 'variante'>, rifador: string): string {
+  const { identidad, entrega } = r.pasos;
+  const e = r.entrega;
+  if (r.combo ? premioRecibido(r) : e?.recibido) return r.combo ? `Recibiste los ${r.combo.total} premios.` : 'Recibiste tu premio.';
+  if (avancePremio(r) === 'entregado') return 'Ya te lo entregaron. Falta tu declaración para cerrar.';
+  if (r.variante === 'vencido') return `El plazo para reclamar terminó el ${fecha(r.plazo)}.`;
+  if (identidad === 'en_revision') return 'Recibimos tus fotos. Te avisamos en menos de 24 horas.';
+  if (identidad === 'rechazado') return r.rechazo?.motivo ?? 'No pudimos confirmar que eres tú con esas fotos.';
+  if (identidad !== 'hecho') return `Reclama ${r.combo ? 'tus premios' : 'tu premio'} antes del ${fecha(r.plazo)}.`;
+  if (r.combo) return `Has recibido ${r.combo.entregados} de ${r.combo.total} premios.`;
+  const franja = e ? e.franja.charAt(0).toLowerCase() + e.franja.slice(1) : '';
+  if (entrega === 'hecho' && e) return `Entrega el ${fecha(e.fecha)}, ${franja}.`;
+  const conPunto = (s: string) => (s.endsWith('.') ? s : `${s}.`);
+  if (entrega === 'en_revision') return `Te avisamos cuando ${rifador} responda.`;
+  return e && !e.acordada ? `${rifador} propuso entregarte tu premio el ${fecha(e.fecha)}, ${franja}.` : conPunto(`Acuerda fecha, hora y lugar con ${rifador}`);
+}

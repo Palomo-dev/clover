@@ -1,7 +1,7 @@
 import type { CSSProperties, HTMLAttributes } from "react";
 import { useIdioma } from "../idiomas/Idioma";
 import { cx } from "../utilidades/cx";
-import { formatearEntero, porcentaje } from "../utilidades/formato";
+import { anchoAvance, formatearEntero, porcentaje, textoPorcentaje } from "../utilidades/formato";
 
 export interface ProgresoProps extends HTMLAttributes<HTMLDivElement> {
   vendidos: number;
@@ -18,6 +18,7 @@ export interface ProgresoProps extends HTMLAttributes<HTMLDivElement> {
 export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos", fina, className, ...resto }: ProgresoProps) {
   const { t } = useIdioma();
   const valor = porcentaje(vendidos, total);
+  const avance = textoPorcentaje(vendidos, total);
   const derecha = texto ?? `${formatearEntero(vendidos)} de ${formatearEntero(total)}`;
   return (
     <div className={cx("cl-progreso", fina && "cl-progreso--fina", className)} {...resto}>
@@ -28,13 +29,13 @@ export function Progreso({ vendidos, total, texto, etiqueta = "Boletos vendidos"
         aria-valuenow={valor}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuetext={t(`${valor} % vendido, ${formatearEntero(vendidos)} de ${formatearEntero(total)}`)}
+        aria-valuetext={t(`${avance} vendido, ${formatearEntero(vendidos)} de ${formatearEntero(total)}`)}
       >
-        <span style={{ "--valor": `${valor}%` } as CSSProperties} />
+        <span style={{ "--valor": `${anchoAvance(vendidos, total)}%` } as CSSProperties} />
       </div>
       <div className="cl-progreso__texto">
         <span aria-hidden="true">
-          <b>{t(`${valor} %`)}</b> {t("vendido")}
+          <b>{t(avance)}</b> {t("vendido")}
         </span>
         <span aria-hidden={texto === undefined || undefined}>{t(derecha)}</span>
       </div>

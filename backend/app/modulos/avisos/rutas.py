@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 from app.core.cuerpo import cuerpo_crudo
 from app.core.db import obtener_db
 from app.core.paginacion import Pagina, Paginacion, paginacion
-from app.modulos.acceso.dependencias import requiere_permiso, usuario_actual
+from app.modulos.acceso.dependencias import requiere_permiso, solo_rifador, usuario_actual
 from app.modulos.acceso.modelos import Usuario
-from app.modulos.avisos import navegador, rebotes, recordatorios, servicio, sns
+from app.modulos.avisos import navegador, rebotes, recordatorios, servicio, sns, sorteo_aleatorio
 
 App = Literal["compradores", "rifadores"]
 EN_QUE_APP = Query("compradores", description="Los de esa app, más los de la cuenta y el soporte")
@@ -161,3 +161,15 @@ def quitar_recordatorio(
     codigo: str, usuario: Usuario = Depends(usuario_actual), db: Session = Depends(obtener_db)
 ) -> dict[str, Any]:
     return recordatorios.quitar(db, usuario, codigo)
+
+
+# ---- «Avisarme cuando esté» el sorteo con número al azar -----------------------------------------------------------
+
+
+@router.put(
+    "/rifador/avisos/sorteo-aleatorio",
+    status_code=204,
+    summary="Avisarme cuando se pueda sortear con número al azar (TR1c, idempotente)",
+)
+def pedir_aviso_sorteo_aleatorio(usuario: Usuario = Depends(solo_rifador), db: Session = Depends(obtener_db)) -> None:
+    sorteo_aleatorio.pedir(db, usuario)

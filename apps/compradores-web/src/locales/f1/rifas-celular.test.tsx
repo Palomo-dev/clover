@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const ruta = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), params: '' }));
 vi.mock('next/navigation', () => ({
@@ -50,6 +50,26 @@ describe('Rifas en celular', () => {
     expect(hoja.getByRole('radio', { name: 'Sorteo más cercano' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(hoja.getByRole('radio', { name: 'Precio más bajo' }));
     expect(ruta.replace.mock.lastCall?.[0]).toBe('/rifas?orden=precio');
+  });
+
+  it('«Sin compra mínima» es un interruptor: apagado por omisión, recalcula el botón y «Limpiar» lo apaga', async () => {
+    abrir('orden=cercano');
+    await screen.findAllByRole('link', { name: /Moto Yamaha/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Filtros/ }));
+    const hoja = within(await screen.findByRole('dialog', { name: 'Filtros' }));
+    const interruptor = hoja.getByRole<HTMLInputElement>('switch', { name: 'Sin compra mínima' });
+    expect(hoja.getByText('Solo rifas que venden desde 1 boleto').id).toBe(interruptor.getAttribute('aria-describedby'));
+    expect(hoja.queryByRole('button', { name: 'Sin mínimo' })).toBeNull();
+    expect(interruptor.checked).toBe(false);
+    const todas = (await hoja.findByRole('button', { name: /^Ver \d+ rifas$/ })).textContent;
+    fireEvent.click(interruptor);
+    await waitFor(() => expect(hoja.getByRole('button', { name: /^Ver \d+ rifas?$/ }).textContent).not.toBe(todas));
+    fireEvent.click(hoja.getByRole('button', { name: 'Limpiar' }));
+    expect(interruptor.checked).toBe(false);
+    await waitFor(() => expect(hoja.getByRole('button', { name: /^Ver \d+ rifas?$/ }).textContent).toBe(todas));
+    fireEvent.click(interruptor);
+    fireEvent.click(await hoja.findByRole('button', { name: /^Ver \d+ rifas?$/ }));
+    expect(ruta.replace.mock.lastCall?.[0]).toMatch(/[?&]minimo=no(&|$)/);
   });
 
   it('los resultados separan rifas y rifadores', async () => {
