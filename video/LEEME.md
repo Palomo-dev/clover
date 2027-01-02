@@ -75,3 +75,36 @@ python ../video/pruebas/medir.py normal               # con todo de verdad
 
 Los demás ensayos están al comienzo de `medir.py`; con un número al final, lo repite y dice cuántas veces cumplió. Usa Mux
 con la señal gratis y Chrome sin tarjeta gráfica; cierra todo al terminar.
+
+### En internet
+
+Cuando esté montado y encendido en Amazon (`infra/aws/LEEME.md`), `medir_internet.py` saca las mismas cifras con las mismas
+metas. La cámara inventada y las pantallas corren en este computador; lo demás es lo de verdad, pedido por la API. Aquí no
+hace falta ninguna llave de la sala, del empaque ni de Mux.
+
+Antes: un rifador de prueba con la identidad verificada y una rifa suya en venta. Mientras se mide, el en vivo se ve en
+Clover como cualquier otro.
+
+```powershell
+$env:CLOVER_RIFA = "RF-00000"
+$env:CLOVER_SESION_RIFADOR = "$env:LOCALAPPDATA\clover-ensayo\rifador.sesion"
+$env:CLOVER_SESION_PANEL = "$env:LOCALAPPDATA\clover-ensayo\panel.sesion"       # solo para cortar
+$env:CLOVER_SESION_REVISOR = "$env:LOCALAPPDATA\clover-ensayo\revisor.sesion"   # otra persona: levanta el corte
+python video/pruebas/medir_internet.py sesion rifador   # se abre una ventana, ingresas y se guarda sola
+python video/pruebas/medir_internet.py normal 10
+python video/pruebas/medir_internet.py caida mezcla
+python video/pruebas/medir_internet.py sesion cerrar    # al terminar
+```
+
+- Con las mismas palabras `sesion panel` y `sesion revisor`. Ingresar otra vez como el rifador en otro equipo cierra la
+  sesión guardada; la del panel se vence a los 15 minutos sin usarla.
+- `caida` avisa cuándo parar **una** tarea (ECS → servicio → *Tasks* → *Stop*) y espera hasta 15 minutos a que aparezca la
+  hora en el archivo que dice, tal como la muestra Amazon en `executionStoppedAt`. La mezcla puede demorarse hasta 2 minutos
+  en parar después de la orden: vale la hora en que paró, no la de la orden.
+- La pantalla abre otra vez cuando se congela, como la web, pero siempre por el mismo camino: así se sabe cuánto tarda cada
+  uno. La gente de verdad se pasa al otro.
+- Una sola persona mirando no dice qué proporción llega al almacén con mucha gente: eso se mide con la carga. Aquí se
+  comprueba que lo ya pedido salga de la red y que la lista no pase de 4 segundos.
+- Mux y Amazon se cobran mientras se mide. El programa cierra el en vivo, pero no apaga Amazon.
+
+Con dobles, sin internet ni Chrome: `python -m pytest ../video/pruebas/test_medir_internet.py`, desde `backend/`.

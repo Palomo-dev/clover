@@ -42,7 +42,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 AQUI = Path(__file__).resolve().parent
 sys.path[:0] = [str(Path.cwd()), str(AQUI)]
@@ -53,6 +53,7 @@ T0 = time.time()
 # Lo que se propone para el reproductor: el propio a 2 trozos (4 s), Mux a lo que pide su lista, y que se ponga al día.
 PROPUESTA = {"propio": {"liveSyncDurationCount": 2}, "mux": {"liveSyncDurationCount": None}}
 AL_DIA = {"maxLiveSyncPlaybackRate": 1.2}
+AVISO = "AVISO:"  # lo que una persona tiene que ver de una vez, aunque se esté repitiendo
 
 
 def di(*que: Any) -> None:
@@ -185,7 +186,18 @@ def matar(contenedor: str) -> float:
 # ---- lo que hace el equipo del rifador y lo que ve la gente
 
 
+def salto(cuadros: list[list[float]], corte: float) -> tuple[float, float, float] | None:
+    """El primer hueco que dejó el corte: cuándo se congeló, cuándo volvió y cuánta cámara se perdió, en segundos. Lo de
+    antes del corte sigue saliendo unos segundos: se busca en la hora de la cámara."""
+    for (c1, v1), (c2, v2) in itertools.pairwise(cuadros):
+        if c2 > corte * 1000 and c2 - c1 > 4_000:
+            return v1 / 1000, v2 / 1000, (c2 - c1) / 1000
+    return None
+
+
 class Ensayo:
+    HOY: ClassVar[dict[str, dict[str, Any]]] = {}  # lo que cambia el reproductor de hoy en cada camino
+
     def __init__(self, estudio: Any, navegador: Any) -> None:
         self.e, self.n = estudio, navegador
         self.datos: dict[str, Any] = {}
@@ -217,7 +229,7 @@ class Ensayo:
     def abrir_pantallas(self, propuesta: bool) -> None:
         for cual, url in self.enlaces().items():
             p = self.pantallas[cual] = self.n.abrir("/pantalla")
-            mas = {**PROPUESTA[cual], **AL_DIA} if propuesta else {}
+            mas = {**PROPUESTA[cual], **AL_DIA} if propuesta else self.HOY.get(cual, {})
             p.js(f"ver({json.dumps(url)}, {json.dumps(mas)})")
             fin = time.time() + 40
             while not (primero := p.js("cuadros.length && estado.primero")):
@@ -228,16 +240,23 @@ class Ensayo:
             di(f"{cual}: primer cuadro {tardo:.1f} s después de abrir la página")
             anota(f"{cual}: primer cuadro", tardo, 2)
 
+    def llegadas(self) -> set[str]:
+        s = self.e._reparto.senal(self.datos["senal"])
+        hay = {"Mux conectada"} if s["conectada"] else set()
+        if s["estado"] == "active" and s["conectada"]:
+            hay.add("Mux activa")
+        if self.datos.get("propio") and self.e._empaque.senal(self.datos["propio"]["id"])["estado"] == "activa":
+            hay.add("propio activo")
+        return hay
+
+    def atraso_ms(self) -> int:
+        return int(self.e._empaque.senal(self.datos["propio"]["id"])["atraso_ms"])
+
     def esperar_llegada(self, t: float, tope: float = 100) -> None:
         """Hasta que los dos caminos reciban."""
         vistos: set[str] = set()
         while time.time() - t < tope:
-            s = self.e._reparto.senal(self.datos["senal"])
-            hay = {"Mux conectada"} if s["conectada"] else set()
-            if s["estado"] == "active" and s["conectada"]:
-                hay.add("Mux activa")
-            if self.datos.get("propio") and self.e._empaque.senal(self.datos["propio"]["id"])["estado"] == "activa":
-                hay.add("propio activo")
+            hay = self.llegadas()
             for cual in hay - vistos:
                 di(f"{cual} a los {time.time() - t:.1f} s de pedirla")
             vistos |= hay
@@ -252,7 +271,7 @@ class Ensayo:
             if gasto:
                 gasto.mirar()
             with contextlib.suppress(Exception):
-                atrasos.append(self.e._empaque.senal(self.datos["propio"]["id"])["atraso_ms"])
+                atrasos.append(self.atraso_ms())
             time.sleep(min(3, max(0, fin - time.time())))
         di(f"atraso que dice el empaque: máximo {max(atrasos) / 1000:.1f} s, último {atrasos[-1] / 1000:.1f} s")
         for cual, p in self.pantallas.items():
@@ -322,17 +341,14 @@ class Ensayo:
                 toca = time.time() + LATIDO
                 di("latido:", self.cuidar().get("caminos"))
             for cual in list(faltan):
-                cuadros = self.pantallas[cual].js("cuadros")
-                # Lo de antes del corte sigue saliendo unos segundos: se busca el salto en la hora de la cámara.
-                for (c1, v1), (c2, v2) in itertools.pairwise(cuadros):
-                    if c2 > corte * 1000 and c2 - c1 > 4_000:
-                        faltan.discard(cual)
-                        anota(f"{cual}: vuelve a ver", v2 / 1000 - corte, 30)
-                        di(
-                            f"{cual}: la gente volvió a ver a los {v2 / 1000 - corte:.1f} s del corte; la imagen "
-                            f"estuvo quieta {(v2 - v1) / 1000:.1f} s y se perdieron {(c2 - c1) / 1000:.1f} s de cámara"
-                        )
-                        break
+                if hueco := salto(self.pantallas[cual].js("cuadros"), corte):
+                    quieta, volvio, perdido = hueco
+                    faltan.discard(cual)
+                    anota(f"{cual}: vuelve a ver", volvio - corte, 30)
+                    di(
+                        f"{cual}: la gente volvió a ver a los {volvio - corte:.1f} s del corte; la imagen "
+                        f"estuvo quieta {volvio - quieta:.1f} s y se perdieron {perdido:.1f} s de cámara"
+                    )
             time.sleep(1)
         for cual in faltan:
             anota(f"{cual}: vuelve a ver", 999, 30)
@@ -387,17 +403,22 @@ def normal(x: Ensayo) -> None:
     x.fotos()
     di("si se atrasa (diez segundos en pausa), ¿se pone al día? El propio acelera hasta 1,2 veces; Mux va como hoy")
     x.pantallas["propio"].js("hls.config.maxLiveSyncPlaybackRate = 1.2")
+    al_dia(x)
+    di(x.cuidar())
+
+
+def al_dia(x: Ensayo) -> None:
+    """Diez segundos en pausa y, durante un minuto, qué tan atrás va cada pantalla."""
     for p in x.pantallas.values():
         p.js("v.pause()")
     time.sleep(10)
     for p in x.pantallas.values():
         p.js("v.play(), 0")
     for _ in range(5):
-        atraso = x.e._empaque.senal(x.datos["propio"]["id"])["atraso_ms"]
+        atraso = x.atraso_ms()
         detras = {c: round(p.js("hls.latency"), 1) for c, p in x.pantallas.items()}
         di("   detrás de lo publicado:", detras, "| atraso del empaque:", atraso)
         time.sleep(12)
-    di(x.cuidar())
 
 
 def internet(x: Ensayo) -> None:
@@ -631,7 +652,12 @@ def sin_chrome(x: Ensayo, e: Any) -> None:
     propia.transmitir = transmitir
 
 
-def repetir(cual: str, veces: int) -> int:
+def dos_hilos() -> None:
+    if os.name == "nt":
+        ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(-1), ctypes.c_size_t(0b110000))
+
+
+def repetir(cual: str, veces: int, *mas: str, programa: str = __file__) -> int:
     """Cada una en su propio proceso. Una que falla cuenta como que no cumplió."""
     todas: list[dict[str, tuple[float, float | None]]] = []
     for n in range(1, veces + 1):
@@ -642,16 +668,23 @@ def repetir(cual: str, veces: int) -> int:
         if seguidas < 2:
             di(f"el computador lleva 15 minutos ocupado: van {n - 1} de {veces}")
             break
-        r = subprocess.run([sys.executable, __file__, cual], capture_output=True, encoding="utf-8", check=False)  # noqa: S603
+        orden, lineas = [sys.executable, programa, cual, *mas], []
+        como: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "encoding": "utf-8"}
+        with subprocess.Popen(orden, errors="replace", **como) as r:  # noqa: S603
+            for linea in r.stdout or ():
+                lineas.append(linea)
+                if AVISO in linea:
+                    print(linea, end="", flush=True)
+        dicho = "".join(lineas)
         if carpeta := os.environ.get("CLOVER_REGISTROS"):
-            Path(carpeta, f"{cual}-{n}.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
-        fin = [x.removeprefix("RESULTADO ") for x in r.stdout.splitlines() if x.startswith("RESULTADO ")]
+            Path(carpeta, f"{'-'.join((cual, *mas))}-{n}.txt").write_text(dicho, encoding="utf-8")
+        fin = [x.removeprefix("RESULTADO ") for x in dicho.splitlines() if x.startswith("RESULTADO ")]
         todas.append(json.loads(fin[0]) if fin and not r.returncode else {})
-        di(f"{n} de {veces}:", {k: v[0] for k, v in todas[-1].items()} or f"falló: {r.stderr.strip()[-200:]}")
-        if "todo apagado" not in r.stdout:
+        di(f"{n} de {veces}:", {k: v[0] for k, v in todas[-1].items()} or f"falló: {dicho.strip()[-200:]}")
+        if "todo apagado" not in dicho:
             di("no quedó todo apagado: se detiene aquí")
             break
-    print(f"\n{cual}, {len(todas)} corridas")
+    print(f"\n{' '.join((cual, *mas))}, {len(todas)} corridas")
     for nombre in dict.fromkeys(k for uno in todas for k in uno):
         meta = next(uno[nombre][1] for uno in todas if nombre in uno)
         dio = sorted(uno[nombre][0] for uno in todas if nombre in uno)
@@ -669,8 +702,7 @@ def main() -> int:
     if cual is None:
         print(__doc__)
         return 2
-    if os.name == "nt":
-        ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(-1), ctypes.c_size_t(0b110000))
+    dos_hilos()
     turno = os.environ.get("CLOVER_TURNO")
     propias, otras = llaves("127.0.0.1"), llaves("127.0.0.2")
     os.environ.update(propias, CLOVER_MUX_GRATIS="true")
