@@ -500,9 +500,11 @@ Con `Entorno=ensayo` los pagos, la identidad y el banco son simulados. Pasar a `
 
 - **Sin esto la API no arranca:** `Sellador=opentimestamps` y el asistente real (`UsaAsistente=si` en `clover-base` y en
   `clover-tarea-api`, con su llave pegada en Secrets Manager → `clover/asistente`).
-- **Para cobrar con Wompi en pruebas:** `UsaWompi=si` en `clover-base`; llenar los cuatro valores de Secrets Manager →
-  `clover/wompi` con las llaves de pruebas; luego `UsaWompi=si` en `clover-tarea-api`. En Wompi, la URL de eventos es
-  `https://<la API>/pasarela/notificaciones`.
+- **Para pagar con Wompi en pruebas (no cobra):** en Secrets Manager → `clover/mensajes` (la cuenta no deja crear otro
+  secreto), agregar sin borrar las demás `wompi_llave_publica`, `wompi_llave_privada`, `wompi_secreto_eventos` y
+  `wompi_secreto_integridad`, con las llaves de pruebas; luego `UsaWompi=si` en `clover-tarea-api`. Si falta una, la tarea
+  no arranca. En Wompi, ambiente de pruebas, la URL de eventos es `https://<la API>/pasarela/notificaciones`. Mientras
+  `Entorno=ensayo`, el servidor no acepta las llaves de producción.
 - **Para transmitir los sorteos con Mux:** `UsaMux=si` en `clover-base`; llenar los cinco valores de Secrets Manager →
   `clover/mux`; luego `UsaMux=si` en `clover-tarea-api`. En Mux, el aviso (webhook) apunta a
   `https://<la API>/transmisiones/avisos/mux` y su secreto de firma es `secreto_avisos`. Producción exige un plan de pago:

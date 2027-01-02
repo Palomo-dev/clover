@@ -52,7 +52,7 @@ Parameters:
     Type: String
     Default: "no"
     AllowedValues: ["si", "no"]
-    Description: Si 20-base se aplico con UsaWompi=si y sus llaves ya estan puestas. En ensayo, las de pruebas.
+    Description: Si sus cuatro llaves ya estan en clover/mensajes. Sin ellas la tarea no arranca. En ensayo, las de pruebas.
   UsaMux:
     Type: String
     Default: "no"
@@ -233,19 +233,19 @@ Resources:
             - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_publica::"]] }
+              - { Name: CLOVER_WOMPI_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_llave_publica::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_privada::"]] }
+              - { Name: CLOVER_WOMPI_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_llave_privada::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_SECRETO_EVENTOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_eventos::"]] }
+              - { Name: CLOVER_WOMPI_SECRETO_EVENTOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_secreto_eventos::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_integridad::"]] }
+              - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_secreto_integridad::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConAsistente
@@ -415,19 +415,19 @@ Resources:
             - { Name: CLOVER_BOVEDA_CLAVES, ValueFrom: !ImportValue clover-secreto-boveda }
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_publica::"]] }
+              - { Name: CLOVER_WOMPI_LLAVE_PUBLICA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_llave_publica::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":llave_privada::"]] }
+              - { Name: CLOVER_WOMPI_LLAVE_PRIVADA, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_llave_privada::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_SECRETO_EVENTOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_eventos::"]] }
+              - { Name: CLOVER_WOMPI_SECRETO_EVENTOS, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_secreto_eventos::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConWompi
-              - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-wompi, ":secreto_integridad::"]] }
+              - { Name: CLOVER_WOMPI_SECRETO_INTEGRIDAD, ValueFrom: !Join ["", [!ImportValue clover-secreto-mensajes, ":wompi_secreto_integridad::"]] }
               - !Ref AWS::NoValue
             - !If
               - ConAsistente
