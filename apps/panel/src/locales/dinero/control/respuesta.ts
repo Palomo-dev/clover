@@ -6,12 +6,16 @@
 import type { CodigoError } from "@/datos/tipos/comun";
 import type { ArchivoExportado } from "@/datos/tipos/dinero";
 
-/** El archivo sale con los mismos bytes con que llegó: aquí no se convierte nada a texto. */
-export function respuestaArchivo(a: Pick<ArchivoExportado, "nombre" | "tipoContenido" | "contenido"> & Partial<ArchivoExportado>): Response {
+/** Lo que el navegador puede mostrar sin riesgo. Nada que pueda traer código, como HTML o SVG. */
+const SE_MUESTRAN = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+
+/** El archivo sale con los mismos bytes con que llegó: aquí no se convierte nada a texto. Con `mostrar` se abre en la pestaña en vez de bajarse. */
+export function respuestaArchivo(a: Pick<ArchivoExportado, "nombre" | "tipoContenido" | "contenido"> & Partial<ArchivoExportado>, mostrar = false): Response {
+  const modo = mostrar && SE_MUESTRAN.has(a.tipoContenido.split(";")[0]?.trim().toLowerCase() ?? "") ? "inline" : "attachment";
   return new Response(a.contenido, {
     headers: {
       "Content-Type": a.tipoContenido,
-      "Content-Disposition": `attachment; filename="${a.nombre.replace(/[^\w.-]/g, "_")}"`,
+      "Content-Disposition": `${modo}; filename="${a.nombre.replace(/[^\w.-]/g, "_")}"`,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       ...(a.huella ? { "X-Huella": a.huella } : {}),

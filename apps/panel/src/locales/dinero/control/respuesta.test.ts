@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pasarVideo, pedazoPedido } from "./respuesta";
+import { pasarVideo, pedazoPedido, respuestaArchivo } from "./respuesta";
 
 describe("video por pedazos", () => {
   it("le pide al servidor solo el pedazo que quiere el navegador", () => {
@@ -30,5 +30,24 @@ describe("video por pedazos", () => {
     expect([r.status, r.headers.get("location")]).toEqual([307, "https://balde.test/v?firma"]);
     expect(pasarVideo(new Response("x", { headers: { "content-type": "application/pdf" } })).status).toBe(400);
     expect(pasarVideo(new Response(null, { status: 416, headers: { "content-range": "bytes */10" } })).status).toBe(416);
+  });
+});
+
+const archivo = (tipoContenido: string) => ({ nombre: "declaración firmada.pdf", tipoContenido, contenido: new Uint8Array([1]) });
+const modo = (tipo: string, mostrar?: boolean) => respuestaArchivo(archivo(tipo), mostrar).headers.get("content-disposition")?.split(";")[0];
+
+describe("respuesta con un archivo", () => {
+  it("una descarga se baja; «Ver» la muestra en la pestaña", () => {
+    expect(modo("application/pdf")).toBe("attachment");
+    expect(modo("application/pdf", true)).toBe("inline");
+    expect(modo("image/jpeg", true)).toBe("inline");
+  });
+
+  it("lo que puede traer código nunca se muestra, aunque lo pidan", () => {
+    for (const tipo of ["text/html; charset=utf-8", "image/svg+xml", "application/octet-stream"]) expect(modo(tipo, true)).toBe("attachment");
+  });
+
+  it("el navegador no adivina el tipo", () => {
+    expect(respuestaArchivo(archivo("image/png"), true).headers.get("x-content-type-options")).toBe("nosniff");
   });
 });

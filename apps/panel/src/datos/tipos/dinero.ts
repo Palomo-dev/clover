@@ -877,6 +877,8 @@ export interface DocumentoEntrega {
   paginas?: number;
   /** Sin fecha: «Falta el acta». */
   subido?: FechaHora;
+  /** Con qué se abre: la referencia del archivo que subieron o, en el acta (la arma Clover), la clave del documento. */
+  archivo?: string;
   /** Estado «Error al abrir un documento» (ERR-415). */
   error?: string;
 }

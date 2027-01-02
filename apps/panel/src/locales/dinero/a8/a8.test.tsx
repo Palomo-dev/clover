@@ -153,6 +153,19 @@ describe("A8 · barra de decisión", () => {
     expect(screen.getByText("Solo lo ve completo quien cierra entregas.")).toBeTruthy();
   });
 
+  it("el acta, la declaración firmada y la foto se abren con «Ver»", async () => {
+    const repo = crearRepositorioEjemplo("ensayo");
+    const { token } = valor(await repo.verificarCodigo(valor(await repo.ingresar("agomez", CONTRASENA_ENSAYO)).intento, CODIGO_ENSAYO));
+    const sesion = await repo.sesion(token);
+    if (!sesion) throw new Error("sesión");
+    const d = valor(await repo.detalleEntrega(token, "RF-00143"));
+    const documentos = d.documentos.map((x) => ({ ...x, archivo: x.tipo === "acta" ? "acta_entrega" : `ARC-${x.tipo}` }));
+    render(<DetalleEntrega d={{ ...d, documentos }} sesion={sesion} equipo={await repo.equipo()} parametros={{ id: "RF-00143" }} plazoDias={30} />);
+    expect(screen.getByRole("link", { name: "Ver la declaración" }).getAttribute("href")).toBe("/rifas/archivo?ref=ARC-declaracion");
+    expect(screen.getByRole("link", { name: "Ver la foto" }).getAttribute("href")).toBe("/rifas/archivo?ref=ARC-foto");
+    expect(screen.getByRole("link", { name: "Ver el acta" }).getAttribute("href")).toBe("/rifas/documento?rifa=RF-00143&clave=acta_entrega&formato=pdf&ver=1");
+  });
+
   it("cerrada: lleva a pedir el desembolso", async () => {
     await pintar("agomez", "RF-00143", (repo, t) => repo.cerrarEntrega(t, "RF-00143", { revisado: true, revision: {} }));
     expect(screen.getByRole("link", { name: "Pedir el desembolso" }).getAttribute("href")).toBe("/finanzas?id=RF-00143&accion=pedir");
