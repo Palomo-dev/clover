@@ -71,6 +71,12 @@ def reiniciar(url: str | None = None) -> None:
     """
     url = url or obtener_settings().database_url
     exigir_base_de_ensayo(url)
+    vaciar(url)
+    command.upgrade(configuracion(url), "heads")
+
+
+def vaciar(url: str) -> None:
+    """BORRA TODO sin preguntar: quien la llama ya revisó qué base es (`reiniciar` y `scripts/preparar_ensayo.py`)."""
     motor = create_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT")
     try:
         with motor.connect() as con:
@@ -87,7 +93,6 @@ def reiniciar(url: str | None = None) -> None:
             con.execute(text("CREATE SCHEMA public"))
     finally:
         motor.dispose()
-    command.upgrade(configuracion(url), "heads")
 
 
 def nueva_revision(modulo: str, mensaje: str, autogenerar: bool = False) -> None:

@@ -19,7 +19,8 @@ def test_entre_todas_las_partes_corre_cada_archivo_una_vez() -> None:
 
 def test_corre_cuando_cambia_algo_que_las_pruebas_leen() -> None:
     rutas = set(re.findall(r'^      - "([^"]+)"$', FLUJO, re.MULTILINE))
-    assert rutas == {"backend/**", "infra/**", "docs/api/**", "apps/*/src/app/**", ".github/workflows/backend.yml"}
+    flujos = {".github/workflows/backend.yml", ".github/workflows/ensayo.yml"}
+    assert rutas == {"backend/**", "infra/**", "docs/api/**", "apps/*/src/app/**"} | flujos
     # Si una prueba empieza a leer otra carpeta del repositorio, tiene que quedar en la lista de arriba.
     afuera = re.compile(r'(?:RAIZ|BACKEND\.parent) / "([\w.-]+)')
     leidas = {

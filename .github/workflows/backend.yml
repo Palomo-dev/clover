@@ -11,6 +11,7 @@ on:
       - "docs/api/**"
       - "apps/*/src/app/**"
       - ".github/workflows/backend.yml"
+      - ".github/workflows/ensayo.yml"
   workflow_dispatch:
 
 permissions:

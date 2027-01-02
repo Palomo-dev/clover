@@ -75,6 +75,8 @@ Rotar un secreto: se cambia en el proveedor y se vuelve a desplegar (ver «Rotac
 | `CLOVER_SALA_URL`, `CLOVER_SALA_URL_INTERNA`, `CLOVER_SALA_LLAVE`, `CLOVER_SALA_SECRETO` | no | vacías | La sala propia (`video/`). Las usa `CLOVER_VIV_ESTUDIO=propio`, con las de Mux. La primera es por donde entra la cámara (`wss://`); la segunda, por donde le habla la API, puede ser `http` dentro de la red. Las dos últimas son **secretas** |
 | `CLOVER_VIDEO_URL`, `CLOVER_VIDEO_LLAVE` | no | vacías | El empaque propio (`video/empaque`). Las usa `CLOVER_VIV_ESTUDIO=propio`: el en vivo sale a la vez por ahí y por Mux. Vacías, solo por Mux. La primera es la dirección de adentro, puede ser `http`; la segunda es **secreta** y es la misma del empaque |
 | `CLOVER_VIDEO_PRINCIPAL` | no | `mux` | `mux` o `propio`: cuál de los dos abre primero la gente. El otro queda de respaldo |
+| `CLOVER_VIDEO_CEDE` | no | vacía | Solo la copia de ensayo (`true`), que usa la misma sala: si no hay cupo, no le quita la mezcla a otro en vivo |
+| `CLOVER_BD_MITAD` | no | vacía | Solo la copia de ensayo (`true`), que usa el mismo servidor de la base: abre la mitad de las conexiones. Se lee del ambiente del proceso |
 | `CLOVER_TRN_TRANSMISION` | no | `mux` cuando sus llaves estén puestas; si no, `simulada` | Transmisión en vivo. Se lee del ambiente del proceso, no del archivo `.env` |
 | `CLOVER_CORS_ORIGENES` | no | `https://DOMINIO,https://www.DOMINIO,https://rifadores.DOMINIO` | Orígenes que pueden llamar desde el navegador |
 | `CLOVER_PROXIES_CONFIABLES` | no | `100.64.0.0/10` (verificar) | De quién se acepta `X-Forwarded-For` para leer la IP real |

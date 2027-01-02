@@ -25,6 +25,7 @@ Persona ─ https ─► CloudFront + cortafuegos ─► balanceador privado ─
 | `clover-tarea-api` | `40-tarea-api.yaml` | Imagen y ajustes de la API y de los trabajos automáticos | GitHub, en cada despliegue |
 | `clover-servicios` | `50-servicios.yaml` | Los cinco servicios, escalado y alarmas | GitHub, en cada despliegue |
 | `clover-video` | `60-video.yaml` | Opcional: la sala, la mezcla y el empaque del en vivo propio, apagados | Una persona |
+| `clover-ensayo` | `70-ensayo.yaml` | Opcional: la copia de ensayo, apagada | Una persona |
 
 ## Costo aproximado al mes, con poca gente
 
@@ -307,7 +308,7 @@ La API, una sola vez, y después *Desplegar*. Va **antes** de encender: con el v
 para cambiar la API. Mientras tanto los en vivos siguen por LiveKit; si no está configurado, no se podría abrir ninguno.
 
 ```powershell
-aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml --parameter-overrides UsaVideoPropio=si
+aws cloudformation deploy --stack-name clover-tarea-api --template-file infra/aws/plantillas/40-tarea-api.yaml --parameter-overrides UsaVideoPropio=si UsaLiveKit=si
 ```
 
 El video, cada vez:
@@ -369,6 +370,93 @@ encendido serían 317 o 202.
 - Antes de abrirlo a mucha gente, pedir a Cloudflare por escrito que acepta video en vivo de un sitio de rifas desde R2. Sus
   [condiciones](https://www.cloudflare.com/service-specific-terms-application-services/) piden un servicio pago de su
   plataforma para repartir video, y no nombran a R2.
+
+## La copia de ensayo
+
+Otro Clover en `ensayo.DOMINIO`, con sus cuentas, su base y sus archivos, para ensayar y medir sin meter datos inventados
+en el de verdad. Comparte con producción el balanceador, el servidor de la base, los secretos, y la sala y el empaque del en
+vivo. SMS, avisos al celular, pagos y asistente son simulados; el correo es de verdad y solo sale para los invitados.
+
+### Montarla (una vez)
+
+1. **Certificado, tú.** ACM en `us-east-1`, para `ensayo.DOMINIO` y `*.ensayo.DOMINIO`. Se valida en Cloudflare.
+2. **Las imágenes.** *Ensayo*, en GitHub: construye la API y las webs de la copia. No publica nada en producción.
+3. **La pila, apagada:**
+
+```powershell
+$de = { param($r) aws cloudformation describe-stack-resource --stack-name clover-entrada --logical-resource-id $r --query StackResourceDetail.PhysicalResourceId --output text }
+$balanceador = & $de Balanceador
+$dns = aws elbv2 describe-load-balancers --load-balancer-arns $balanceador --query "LoadBalancers[0].DNSName" --output text
+aws cloudformation deploy --stack-name clover-ensayo --template-file infra/aws/plantillas/70-ensayo.yaml --tags proyecto=clover-ensayo --parameter-overrides Encender=no Etiqueta=COMMIT Dominio=ensayo.DOMINIO DominioProduccion=DOMINIO CertificadoArn=EL_DEL_PASO_1 CortafuegosArn=EL_DE_PRODUCCION EscuchaArn=$(& $de Escucha) BalanceadorDns=$dns OrigenVpcId=$(& $de Origen) CopiaEstaticosId=$(& $de CopiaEstaticos) CopiaMediosId=$(& $de CopiaMedios) CopiaPulsoId=$(& $de CopiaPulso) UsaLiveKit=EL_DE_CLOVER-TAREA-API
+```
+
+4. **Cloudflare, tú.** `ensayo`, `api.ensayo`, `rifadores.ensayo` y `panel.ensayo` a *DireccionCloudFront*, con la nube **gris**.
+   Y en la *CORS policy* del balde `clover-en-vivo`, agrega `https://ensayo.DOMINIO`, `https://rifadores.ensayo.DOMINIO` y
+   `https://panel.ensayo.DOMINIO`.
+5. **La base.** Crea `clover_ensayo`, un rifador verificado con su rifa `RF-00101` en venta, una compradora y dos personas
+   del panel. Todos los códigos llegan al correo que pongas: las otras cuentas usan un alias del mismo buzón
+   (`nombre+comprador@`, `nombre+panel1@`, `nombre+panel2@`). Gmail los recibe; si el tuyo no, mira las variables del guion.
+
+```powershell
+$c = "$env:LOCALAPPDATA\clover-ensayo"
+cd backend; .venv\Scripts\python -m scripts.preparar_ensayo llave $c; cd ..
+function Preparar($opcion) {
+  $orden = @("python", "-m", "scripts.preparar_ensayo") + @($opcion | Where-Object { $_ })
+  $ambiente = @(@{ name = "CLOVER_PREPARA_LLAVE"; value = [IO.File]::ReadAllText("$c\publica.txt") }, @{ name = "CLOVER_PREPARA_CORREO_RIFADOR"; value = "TU_CORREO" })
+  $cambios = @{ containerOverrides = @(@{ name = "api"; command = $orden; environment = $ambiente }) } | ConvertTo-Json -Depth 5
+  [IO.File]::WriteAllText("$c\tarea.json", $cambios)
+  $valor = { param($n) aws cloudformation list-exports --query "Exports[?Name=='$n'].Value" --output text }
+  $red = "awsvpcConfiguration={subnets=[$(& $valor clover-subredes-publicas)],securityGroups=[$(& $valor clover-grupo-api)],assignPublicIp=ENABLED}"
+  $tarea = aws cloudformation describe-stacks --stack-name clover-ensayo --query "Stacks[0].Outputs[?OutputKey=='TareaApiArn'].OutputValue" --output text
+  $arn = aws ecs run-task --cluster clover --task-definition $tarea --capacity-provider-strategy "capacityProvider=FARGATE_SPOT,weight=1" --network-configuration $red --overrides "file://$c\tarea.json" --query "tasks[0].taskArn" --output text
+  aws ecs wait tasks-stopped --cluster clover --tasks $arn
+  $registro = aws logs get-log-events --log-group-name /clover/ensayo --log-stream-name "api/api/$($arn.Split('/')[-1])" --query "events[].message" --output text
+  Push-Location backend; $registro | .venv\Scripts\python -m scripts.preparar_ensayo abrir $c; Pop-Location
+}
+Preparar
+```
+
+   Las contraseñas del panel quedan en `panel.txt`, en esa carpeta. En el registro de Amazon solo queda una línea cerrada que
+   abre la llave de tu computador. `Preparar --reiniciar`, con la copia apagada, borra todo y la deja como nueva.
+
+### Prender, medir y apagar
+
+```powershell
+aws cloudformation deploy --stack-name clover-ensayo --template-file infra/aws/plantillas/70-ensayo.yaml --parameter-overrides Encender=si
+Preparar --sesiones
+$env:CLOVER_DOMINIO = "ensayo.DOMINIO"; $env:CLOVER_SALA = "sala.DOMINIO"; $env:CLOVER_RIFA = "RF-00101"
+$env:CLOVER_SESION_RIFADOR = "$c\rifador.sesion"; $env:CLOVER_SESION_PANEL = "$c\panel.sesion"; $env:CLOVER_SESION_REVISOR = "$c\revisor.sesion"
+```
+
+Con eso corre `video/pruebas/medir_internet.py`. Las sesiones del panel se cierran a los 15 minutos sin uso, y la del rifador si
+alguien ingresa con esa cuenta: se piden otra vez. Para medir el en vivo también hay que encender `clover-video`.
+
+- **No midas durante un en vivo de verdad.** La sala es una sola y solo cabe uno: la copia nunca le quita el cupo, pero si ya
+  lo tiene, el de verdad sale solo por Mux o por LiveKit hasta que la copia termine.
+- No la prendas con producción en dos copias de la API: no caben las conexiones de la base.
+- Si la copia falla mucho, puede sonar la alarma `clover-fallas-5xx`: el balanceador es el mismo.
+
+Para apagarla, lo mismo con `Encender=no`. La base y los archivos quedan.
+
+Para pasarla a un commit nuevo: *Ensayo*, `Encender=no Etiqueta=COMMIT`, `Preparar` (migra) y `Encender=si`.
+
+### Borrarla
+
+Apágala, corre `Preparar --vaciar` y después:
+
+```powershell
+aws s3 rm s3://BALDE/clover/ensayo/ --recursive
+aws cloudformation delete-stack --stack-name clover-ensayo
+```
+
+Faltan el certificado, los cuatro nombres de Cloudflare y los tres orígenes del balde. La base `clover_ensayo` queda vacía
+(unos 8 MB): el guion no borra bases. Las imágenes `ensayo-…` salen solas al llegar a 15.
+
+### Cuánto cuesta
+
+Prendida, unos **0,06 USD la hora**: 2,75 procesadores y 5,5 GB en Fargate Spot (≈ 0,033, calculado con 70 % de descuento; el
+precio cambia) y cinco direcciones públicas (0,025). Apagada, cero, salvo centavos por las imágenes. El en vivo propio va
+aparte: 0,43 la hora.
 
 ## Recuperar la base
 

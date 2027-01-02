@@ -215,7 +215,9 @@ def test_en_aws_se_puede_conectar_el_en_vivo_propio_y_viene_apagado() -> None:
     tiene = set(re.findall(r"CLOVER_[A-Z_]+", str(api["Environment"]) + str(api["Secrets"])))
     pide = {f"CLOVER_{n.upper()}" for c in (ConfigSala, ConfigVideo) for n in c.model_fields}
     variables = (PLANTILLAS.parents[1] / "env" / "VARIABLES.md").read_text("utf-8")
-    assert pide <= tiene and all(f"`{n}`" in variables for n in pide), pide - tiene
+    assert all(f"`{n}`" in variables for n in pide)
+    # Ceder es solo de la copia de ensayo (70-ensayo.yaml): en la API de verdad no va.
+    assert pide - tiene == {"CLOVER_VIDEO_CEDE"}
     assert plantilla["Parameters"]["UsaVideoPropio"]["Default"] == "no"
     assert plantilla["Parameters"]["VideoPrincipal"]["Default"] == "mux"
     assert _plantilla("30-entrada.yaml")["Parameters"]["Sala"]["Default"] == "no"

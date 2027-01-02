@@ -1,6 +1,7 @@
 """Motor, sesión y base declarativa de SQLAlchemy."""
 
 import asyncio
+import os
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
@@ -34,10 +35,12 @@ class Base(DeclarativeBase):
 
 
 # Las que abre cada copia de la API, sumadas, son las que caben en la base de Amazon con dos copias (`POR_COPIA`; lo
-# cuida `tests/test_entrega.py`). Si se sube un grupo, se baja otro o se agranda la base.
-CONEXIONES, CONEXIONES_EXTRA = 10, 16
-APARTE, APARTE_EXTRA = 2, 3
-EN_VIVO, EN_VIVO_EXTRA = 2, 2
+# cuida `tests/test_entrega.py`). Si se sube un grupo, se baja otro o se agranda la base. La copia de ensayo vive en el
+# mismo servidor y abre la mitad (`infra/aws/plantillas/70-ensayo.yaml`).
+_ENTRE = 2 if os.environ.get("CLOVER_BD_MITAD") == "true" else 1
+CONEXIONES, CONEXIONES_EXTRA = 10 // _ENTRE, 16 // _ENTRE
+APARTE, APARTE_EXTRA = 2 // _ENTRE, 3 // _ENTRE
+EN_VIVO, EN_VIVO_EXTRA = 2 // _ENTRE, 2 // _ENTRE
 POR_COPIA = CONEXIONES + CONEXIONES_EXTRA + APARTE + APARTE_EXTRA + EN_VIVO + EN_VIVO_EXTRA
 # Cuántas peticiones usan la base al mismo tiempo. Las demás hacen fila sin ocupar ni conexión ni hilo: si entraran
 # todas, unas tendrían la conexión y otras el hilo que la primera necesita para seguir, y se vencería la espera de

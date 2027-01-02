@@ -7,7 +7,9 @@ Desde `backend/`:
 
 import http.server
 import json
+import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -637,3 +639,16 @@ def test_volver_es_quedarse_andando():
     )  # anduvo 7 segundos y se volvió a congelar: no había vuelto
     assert medir.firme(cuadros((0, 12), (85, 90)), 5) is None  # todavía no se sabe
     assert medir.firme(cuadros((0, 40), (70, 90)), 5) == 5  # lo de después ya es otra cosa
+
+
+def test_la_copia_de_ensayo_usa_la_sala_de_produccion() -> None:
+    """`CLOVER_DOMINIO` es `ensayo.…` y la sala es una sola: la que dice `CLOVER_SALA`."""
+    codigo = (
+        "import medir_internet as m; e = m.PorLaApi.__new__(m.PorLaApi); "
+        "print(m.API, *(e.donde({'url': u}) for u in ('wss://sala.goclover.app', 'wss://x.livekit.cloud')))"
+    )
+    ambiente = {**os.environ, "CLOVER_DOMINIO": "ensayo.goclover.app", "CLOVER_SALA": "sala.goclover.app"}
+    r = subprocess.run(
+        [sys.executable, "-c", codigo], cwd=Path(mi.__file__).parent, env=ambiente, capture_output=True, text=True
+    )
+    assert r.stdout.split() == ["https://api.ensayo.goclover.app", "propia", "repuesto"], r.stderr

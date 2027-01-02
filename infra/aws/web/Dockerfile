@@ -6,6 +6,8 @@
 FROM node:22-bookworm-slim AS construir
 ARG APP
 ARG DOMINIO
+# A qué API le habla por dentro la web. La copia de ensayo pone la suya (.github/workflows/ensayo.yml).
+ARG API_INTERNA=http://api.clover.interno:8000
 WORKDIR /repo
 COPY . .
 RUN test -n "$APP" && test -n "$DOMINIO" \
@@ -14,7 +16,7 @@ RUN test -n "$APP" && test -n "$DOMINIO" \
 ENV CLOVER_IMAGEN=1 \
     NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_CLOVER_DATOS=api \
-    CLOVER_API_INTERNA=http://api.clover.interno:8000 \
+    CLOVER_API_INTERNA=$API_INTERNA \
     CLOVER_DATOS=api
 # El navegador habla directo con la API: los archivos no pasan por dos servidores.
 RUN export NEXT_PUBLIC_CLOVER_API_URL="https://api.$DOMINIO" NEXT_PUBLIC_CLOVER_API="https://api.$DOMINIO" NEXT_PUBLIC_CLOVER_COMPRADORES="https://$DOMINIO" \

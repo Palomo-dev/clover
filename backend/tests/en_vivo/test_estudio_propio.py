@@ -530,6 +530,13 @@ def test_mux_de_uno_va_antes_que_lo_propio_de_otro(con_empaque, red, monkeypatch
     red.pedidos.clear()
     datos = e.salir(e.abrir(), 60)
     assert datos["donde"] == "repuesto" and {"EG_A2", "EG_B2"}.isdisjoint(paradas(red))
+    # La copia de ensayo usa la misma sala: a un en vivo de verdad no le quita ni la que le sobra.
+    hay[:] = [mezcla("v-A", "EG_A1", a_mux), mezcla("v-A", "EG_A2", al_empaque)]
+    monkeypatch.setenv("CLOVER_VIDEO_CEDE", "true")
+    estudio.config_video.cache_clear()
+    red.pedidos.clear()
+    datos = e.salir(e.abrir(), 60)
+    assert datos["donde"] == "repuesto" and {"EG_A1", "EG_A2"}.isdisjoint(paradas(red))
 
 
 def test_si_se_pierde_la_respuesta_pide_la_misma_senal(con_empaque, red):
