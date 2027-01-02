@@ -9,8 +9,13 @@
   const v = document.getElementById('v');
   const c = new OffscreenCanvas(180, 320);
   const x = c.getContext('2d', { willReadFrequently: true });
+  let detenido = 0, pausas = 0;
   window.cuadros = [];
-  window.estado = { primero: 0, errores: [], calidades: [], quieta: 0 };
+  window.estado = { primero: 0, errores: [], calidades: [],
+    // Con la pausa que sigue abierta: una imagen que no volvió también cuenta.
+    get quieta() { return pausas + (detenido ? Date.now() - detenido : 0); },
+    set quieta(v) { pausas = v; detenido &&= Date.now(); },
+  };
   // Lo mismo que usa la web de compradores (`video-en-vivo.tsx`).
   const EN_VIVO = { capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 1_500_000, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10 };
   function leer() {
@@ -23,10 +28,9 @@
     const t = bytes.slice(0, 6).reduce((a, b) => a * 256 + b, 0);
     return Math.abs(Date.now() - t) < 600_000 ? t : 0;
   }
-  let detenido = 0;
   v.addEventListener('waiting', () => (detenido ||= Date.now()));
   v.addEventListener('playing', () => {
-    if (detenido) window.estado.quieta += Date.now() - detenido;
+    if (detenido) pausas += Date.now() - detenido;
     detenido = 0;
   });
   const mirar = () => {

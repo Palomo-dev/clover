@@ -282,6 +282,10 @@ Cámara ─ video directo (UDP 7882 o TCP 7881) ─► sala ─► mezcla 2 ─�
 
    Si falta uno, lo que lo usa no arranca. No los pongas en `20-base.yaml`: al aplicarla se borrarían los valores.
 3. **Las pilas.** Mira antes los cambios con `--no-execute-changeset`: en la cuenta y en la base solo debe aparecer lo nuevo.
+   Si falla con *The security token included in the request is invalid*, CloudFormation no acepta la sesión de `aws login`:
+   agrega `--role-arn arn:aws:iam::CUENTA:role/clover-cloudformation-montaje`. Ese rol se creó a mano el 2027-01-01: solo lo
+   asume CloudFormation en esta cuenta; tiene `PowerUserAccess` y, en IAM, solo los roles `clover-*` menos él mismo. La pila
+   que se aplica con él lo sigue usando: si se borra, pásale otro.
 
 ```powershell
 aws cloudformation deploy --stack-name clover-cuenta --template-file infra/aws/plantillas/10-cuenta.yaml --capabilities CAPABILITY_NAMED_IAM

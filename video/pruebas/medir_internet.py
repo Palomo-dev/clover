@@ -48,7 +48,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
-from medir import AVISO, INTENTO, LATIDO, RESULTADO, Ensayo, al_dia, anota, di, dos_hilos, red, repetir, salto  # noqa: E402
+from medir import AVISO, INTENTO, LATIDO, RESULTADO, Ensayo, al_dia, anota, di, dos_hilos, firme, red, repetir, salto  # noqa: E402
 
 DOMINIO = os.environ.get("CLOVER_DOMINIO", "goclover.app")
 API, ORIGEN = f"https://api.{DOMINIO}", f"https://{DOMINIO}"
@@ -576,8 +576,9 @@ class EnInternet(Ensayo):
     def volvieron(self, corte: float, *cuales: str) -> None:
         self.volvio(corte, *cuales, tope=300)
         for cual in cuales:
-            if hueco := salto(self.pantallas[cual].js("cuadros"), corte):
-                anota(f"{cual}: imagen quieta", hueco[1] - hueco[0], 30)
+            cuadros = self.pantallas[cual].js("cuadros")
+            if (hueco := salto(cuadros, corte)) and (volvio := firme(cuadros, hueco[1])) is not None:
+                anota(f"{cual}: imagen quieta", volvio - hueco[0], 30)
 
     def los_que_cayeron(self, corte: float, tope: float = 90) -> list[str]:
         """A cuáles se les congeló la imagen: con las mezclas no se sabe de antemano."""

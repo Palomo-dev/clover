@@ -625,3 +625,15 @@ def test_si_algo_falla_igual_se_cierra(mundo, monkeypatch, capsys):
     with pytest.raises(ZeroDivisionError):
         mi.main(["normal"])
     assert mundo.estado == "nada" and "todo apagado" in capsys.readouterr().out
+
+
+def test_volver_es_quedarse_andando():
+    def cuadros(*tramos):
+        return [[t * 100, t * 100] for a, b in tramos for t in range(a * 10, b * 10)]
+
+    assert medir.firme(cuadros((0, 40)), 5) == 5
+    assert (
+        medir.firme(cuadros((0, 12), (85, 110)), 5) == 85
+    )  # anduvo 7 segundos y se volvió a congelar: no había vuelto
+    assert medir.firme(cuadros((0, 12), (85, 90)), 5) is None  # todavía no se sabe
+    assert medir.firme(cuadros((0, 40), (70, 90)), 5) == 5  # lo de después ya es otra cosa

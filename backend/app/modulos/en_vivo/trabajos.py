@@ -183,12 +183,20 @@ def guardar_grabaciones(db: Session) -> int:
     return hechos + _borrar_vencidas(db)
 
 
+def _dura(g: dict[str, Any]) -> int:
+    return sum(int(p.get("duracion_segundos") or 0) for p in g.get("partes") or [g])
+
+
 def _anotar_grabacion(db: Session, ev_id: uuid.UUID, g: dict[str, Any], termino: datetime) -> bool:
     """Que no haya contestado alguien no es que no haya grabación: lo que se sabe queda anotado y se sigue buscando."""
     ev = db.get_one(EnVivo, ev_id, with_for_update=True, populate_existing=True)
     antes = ev.grabacion or {}
     estado, falta = antes.get("estado"), bool(g.get("falta"))
-    if g.get("video"):
+    if falta:
+        g = {**g, "archivos": list(dict.fromkeys([*(antes.get("archivos") or []), *(g.get("archivos") or [])]))}
+    if falta and estado == "lista" and _dura(g) <= _dura(antes):  # lo mejor puede estar donde no contestaron
+        nueva = antes | {k: g[k] for k in ("archivos", "falta")}
+    elif g.get("video"):
         nueva = {"estado": "lista", **g}
     elif falta or estado == "lista":  # la que ya se ve no se quita
         nueva = {k: v for k, v in antes.items() if k != "falta"} | g

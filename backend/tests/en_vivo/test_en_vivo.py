@@ -629,6 +629,29 @@ def test_la_de_mux_sale_ya_y_la_propia_la_reemplaza_cuando_conteste(cliente, db,
     assert bien(cliente.get(pub(rifa)))["anterior"]["partes"] == partes
 
 
+def test_si_mux_deja_de_contestar_no_se_cambia_la_buena_por_una_mas_corta(cliente, db, video, rifador, rifa):
+    al_aire(cliente, rifa, rifador)
+    bien(cliente.post(f"{mio(rifa)}/terminar", headers=rifador.h))
+    buena = {"video": "https://mux.test/g", "duracion_segundos": 1800}
+    video.listo = {**buena, "archivos": ["a1", "propia:p1"], "falta": True}
+    trabajos.guardar_grabaciones(db)
+    f.ir_a(reloj.ahora() + timedelta(minutes=11))
+    video.listo = {"video": "https://propio.test/g", "duracion_segundos": 40, "archivos": ["propia:p1"], "falta": True}
+    trabajos.guardar_grabaciones(db)
+    assert bien(cliente.get(pub(rifa)))["anterior"]["partes"] == [buena]
+    assert uno(db).grabacion["archivos"] == ["a1", "propia:p1"]  # la de Mux sigue anotada para borrarla al vencer
+    f.ir_a(reloj.ahora() + timedelta(minutes=11))
+    video.listo = {
+        "video": "https://propio.test/g",
+        "duracion_segundos": 1900,
+        "archivos": ["propia:p1"],
+        "falta": True,
+    }
+    trabajos.guardar_grabaciones(db)
+    assert bien(cliente.get(pub(rifa)))["anterior"]["video"] == "https://propio.test/g"
+    assert uno(db).grabacion["archivos"] == ["a1", "propia:p1"]
+
+
 def test_el_pulso_es_igual_para_todos_y_casi_no_toca_la_base(cliente, db, video, rifador, rifa, laura):
     al_aire(cliente, rifa, rifador)
     r = cliente.get(f"{pub(rifa)}/pulso", headers=laura.h)

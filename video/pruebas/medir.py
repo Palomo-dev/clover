@@ -195,6 +195,17 @@ def salto(cuadros: list[list[float]], corte: float) -> tuple[float, float, float
     return None
 
 
+def firme(cuadros: list[list[float]], desde: float, calma: float = 10) -> float | None:
+    """Desde cuándo la imagen anda de verdad: si antes de `calma` segundos se congela otra vez (2 s o más), no había
+    vuelto. `None` si todavía no se sabe."""
+    for (_, a), (_, b) in itertools.pairwise(x for x in cuadros if x[1] >= desde * 1000):
+        if a / 1000 - desde >= calma:
+            break
+        if b - a >= 2_000:
+            desde = b / 1000
+    return desde if cuadros and cuadros[-1][1] / 1000 - desde >= calma else None
+
+
 class Ensayo:
     HOY: ClassVar[dict[str, dict[str, Any]]] = {}  # lo que cambia el reproductor de hoy en cada camino
 
@@ -341,8 +352,9 @@ class Ensayo:
                 toca = time.time() + LATIDO
                 di("latido:", self.cuidar().get("caminos"))
             for cual in list(faltan):
-                if hueco := salto(self.pantallas[cual].js("cuadros"), corte):
-                    quieta, volvio, perdido = hueco
+                cuadros = self.pantallas[cual].js("cuadros")
+                if (hueco := salto(cuadros, corte)) and (volvio := firme(cuadros, hueco[1])) is not None:
+                    quieta, _, perdido = hueco
                     faltan.discard(cual)
                     anota(f"{cual}: vuelve a ver", volvio - corte, 30)
                     di(
