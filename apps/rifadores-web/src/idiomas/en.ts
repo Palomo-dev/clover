@@ -392,6 +392,7 @@ export const EN: Catalogo = {
   Cancelar: 'Cancel',
   'Estás en vivo': 'You are live',
   'Te están viendo': 'Watching you',
+  'Me gusta': 'Likes',
   'Tiempo en vivo': 'Time live',
   '¿Terminar el en vivo?': 'End the live?',
   'Tus compradores dejan de verte y no puedes volver a abrir este mismo.': 'Your buyers stop seeing you and you can\'t reopen this one.',

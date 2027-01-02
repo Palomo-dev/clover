@@ -10,6 +10,8 @@ export interface ContextoApi {
   protegida: <T>(llamar: () => Promise<T>) => Promise<T>;
   /** Sin sesión: rutas públicas. */
   pedir: <T>(ruta: string, init?: Init) => Promise<T>;
+  /** Lo igual para todos que se pide seguido: sin sesión, sin idioma y sin encabezados propios. */
+  pedirPublico: <T>(ruta: string) => Promise<T>;
   pedirCrudo: (ruta: string, init?: Init) => Promise<Response>;
   /** Recorre las páginas de una lista con cursor, hasta 200 elementos. */
   todas: <T>(ruta: string) => Promise<T[]>;

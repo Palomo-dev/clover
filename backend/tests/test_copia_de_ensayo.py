@@ -209,7 +209,7 @@ def test_el_flujo_solo_construye_las_imagenes_de_la_copia(copia) -> None:
     assert set(flujo[True]) == {"workflow_dispatch"}  # `on` en YAML es True
     [trabajo] = flujo["jobs"].values()
     assert trabajo["environment"] == "produccion" and trabajo["permissions"]["id-token"] == "write"
-    assert trabajo["strategy"]["matrix"]["imagen"] == ["api", "compradores-web", "rifadores-web", "panel"]
+    assert trabajo["strategy"]["matrix"]["imagen"] == ["api", "compradores-web", "rifadores-web", "panel", "empaque"]
     assert not re.search(r"cloudformation|aws ecs|put-image|secrets\.|igual-", texto)
     assert "ensayo-$COMMIT" in texto and "DOMINIO: ensayo.${{ vars.DOMINIO }}" in texto
     interno = copia["Resources"]["NombreApi"]["Properties"]["Name"]

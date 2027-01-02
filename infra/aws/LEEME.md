@@ -440,6 +440,9 @@ Para apagarla, lo mismo con `Encender=no`. La base y los archivos quedan.
 
 Para pasarla a un commit nuevo: *Ensayo*, `Encender=no Etiqueta=COMMIT`, `Preparar` (migra) y `Encender=si`.
 
+Para medir un cambio del empaque antes de publicarlo, `clover-video` con `Etiqueta=ensayo-COMMIT`. Es el mismo de producción:
+hazlo sin nadie al aire, y al terminar devuélvele la etiqueta que tenía.
+
 ### Borrarla
 
 Apágala, corre `Preparar --vaciar` y después:

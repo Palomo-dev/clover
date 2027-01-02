@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { fecha, miles, nombreLoteria, type PaginaVivo, type PulsoAlAire, type Rifa } from '@clover/datos-compradores';
 import { Icono } from '@clover/ui-web';
+import { EnlaceDeVuelta } from '@/datos/camino';
 import { useConsulta } from '@/datos/consulta';
 import { obtenerRepositorio, useSesion } from '@/datos/proveedor';
 import { Marco } from '@/locales';
@@ -215,9 +216,9 @@ export function AlAire({ vivo, pagina, ahora, ficha }: { vivo: ReturnType<typeof
         <div className="cv-arriba">
           <Quien rifador={rifador} apoyo={hoja === 'elegir' ? 'Te sigue hablando' : <span translate="no">{rifa.nombre}</span>} />
           {(hoja === null || (celular && hoja === 'reportar')) && botonSeguir}
-          <Link className="cl-btn-icono cv-redondo" aria-label="Salir del en vivo" href={`/rifas/${encodeURIComponent(rifa.id)}`}>
+          <EnlaceDeVuelta className="cl-btn-icono cv-redondo" aria-label="Salir del en vivo" href={`/rifas/${encodeURIComponent(rifa.id)}`}>
             <Icono nombre="cerrar" tamano={24} />
-          </Link>
+          </EnlaceDeVuelta>
         </div>
         {chips}
         <div className="cv-sonido">{sonido}</div>

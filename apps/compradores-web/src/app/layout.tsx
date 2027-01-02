@@ -32,6 +32,7 @@ import '@/estilos/celular-social.css';
 import '@/estilos/celular-cuenta.css';
 import '@/estilos/teclado.css';
 import { AvisosDelNavegador } from '@/datos/avisos-navegador';
+import { SeguirCamino } from '@/datos/camino';
 import { ProveedorControl } from '@/datos/control';
 import { ProveedorDatos } from '@/datos/proveedor';
 import { TecladoDelCelular } from '@/datos/teclado';
@@ -52,6 +53,7 @@ export default function RaizLayout({ children }: { children: ReactNode }) {
           Saltar al contenido
         </a>
         <TecladoDelCelular />
+        <SeguirCamino />
         <ProveedorDatos>
           <AvisosDelNavegador />
           {/* Las pantallas leen ?demo= con useSearchParams: el límite de Suspense va aquí. */}
