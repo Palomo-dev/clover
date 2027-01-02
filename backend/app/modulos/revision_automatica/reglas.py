@@ -581,12 +581,14 @@ def video(
             medido if visto.premios_medidos else None,
             minimos["rev_videos_premio_pb"],
         )
-        if visto.se_ve and premio["color"] != Color.VERDE:
+        if visto.se_ve:
             # El porcentaje es del premio, no de lo demás que sale.
             tambien = f"También se ve: {visto.se_ve}."
             premio["detalle"] = (
                 f"{premio['detalle']} {tambien}" if medido else f"Se ve: {visto.se_ve}. {premio['detalle']}"
             )
+        if premio["color"] != Color.VERDE and "premio" in visto.detalles:
+            premio["detalle"] += f" {visto.detalles['premio']}"
         salida += [
             premio,
             con_minimo("voz", "Se entiende lo que dice", visto.voz_pb, minimos["rev_videos_voz_pb"])

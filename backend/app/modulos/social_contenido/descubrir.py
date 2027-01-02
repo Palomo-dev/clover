@@ -329,9 +329,11 @@ def por_que(db: Session, codigo: str, visor: Usuario | None, persona: LugarPerso
         "titulo": "Por qué ves este video",
         "razones": razones,
         # De algunas razones, qué hizo la persona: {la razón: «Viste 6 videos así hasta el final»}.
-        "detalles": _detalles(db, visor, f, nombres) if visor is not None and gusto.aprende else {},
+        "detalles": _detalles(db, visor, f, nombres)
+        if visor is not None and gusto.aprende and comun.temas_y_estrenos(db)
+        else {},
         "regla": _regla(pesos),
-        "usamos": gustos.USAMOS,
+        "usamos": gustos.usamos(db),
         "no_usamos": gustos.NO_USAMOS,
         "puede_ajustar": visor is not None,
     }

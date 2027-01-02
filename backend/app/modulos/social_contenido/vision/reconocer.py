@@ -31,6 +31,7 @@ DE_CERCA = 6  # cuántas fotos, como mucho: cada una son cinco miradas más
 PEDAZO = 0.6
 ESQUINAS = ((0.0, 0.0), (0.4, 0.0), (0.0, 0.4), (0.4, 0.4), (0.2, 0.2))
 SEGURO_DE_CERCA = 0.9
+CONTRADICE_PB = 5000  # desde aquí, ver otro producto de la categoría manda el video a una persona
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,12 @@ class Visto:
     productos: dict[str, Hallazgo] = field(default_factory=dict)  # por id de premio
     marcas: dict[str, Hallazgo] = field(default_factory=dict)  # por id de premio
     partes: dict[str, tuple[int, int, int]] = field(default_factory=dict)  # id de premio: desde, hasta, seguridad
+    # Con cuánto se puede dar por seguro sin que lo mire nadie: solo con la foto entera, y cero si ve otro producto.
+    seguras: dict[str, int] = field(default_factory=dict)
+    de_cerca: set[str] = field(default_factory=set)  # premios cuyo producto solo se vio por pedazos: se sugiere
+    contrario: dict[str, Hallazgo] = field(default_factory=dict)  # el producto que sí se ve, si es otro
+    # Lo que dice el parecido con sus fotos aprobadas: desde, hasta y seguridad, que es cero si se ve otro producto.
+    fotos: dict[str, tuple[int, int, int]] = field(default_factory=dict)
     formato: Hallazgo = Hallazgo("otro", 0)
     otros: list[Hallazgo] = field(default_factory=list)  # productos que se ven y no son de la rifa
     letreros: str = ""  # lo escrito en el video, tal como se lee
@@ -80,10 +87,22 @@ def mirar(
     parecidos = _de_cerca(cuadros, enteros, {p.categoria for p in premios})
     for p in premios:
         if p.producto is None or catalogo.PRODUCTO[p.producto].frases:
-            h = _producto(parecidos, segundos, p.categoria)
+            entera, cerca = (_producto(x, segundos, p.categoria) for x in (enteros, parecidos))
+            h = entera or cerca
             if h is not None:
                 visto.productos[p.id] = h
+            if entera is None and cerca is not None:
+                visto.de_cerca.add(p.id)
+            # En un combo, el otro celular que se ve puede ser el otro premio.
+            suyos = {x.producto for x in premios if x.categoria == p.categoria}
+            otros = [x for x in (entera, cerca) if None not in suyos and x is not None and x.codigo not in suyos]
+            if otros and max(x.seguridad_pb for x in otros) >= CONTRADICE_PB:
+                visto.contrario[p.id] = max(otros, key=lambda x: x.seguridad_pb)
     visto.partes = _partes(parecidos, segundos, duracion, premios)
+    solas = _partes(enteros, segundos, duracion, premios)
+    visto.seguras = {
+        i: 0 if i in visto.contrario else min(x[2], solas.get(i, (0, 0, 0))[2]) for i, x in visto.partes.items()
+    }
     letras, visto.letreros, visto.pantalla = _letreros(cuadros, todos or cuadros, duracion)
     visto.marcas = _marcas([*letras, (texto.llano(dice), 0.0)], premios)
     visto.otros = _otros(enteros, segundos, {p.categoria for p in premios})
@@ -133,9 +152,12 @@ def _de_cerca(cuadros: list[Cuadro], parecidos: np.ndarray, categorias: set[str 
 def _producto(parecidos: np.ndarray, segundos: np.ndarray, categoria: str | None) -> Hallazgo | None:
     """El producto de esa categoría que más se ve. Las fotos donde no se ve ninguno no cuentan."""
     columnas = _columnas({categoria})
-    if not columnas:
-        return None
-    suyos = parecidos[:, [*columnas, -1]]
+    return _el_que_mas(parecidos, segundos, [*columnas, -1]) if columnas else None
+
+
+def _el_que_mas(parecidos: np.ndarray, segundos: np.ndarray, columnas: list[int]) -> Hallazgo | None:
+    """`columnas`: las que compiten; la última es «no se ve ninguno»."""
+    suyos = parecidos[:, columnas]
     p = modelo.proporciones(suyos)
     con = p[:, -1] < 0.5
     if not con.any():
@@ -147,6 +169,18 @@ def _producto(parecidos: np.ndarray, segundos: np.ndarray, categoria: str | None
     seguridad = float(juntas[i]) * min(1.0, 0.6 + 1.6 * float(con.mean()))
     donde = tuple(int(s) for s in segundos[con & (p[:, :-1].argmax(axis=1) == i)])
     return Hallazgo(catalogo.visibles()[columnas[i]].codigo, _pb(seguridad), donde)
+
+
+def columnas(categoria: str | None) -> list[int]:
+    """Las del reconocedor para esa categoría. Vacía si el catálogo no la trae."""
+    return _columnas({categoria})
+
+
+def que_es(parecidos: np.ndarray, categoria: str | None) -> tuple[Hallazgo | None, np.ndarray]:
+    """Qué producto se ve y en qué fotos se ve alguno. Si la categoría no está en el catálogo, entre todos."""
+    suyas = [*(columnas(categoria) or range(len(catalogo.visibles()))), -1]
+    con = modelo.proporciones(parecidos[:, suyas])[:, -1] < 0.5
+    return _el_que_mas(parecidos, np.zeros(len(parecidos)), suyas), con
 
 
 def _partes(

@@ -263,6 +263,15 @@ PARAMETROS: list[dict[str, Any]] = [
         "descripcion": "Descubrir: cuánto dura una prueba de pesos.",
     },
     {
+        "clave": "soc_feed_temas_y_estrenos",
+        "valor": False,
+        "unidad": "sí/no",
+        "descripcion": (
+            "Descubrir: si cuenta para qué sirve el premio, según lo que se dice en el video, y si uno de cada diez "
+            "puestos es para un video nuevo que casi nadie ha visto."
+        ),
+    },
+    {
         "clave": "soc_feed_cierre_dias_pleno",
         "valor": 3,
         "unidad": "días",
@@ -291,6 +300,20 @@ PARAMETROS: list[dict[str, Any]] = [
         "valor": 8500,
         "unidad": "pb",
         "descripcion": "Con menos seguridad, una persona confirma qué premio sale en el video.",
+    },
+    {
+        "clave": "soc_revisor_usa_fotos_aprobadas",
+        "valor": False,
+        "unidad": "sí/no",
+        "descripcion": "Revisor de videos: dar por seguro el premio si se parece a sus fotos aprobadas. Apagado, el "
+        "parecido solo se le cuenta a quien revisa.",
+    },
+    {
+        "clave": "soc_revisor_usa_correcciones",
+        "valor": False,
+        "unidad": "sí/no",
+        "descripcion": "Revisor de videos: mirar con lo que aprendió de las correcciones del panel. Apagado, aprende y "
+        "se califica cada noche, pero no se usa.",
     },
     {"clave": "soc_video_duracion_minima", "valor": 15, "unidad": "segundos", "descripcion": "R20: duración mínima."},
     {"clave": "soc_video_duracion_maxima", "valor": 60, "unidad": "segundos", "descripcion": "R20: duración máxima."},
@@ -363,6 +386,11 @@ def parametro(db: Session, clave: str) -> Any:
 
 def parametros(db: Session, claves: Iterable[str]) -> dict[str, Any]:
     return {clave: parametro(db, clave) for clave in set(claves)}
+
+
+def temas_y_estrenos(db: Session) -> bool:
+    """El interruptor de lo nuevo de Descubrir. Apagado: ordena y explica igual que antes."""
+    return parametro(db, "soc_feed_temas_y_estrenos") is True
 
 
 def ahora() -> datetime:

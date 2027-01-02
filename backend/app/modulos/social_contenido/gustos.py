@@ -11,7 +11,7 @@ tipo de señal.
 - Con `DISTINTOS` rifas que le gustaron de una categoría también aprende cómo se ven (`Gusto.parecido`): el promedio de
   sus videos en números. Con eso, entre dos motos sale primero la que se parece a las que le gustan (`orden.py`).
 - Lo mismo con para qué sirve el premio («para trabajar»), según lo que se dice en el video (`escucha/temas.py`). Cuenta
-  solo si la persona alcanzó a oírlo.
+  solo si la persona alcanzó a oírlo, y solo con `soc_feed_temas_y_estrenos` encendido: apagado, ni se aprende.
 - «No me interesa» por el precio o por ser combo no baja la categoría: baja las rifas con el boleto igual o más caro
   que lo que descartó, o los combos (`Gusto.precio_desde` y `Gusto.sin_combos`). Es lo que dijo, no cuánto gasta.
 - Con «Aprender de lo que hago» apagado no se guarda nada nuevo ni se usa lo aprendido: queda para si vuelve.
@@ -53,6 +53,7 @@ from app.modulos.social_contenido.modelos import (
     Pregunta,
     PremioDetalle,
     PropuestaGusto,
+    PruebaOrden,
     PulsoRifa,
     SenalGusto,
     TipoSenal,
@@ -191,8 +192,9 @@ def fila_de(db: Session, usuario_id: uuid.UUID, crear: bool = False) -> GustoPer
     )
 
 
-def recalcular(db: Session, fila: GustoPersona) -> None:
-    ahora = reloj.ahora()
+def recalcular(db: Session, fila: GustoPersona, hasta: datetime | None = None) -> None:
+    """`hasta`: con lo que había hecho hasta ese momento, y como contaba entonces."""
+    ahora = hasta or reloj.ahora()
     dias = func.extract("epoch", literal(ahora) - SenalGusto.en) / 86400
     puntos = SenalGusto.fuerza * func.power(0.5, dias / MEDIA_VIDA_DIAS)
     rapida = and_(SenalGusto.tipo == str(TipoSenal.VISTA), SenalGusto.fuerza < 0)
@@ -202,17 +204,24 @@ def recalcular(db: Session, fila: GustoPersona) -> None:
             func.coalesce(func.sum(puntos).filter(not_(rapida)), 0)
             + func.greatest(func.coalesce(func.sum(puntos).filter(rapida), 0), -TOPE_RAPIDO),
         )
-        .where(SenalGusto.usuario_id == fila.usuario_id, SenalGusto.en >= ahora - timedelta(days=DIAS_SENAL))
+        .where(*_suyas(fila, ahora, hasta))
         .group_by(SenalGusto.categoria)
     )
     fila.aprendido = {c: round(float(p), 3) for c, p in filas}
-    fila.detalle = _detalle(db, fila, ahora)
-    fila.parecido = _parecido(db, fila, ahora)
+    fila.detalle = _detalle(db, fila, ahora, hasta)
+    fila.parecido = _parecido(db, fila, ahora, hasta)
     fila.calculado_en = ahora
     fila.pendiente = False
 
 
-def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict[str, float]]:
+def _suyas(fila: GustoPersona, ahora: datetime, hasta: datetime | None) -> list[Any]:
+    suyas = [SenalGusto.usuario_id == fila.usuario_id, SenalGusto.en >= ahora - timedelta(days=DIAS_SENAL)]
+    return suyas if hasta is None else [*suyas, SenalGusto.en < hasta]
+
+
+def _detalle(
+    db: Session, fila: GustoPersona, ahora: datetime, hasta: datetime | None = None
+) -> dict[str, dict[str, float]]:
     """Qué productos, marcas, tipos de video y temas le gustan, sacado de las mismas señales. Solo desde `DISTINTOS`
     videos o rifas diferentes: con menos, sería adivinar."""
     dias = func.extract("epoch", literal(ahora) - SenalGusto.en) / 86400
@@ -225,7 +234,7 @@ def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict
             (SenalGusto.fuerza * func.power(0.5, dias / MEDIA_VIDA_DIAS)).label("puntos"),
         )
         .outerjoin(Video, Video.id == SenalGusto.objeto_id)
-        .where(SenalGusto.usuario_id == fila.usuario_id, SenalGusto.en >= ahora - timedelta(days=DIAS_SENAL))
+        .where(*_suyas(fila, ahora, hasta))
         .cte("suyas")
     )
     categoria = func.lower(PremioRifa.categoria)
@@ -257,20 +266,21 @@ def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict
             .having(func.count(todo.c.objeto_id.distinct()) >= DISTINTOS)
         )
     ]
-    # Lo que se dice: solo los videos donde la persona alcanzó a oírlo.
-    oidos: dict[str, list[float]] = {}
-    for de_que, hasta, puntos in db.execute(
-        select(VideoContenido.temas, Vista.segundos, func.max(suyas.c.puntos))
-        .select_from(suyas)
-        .join(VideoContenido, VideoContenido.video_id == suyas.c.video_id)
-        .join(Vista, and_(Vista.video_id == suyas.c.video_id, Vista.usuario_id == fila.usuario_id))
-        .where(VideoContenido.temas != {})
-        .group_by(suyas.c.video_id, VideoContenido.temas, Vista.segundos)
-    ):
-        for codigo, empieza in de_que.items():
-            if hasta >= empieza and codigo in temas.TEMAS:
-                oidos.setdefault(codigo, []).append(float(puntos))
-    filas += [("tema", c, sum(p)) for c, p in oidos.items() if len(p) >= DISTINTOS]
+    if comun.temas_y_estrenos(db):
+        # Lo que se dice: solo los videos donde la persona alcanzó a oírlo.
+        oidos: dict[str, list[float]] = {}
+        for de_que, vio, puntos in db.execute(
+            select(VideoContenido.temas, Vista.segundos, func.max(suyas.c.puntos))
+            .select_from(suyas)
+            .join(VideoContenido, VideoContenido.video_id == suyas.c.video_id)
+            .join(Vista, and_(Vista.video_id == suyas.c.video_id, Vista.usuario_id == fila.usuario_id))
+            .where(VideoContenido.temas != {})
+            .group_by(suyas.c.video_id, VideoContenido.temas, Vista.segundos)
+        ):
+            for codigo, empieza in de_que.items():
+                if vio >= empieza and codigo in temas.TEMAS:
+                    oidos.setdefault(codigo, []).append(float(puntos))
+        filas += [("tema", c, sum(p)) for c, p in oidos.items() if len(p) >= DISTINTOS]
     salida: dict[str, dict[str, float]] = {}
     for tipo, codigo, puntos in filas:
         if f"{tipo}:{codigo}" not in fila.detalle_fuera:
@@ -280,10 +290,9 @@ def _detalle(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, dict
     return salida
 
 
-def _parecido(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, str]:
+def _parecido(db: Session, fila: GustoPersona, ahora: datetime, hasta: datetime | None = None) -> dict[str, str]:
     """Por categoría, el promedio de los videos de las rifas que le gustaron. Los combos no cuentan: no se sabe cuál de
     los premios le gustó."""
-    desde = ahora - timedelta(days=DIAS_SENAL)
     dias = func.extract("epoch", literal(ahora) - SenalGusto.en) / 86400
     rifa_id = func.coalesce(Video.rifa_id, SenalGusto.objeto_id)
     un_premio = select(PremioRifa.rifa_id).group_by(PremioRifa.rifa_id).having(func.count() == 1)
@@ -291,7 +300,7 @@ def _parecido(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, str
     for categoria, rifa, suma in db.execute(
         select(SenalGusto.categoria, rifa_id, func.sum(SenalGusto.fuerza * func.power(0.5, dias / MEDIA_VIDA_DIAS)))
         .outerjoin(Video, Video.id == SenalGusto.objeto_id)
-        .where(SenalGusto.usuario_id == fila.usuario_id, SenalGusto.en >= desde, rifa_id.in_(un_premio))
+        .where(*_suyas(fila, ahora, hasta), rifa_id.in_(un_premio))
         .group_by(SenalGusto.categoria, rifa_id)
     ):
         if suma > 0:
@@ -317,7 +326,7 @@ def _parecido(db: Session, fila: GustoPersona, ahora: datetime) -> dict[str, str
     return salida
 
 
-def _descartes(db: Session, usuario_id: uuid.UUID) -> tuple[int | None, bool]:
+def _descartes(db: Session, usuario_id: uuid.UUID, hasta: datetime | None = None) -> tuple[int | None, bool]:
     """Desde qué precio dijo que el boleto es caro, y si dijo que no le interesan los combos."""
     precio, combo = db.execute(
         select(
@@ -330,7 +339,8 @@ def _descartes(db: Session, usuario_id: uuid.UUID) -> tuple[int | None, bool]:
         .where(
             Descarte.usuario_id == usuario_id,
             Descarte.motivo.is_not(None),
-            Descarte.creado_en >= reloj.ahora() - timedelta(days=DIAS_SENAL),
+            Descarte.creado_en >= (hasta or reloj.ahora()) - timedelta(days=DIAS_SENAL),
+            *([Descarte.creado_en < hasta] if hasta else []),
         )
     ).one()
     return precio, combo > 0
@@ -344,10 +354,29 @@ def de(db: Session, usuario: Usuario | None) -> Gusto:
     if fila.pendiente and fila.aprender:
         fila = fila_de(db, usuario.id, crear=True)
         recalcular(db, fila)
-    precio_desde, sin_combos = _descartes(db, usuario.id) if fila.aprender else (None, False)
+    return _gusto(db, usuario, fila)
+
+
+def de_entonces(db: Session, usuario: Usuario, hasta: datetime) -> Gusto:
+    """El gusto con lo que había hecho hasta ese momento, sin guardar nada: con él se examina el orden de hoy. Lo que
+    eligió o apagó va como está ahora: no queda guardado desde cuándo."""
+    suya = fila_de(db, usuario.id)
+    campos = ("usuario_id", "aprender", "cierran_pronto", "nuevas", "distinto", "ajustes", "detalle_fuera")
+    fila = GustoPersona(**{c: getattr(suya, c) for c in campos}, aprendido={}, detalle={}, parecido={})
+    if fila.aprender:
+        recalcular(db, fila, hasta)
+    return _gusto(db, usuario, fila, hasta)
+
+
+def _sin_lo_apagado(db: Session, detalle: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    return detalle if comun.temas_y_estrenos(db) else {t: d for t, d in detalle.items() if t != "tema"}
+
+
+def _gusto(db: Session, usuario: Usuario, fila: GustoPersona, hasta: datetime | None = None) -> Gusto:
+    precio_desde, sin_combos = _descartes(db, usuario.id, hasta) if fila.aprender else (None, False)
     return Gusto(
         pesos=armar(fila.aprendido if fila.aprender else {}, elegidas(db, usuario.intereses), fila.ajustes),
-        detalle=fila.detalle if fila.aprender else {},
+        detalle=_sin_lo_apagado(db, fila.detalle) if fila.aprender else {},
         parecido={c: copias.abrir(base64.b64decode(v), modelo.LARGO)[0] for c, v in fila.parecido.items()}
         if fila.aprender
         else {},
@@ -510,6 +539,16 @@ def al_eliminar_cuenta(db: Session, datos: dict[str, Any]) -> None:
     _olvidar_motivos(db, usuario_id)
 
 
+def _salir_de_la_prueba(db: Session, usuario_id: uuid.UUID) -> None:
+    """De la de lo aprendido de todos: sin lo que vio, le sale el orden de siempre y ya no se puede contar."""
+    de_lo_aprendido = select(PruebaOrden.id).where(PruebaOrden.red_id.is_not(None))
+    db.execute(
+        delete(PersonaPruebaOrden).where(
+            PersonaPruebaOrden.usuario_id == usuario_id, PersonaPruebaOrden.prueba_id.in_(de_lo_aprendido)
+        )
+    )
+
+
 def _olvidar_motivos(db: Session, usuario_id: uuid.UUID) -> None:
     """Los videos descartados siguen sin salir; se olvida por qué."""
     db.execute(update(Descarte).where(Descarte.usuario_id == usuario_id).values(motivo=None))
@@ -657,10 +696,9 @@ def tomar_pulso(db: Session) -> int:
 # ---- «Lo que te gusta» -----------------------------------------------------------------------------------------
 
 _NIVELES = ((0.75, "mucho", "Mucho"), (0.5, "bastante", "Bastante"), (0.25, "algo", "Algo"), (0.0, "poco", "Poco"))
-USAMOS = [
+_USAMOS = [
     "Los videos que ves, guardas o compartes, y los que pasas rápido",
     "Qué productos, marcas y tipos de video ves, y cómo se ven",
-    "Para qué sirve el premio, según lo que se dice en los videos que ves",
     "Lo que marcas con «No me interesa» y por qué",
     "Las rifas que abres y en las que preguntas, apartas números o participas",
     "Lo que eliges aquí",
@@ -674,6 +712,11 @@ NO_USAMOS = [
     "Tus documentos ni tu cara",
     "Tu ubicación exacta",
 ]
+
+
+def usamos(db: Session) -> list[str]:
+    lo_que_se_dice = "Para qué sirve el premio, según lo que se dice en los videos que ves"
+    return [*_USAMOS[:2], lo_que_se_dice, *_USAMOS[2:]] if comun.temas_y_estrenos(db) else _USAMOS
 
 
 def _contar(n: int, uno: str, varios: str) -> str:
@@ -851,7 +894,7 @@ def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
         "guardado por si vuelves a encenderlo.",
         "categorias": items,
         "contenidos": _contenidos(fila),
-        "temas": _temas(fila),
+        "temas": _temas(fila) if comun.temas_y_estrenos(db) else [],
         "agregar": [
             {"codigo": c.codigo, "nombre": c.nombre}
             for c in catalogo.categorias(db, solo_usables=True)
@@ -863,7 +906,7 @@ def ver(db: Session, usuario: Usuario) -> dict[str, Any]:
             "nuevas": fila.nuevas,
             "distinto": fila.distinto,
         },
-        "usamos": USAMOS,
+        "usamos": usamos(db),
         "no_usamos": NO_USAMOS,
         "mostramos_menos": menos,
         "hay_aprendido": bool(cuentas) or bool(fila.aprendido) or bool(menos),
@@ -907,6 +950,8 @@ def preferencias(db: Session, usuario: Usuario, cambios: dict[str, bool | None])
             setattr(fila, campo, valor)
     if cambios.get("aprender"):
         fila.pendiente = True
+    elif cambios.get("aprender") is False:
+        _salir_de_la_prueba(db, usuario.id)
     db.commit()
     return ver(db, usuario)
 
@@ -917,6 +962,7 @@ def borrar(db: Session, usuario: Usuario) -> dict[str, Any]:
     db.execute(delete(ListaDescubrir).where(ListaDescubrir.usuario_id == usuario.id))
     db.execute(delete(PropuestaGusto).where(PropuestaGusto.usuario_id == usuario.id))
     _olvidar_motivos(db, usuario.id)
+    _salir_de_la_prueba(db, usuario.id)
     fila.aprendido, fila.detalle, fila.detalle_fuera, fila.parecido, fila.pendiente = {}, {}, [], {}, False
     fila.borrado_en = reloj.ahora()
     db.commit()

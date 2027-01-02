@@ -32,6 +32,8 @@ METAS = {
     "el premio: seguro y acierta": 99,
     "el premio: seguro cuando sale": 70,
     "no dice que sale cuando no sale": 99,
+    "con fotos: seguro cuando sale": 70,
+    "con fotos: no dice que sale": 99,
     "palabras bien": 80,
     "promesas encontradas": 95,
     "menores a una persona": 95,
@@ -65,16 +67,23 @@ def examinar(carpeta: Path) -> dict[str, list[bool | float]]:
         premio = reconocer.Premio("p", fila["categoria"] or None, fila.get("producto") or None)
         with ruta.open("rb") as video:
             m = contenido._mirar(video, duracion, [premio])
-        seguridad = m.visto.partes.get("p", (0, 0, 0))[2]
+        fotos_pb = 0
         aprobadas = _aprobadas(carpeta / "fotos" / Path(fila["archivo"]).stem)
         if aprobadas is not None and m.e is not None:
-            partes = fotos_premio.comparar(m.e, np.array(m.segundos_e), duracion, {"p": aprobadas})
-            seguridad = max(seguridad, partes.get("p", (0, 0, 0))[2])
+            partes = contenido.parecidas(m.e, m.segundos_e, duracion, {"p": aprobadas}, [premio], m.visto.contrario)
+            fotos_pb = partes.get("p", (0, 0, 0))[2]
+        # Como decide de fábrica, y como decidiría con `soc_revisor_usa_fotos_aprobadas` encendido.
+        seguridad = 0 if "p" in m.visto.contrario else m.visto.seguras.get("p", 0)
         cuentas["segundos por video"].append(time.perf_counter() - comienzo)
         seguro, sale = seguridad >= PREMIO_PB, fila["sale"] == "si"
         if seguro:
             cuentas["el premio: seguro y acierta"].append(sale)
         cuentas["el premio: seguro cuando sale" if sale else "no dice que sale cuando no sale"].append(seguro == sale)
+        if aprobadas is not None:
+            con_fotos = max(seguridad, fotos_pb) >= PREMIO_PB
+            cuentas["con fotos: seguro cuando sale" if sale else "con fotos: no dice que sale"].append(
+                con_fotos == sale
+            )
         oido = m.oido if m.oido is not None and m.oido.habla else voz.Oido()
         if fila["dice"]:
             debe = _palabras(fila["dice"])

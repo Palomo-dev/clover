@@ -39,7 +39,7 @@ export function TarjetaAprendido({
     ? { tono: "activa" as const, texto: prueba.dia ? `Encendido · día ${prueba.dia} de ${dias}` : "Encendido" }
     : { faltan_datos: { tono: "neutra" as const, texto: "Faltan datos" }, sin_mejora: { tono: "neutra" as const, texto: "Sin diferencia clara" }, listo: { tono: "exito" as const, texto: "Listo para probar" } }[a.estado];
   const pie = prueba
-    ? `Le sale a ${de100(prueba.partePb)} de cada 100 personas. Termina el ${fecha(prueba.termina)}. Si una noche pierde el examen, vuelve solo el orden de hoy.`
+    ? `Le sale a ${de100(prueba.partePb)} de cada 100 personas. Termina el ${fecha(prueba.termina)}. Mientras dura, usa lo mismo que ya había aprendido.`
     : a.estado !== "listo"
       ? "Mientras tanto todo sale con el orden de hoy. No tienes que hacer nada."
       : otraEnCurso

@@ -88,7 +88,7 @@ def resumen(db: Session) -> dict[str, Any]:
         "para_probar": prueba_orden.condiciones(db),
         "prueba": prueba_orden.panel(db),
         "aprendido": red_gustos.panel(db),
-        "usamos": gustos.USAMOS,
+        "usamos": gustos.usamos(db),
         "no_usamos": gustos.NO_USAMOS,
     }
 

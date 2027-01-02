@@ -3,9 +3,9 @@
     100 = le gusta 35 + cierra pronto 15 + le interesa a mucha gente 15 + es nueva 15 + lo sigue 10 + variedad 10
 
 - **Le gusta**: el gusto de la persona por la categoría del premio, afinado por el producto, la marca, el tipo de video
-  que más ve (`vision/`) y para qué sirve el premio según lo que se dice (`escucha/temas.py`). Dentro de cada parte de
-  la lista, también por cuánto se parece a los que le gustaron. Un combo entra por el premio que más le interese;
-  tener más premios no suma.
+  que más ve (`vision/`) y, con el interruptor de abajo, para qué sirve el premio según lo que se dice
+  (`escucha/temas.py`). Dentro de cada parte de la lista, también por cuánto se parece a los que le gustaron. Un combo
+  entra por el premio que más le interese; tener más premios no suma.
 - **Cierra pronto**: completo en los últimos 3 días de venta y baja hasta cero a los 30. Si ya sabemos qué le gusta,
   solo cuenta en eso.
 - **Le interesa a mucha gente**: personas distintas que compraron o preguntaron (ver `gustos.tomar_pulso`).
@@ -17,8 +17,12 @@
 
 Lo que la persona ya vio sale después de todo lo que no ha visto, con sus mismos puntos: no desaparece.
 
-Si a la persona le tocó una prueba con la red (`red_gustos.py`), la mitad de «le gusta» la pone la red, y uno de cada
-diez puestos es para un video de estreno: nuevo, que casi nadie ha visto y de lo que más le puede gustar.
+Con `soc_feed_temas_y_estrenos` encendido (de fábrica está apagado) cuenta lo que se dice en los videos, y uno de cada
+diez puestos es para un estreno: un video nuevo que casi nadie ha visto, aunque no sea de lo que más le gusta. Le sale a
+todos, también a quien no tiene cuenta o todavía no conocemos: así más videos nuevos los ve alguien el primer día. No
+sale lo que la persona pidió ver menos, ni nada a quien apagó «nuevas».
+
+Si a la persona le tocó una prueba con la red (`red_gustos.py`), la mitad de «le gusta» la pone la red.
 
 Nunca salen más de dos videos seguidos del mismo rifador si hay otros, y uno de cada diez es de algo distinto a lo de
 siempre. Nadie paga por salir primero. Entre los que le gustan igual y quedan casi iguales (`CASI` puntos o menos), cuál
@@ -32,7 +36,8 @@ en ese rato aprendimos algo de lo que le gusta, lo que falta se vuelve a ordenar
 import hashlib
 import random
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -240,7 +245,9 @@ def _consultar(
     corte: dict[str, Any] | None,
     visor_id: uuid.UUID | None,
     p: dict[str, float],
+    primero: Any | None = None,
 ) -> list[Fila]:
+    """De más a menos puntos. `primero`: lo que va antes que los puntos, de menos a más."""
     por_rifa = _gusto_por_rifa(db, gusto)
     partes = _sql_puntos(db, gusto, t0, por_rifa, visor_id, p)
     total = sum(partes.values(), start=literal(Decimal(0)))
@@ -259,6 +266,7 @@ def _consultar(
             Video.publicado_en,
             total.label("base"),
             *(v.label(k) for k, v in partes.items()),
+            *([] if primero is None else [primero.label("primero")]),
         )
         .join(Rifa, Rifa.id == Video.rifa_id)
         .outerjoin(PulsoRifa, PulsoRifa.rifa_id == Rifa.id)
@@ -287,7 +295,10 @@ def _consultar(
                 and_(s.c.base == base, s.c.publicado_en == publicado, s.c.codigo < corte["c"]),
             )
         )
-    filas = db.execute(q2.order_by(s.c.base.desc(), s.c.publicado_en.desc(), s.c.codigo.desc()).limit(limite)).all()
+    antes = [] if primero is None else [s.c.primero]
+    filas = db.execute(
+        q2.order_by(*antes, s.c.base.desc(), s.c.publicado_en.desc(), s.c.codigo.desc()).limit(limite)
+    ).all()
     return [
         Fila(
             f.id,
@@ -366,31 +377,69 @@ def _por_parecido(db: Session, filas: list[Fila], gusto: Gusto, tope: float) -> 
 
 def _con_la_red(db: Session, filas: list[Fila], gusto: Gusto, visor_id: uuid.UUID, tope: float) -> bool:
     """La mitad de «le gusta» la pone la red. Lo que la persona pidió ver menos no sube."""
-    notas = red_gustos.para(db, visor_id, [f.video_id for f in filas]) if tope > 0 else None
+    red = prueba_orden.red_probada(db) if tope > 0 else None
+    notas = red_gustos.para(db, visor_id, [f.video_id for f in filas], red)
     if notas is None:
         return False
     hoy = np.array([f.partes["gusto"] / tope for f in filas])
-    for f, n in zip(filas, red_gustos.mezclar(hoy, notas), strict=True):
+    menos = np.array([f.categoria in gusto.menos for f in filas])
+    for f, n in zip(filas, red_gustos.mezclar(hoy, notas, menos), strict=True):
         antes = f.partes["gusto"]
-        nuevo = round(tope * float(n), 4)
-        f.partes["gusto"] = min(antes, nuevo) if f.categoria in gusto.menos else nuevo
+        f.partes["gusto"] = round(tope * float(n), 4)
         f.base += Decimal(str(round(f.partes["gusto"] - antes, 4)))
     filas.sort(key=lambda f: f.base, reverse=True)
     return True
 
 
-def _de_estreno(db: Session, filas: list[Fila]) -> list[Fila]:
-    """Los nuevos que casi nadie ha visto, primero los que más le pueden gustar: uno por cada diez de la lista."""
-    nuevos = [f for f in filas if f.partes["nueva"] > 0 and f.base > -YA_VISTO / 2]
-    vistos: dict[uuid.UUID, int] = dict(
-        db.execute(
-            select(Vista.video_id, func.count())
-            .where(Vista.video_id.in_([f.video_id for f in nuevos]))
-            .group_by(Vista.video_id)
-        ).all()
-    )
-    pocos = [f for f in nuevos if vistos.get(f.video_id, 0) < ESTRENO_VISTAS]
-    return sorted(pocos, key=lambda f: f.partes["gusto"], reverse=True)[: -(-len(filas) // 10)]
+def cuanto_le_gusta(db: Session, gusto: Gusto, ids: Sequence[uuid.UUID]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """De cada video, de 0 a 1: «le gusta» sin y con lo que se parece a los que le gustaron, y si es de lo que pidió ver
+    menos o no ver. Son las mismas cuentas de `ordenar`: con ellas se examina lo aprendido de todos."""
+    gusto = replace(gusto, nunca=set(), menos=gusto.menos | gusto.nunca)
+    p = dict.fromkeys(PARTES, 0.0) | {"gusto": 100.0}
+    filas = _consultar(db, gusto, [Video.id.in_(ids)], comun.ahora(), len(ids), None, None, p)
+    _poner_categorias(db, filas, gusto)
+    donde = {v: i for i, v in enumerate(ids)}
+    sin, con, menos = np.zeros(len(ids)), np.zeros(len(ids)), np.zeros(len(ids), bool)
+    for f in filas:
+        sin[donde[f.video_id]], menos[donde[f.video_id]] = f.partes["gusto"] / 100, f.categoria in gusto.menos
+    _por_parecido(db, filas, gusto, 100.0)
+    for f in filas:
+        con[donde[f.video_id]] = f.partes["gusto"] / 100
+    return sin, con, menos
+
+
+def _de_lo_suyo(db: Session, gusto: Gusto) -> Any:
+    """Las rifas de las categorías que la persona suele ver."""
+    conocidas = [n for c, a in _alias(db).items() if gusto.pesos.get(c) for n in a]
+    return select(PremioRifa.rifa_id).where(func.lower(PremioRifa.categoria).in_(conocidas))
+
+
+def _de_estreno(
+    db: Session,
+    gusto: Gusto,
+    condiciones: list[Any],
+    t0: datetime,
+    cuantos: int,
+    corte: dict[str, Any] | None,
+    visor_id: uuid.UUID | None,
+    p: dict[str, float],
+) -> list[Fila]:
+    """Los nuevos que menos gente ha visto y esta persona tampoco; entre iguales, el que tenga más puntos para ella."""
+    if not gusto.nuevas or cuantos <= 0:
+        return []
+    vistas = select(func.count()).where(Vista.video_id == Video.id).correlate(Video).scalar_subquery()
+    condiciones = [
+        *condiciones,
+        Video.publicado_en >= t0 - timedelta(hours=int(comun.parametro(db, "soc_feed_nueva_horas"))),
+        vistas < ESTRENO_VISTAS,
+        _cuanto_queda(gusto) == 1,
+    ]
+    if visor_id is not None:
+        condiciones.append(Video.id.not_in(select(Vista.video_id).where(Vista.usuario_id == visor_id)))
+    if gusto.conocido and not gusto.distinto:
+        condiciones.append(Rifa.id.in_(_de_lo_suyo(db, gusto)))  # apagó «algo distinto»
+    gusto = replace(gusto, nunca=gusto.nunca | gusto.menos)
+    return _consultar(db, gusto, condiciones, t0, cuantos, corte, visor_id, p, vistas)
 
 
 def _acomodar(
@@ -472,8 +521,7 @@ def ordenar(
     distintos: list[Fila] = []
     if gusto.distinto and gusto.conocido and sigue is not None:
         # Todo lo de esta parte puede ser de lo mismo: se trae aparte lo mejor de lo que la persona no suele ver.
-        conocidas = [n for c, a in _alias(db).items() if gusto.pesos.get(c) for n in a]
-        ajeno = Rifa.id.not_in(select(PremioRifa.rifa_id).where(func.lower(PremioRifa.categoria).in_(conocidas)))
+        ajeno = Rifa.id.not_in(_de_lo_suyo(db, gusto))
         ya = {f.video_id for f in filas}
         distintos = [
             f
@@ -486,14 +534,25 @@ def ordenar(
         distintos = [f for f in filas if not f.partes["gusto"]][: len(filas) // CADA_DISTINTO]
         fuera = {f.video_id for f in distintos}
         filas = [f for f in filas if f.video_id not in fuera]
-    _poner_categorias(db, [*filas, *distintos], gusto)
+    de_aqui = {f.video_id: f for f in [*filas, *distintos]}
     estrenos: list[Fila] = []
+    if comun.temas_y_estrenos(db):
+        puestos = (len(de_aqui) + 9 - PUESTO_ESTRENO) // 10
+        estrenos = [
+            de_aqui.get(f.video_id, f) for f in _de_estreno(db, gusto, condiciones, t0, puestos, corte, visor_id, p)
+        ]
+        suyos = {f.video_id for f in estrenos}
+        # Con los demás: si al estreno no le llega el puesto, sale en el suyo de siempre.
+        filas = sorted([*filas, *(f for f in distintos if f.video_id in suyos)], key=lambda f: f.base, reverse=True)
+        distintos = [f for f in distintos if f.video_id not in suyos]
+    _poner_categorias(db, list({f.video_id: f for f in [*filas, *distintos, *estrenos]}.values()), gusto)
     con_red = bool(p.get("red")) and visor_id is not None and gusto.aprende
-    if con_red and visor_id is not None and _con_la_red(db, filas, gusto, visor_id, p["gusto"]):
-        estrenos = _de_estreno(db, filas) if gusto.nuevas else []
-    else:
+    if not (con_red and visor_id is not None and _con_la_red(db, filas, gusto, visor_id, p["gusto"])):
         _por_parecido(db, filas, gusto, p["gusto"])  # la parte que sigue empieza donde dijo la base: no se repite nada
-    return _acomodar(filas, distintos, p["variedad"], f"{visor_id}|{t0.isoformat()}", estrenos), sigue, apartados
+    salida = _acomodar(filas, distintos, p["variedad"], f"{visor_id}|{t0.isoformat()}", estrenos)
+    # Un estreno pudo venir de más abajo: en las partes que siguen no se repite.
+    apartados += [str(f.video_id) for f in salida if f.video_id not in de_aqui]
+    return salida, sigue, apartados
 
 
 # ---- La lista guardada -----------------------------------------------------------------------------------------

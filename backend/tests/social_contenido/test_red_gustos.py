@@ -6,14 +6,19 @@ from typing import Any
 
 import numpy as np
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, insert, select, update
 
 from app.core import reloj
+from app.modulos.acceso.modelos import Usuario
+from app.modulos.catalogo.modelos import Parametro
+from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import gustos, orden, prueba_orden, red_gustos
 from app.modulos.social_contenido.modelos import (
     GustoPersona,
     PersonaPruebaOrden,
+    PremioDetalle,
     RedGustos,
+    SenalGusto,
     VideoContenido,
     Vista,
 )
@@ -24,32 +29,64 @@ from tests.social_contenido.ayudas import rifa_en_venta, video_directo
 PESOS = {"gusto": 35, "cierra_pronto": 15, "interesa": 15, "nueva": 15, "siguiendo": 10, "variedad": 10}
 
 
-def _mundo(personas: int, semilla: int = 0) -> tuple[red_gustos.Videos, red_gustos.Vistas]:
-    """Gente a la que le gusta una categoría y un tema, y lo de hoy no es lo de siempre."""
+CATEGORIAS = ("motos", "carros", "celulares", "viajes", "videojuegos", "herramientas")
+
+
+def _mundo(db: Any, personas: int, semilla: int = 0, al_azar: bool = False) -> red_gustos.Datos:
+    """Gente a la que le gusta una categoría y un tema, y lo de hoy no es lo de siempre. Va en la base, con las señales
+    que deja cada vista: así el examen compara contra el orden de verdad."""
     r = np.random.default_rng(semilla)
     n = 120
     cat, tema = r.integers(6, size=n), r.integers(4, size=n)
-    imagen = np.eye(6)[cat] + r.normal(0, 0.2, (n, 6))
-    videos = red_gustos.Videos(
-        (imagen / np.linalg.norm(imagen, axis=1, keepdims=True)).astype(np.float32), np.eye(6)[cat], np.eye(4)[tema]
-    )
+    imagen = np.eye(6, modelo.LARGO)[cat]
+    imagen[:, :6] += r.normal(0, 0.2, (n, 6))
+    videos = _videos(db, [CATEGORIAS[c] for c in cat], [red_gustos.temas.CODIGOS[t] for t in tema])
+    for v, e in zip(videos, imagen, strict=True):
+        db.get(VideoContenido, v.id).vector = copias.empacar(e)
     filas = []
     for u in range(personas):
         gc, gt, vistos = r.normal(0, 1, 6), r.normal(0, 1.5, 4), r.permutation(n)
         for i, k in enumerate(vistos[:40]):
             z = gc[cat[k]] + gt[tema[k]] + r.normal(0, 0.7)
-            filas.append((u, k, i // 10 + i * 0.001, 1.0 if z > 0.6 else 0.5 if z > 0 else 0.0))
-    f = np.array(filas)
-    return videos, red_gustos.Vistas(f[:, 0].astype(int), f[:, 1].astype(int), f[:, 2], f[:, 3])
+            parte = 1.0 if z > 0.6 else 0.5 if z > 0 else 0.0
+            filas.append((u, k, i // 10 + i * 0.001, r.choice([0.0, 0.5, 1.0]) if al_azar else parte))
+    gente = [Usuario(correo=f"mundo{u}@ejemplo.com") for u in range(personas)]
+    db.add_all(gente)
+    db.flush()
+    vistas, senales = [], []
+    for u, k, dia, parte in filas:
+        suyo = {"usuario_id": gente[u].id}
+        cuando = reloj.ahora() - timedelta(days=4 - dia)
+        vistas.append(
+            suyo | {"video_id": videos[k].id, "vista_en": cuando, "segundos": round(30 * parte), "rapida": parte == 0}
+        )
+        fuerza = {1.0: gustos.VISTA_COMPLETA, 0.5: gustos.VISTA_PARCIAL, 0.0: gustos.VISTA_RAPIDA}[float(parte)]
+        senales.append(
+            suyo
+            | {
+                "tipo": "vista",
+                "objeto_id": videos[k].id,
+                "categoria": CATEGORIAS[cat[k]],
+                "fuerza": fuerza,
+                "en": cuando,
+            }
+        )
+    db.execute(insert(Vista), vistas)
+    db.execute(insert(SenalGusto), senales)
+    db.commit()
+    return red_gustos.leer(db)
 
 
-def test_aprende_y_le_gana_a_la_forma_de_hoy() -> None:
-    videos, v = _mundo(200)
-    red = red_gustos.entrenar(videos, v.hasta(3))
-    examen = red_gustos.examinar(red, videos, v, 3)
+def test_aprende_y_le_gana_a_la_forma_de_hoy(db, con_lo_nuevo, monkeypatch) -> None:
+    monkeypatch.setattr(red_gustos, "EXAMINADOS", red_gustos.MINIMO)
+    d = _mundo(db, 200)
+    videos, v = d.videos, d.v
+    red = red_gustos.entrenar(videos, v.hasta(d.desde))
+    examen = red_gustos.examinar(red, videos, v, d.casos)
+    assert len(examen) == red_gustos.MINIMO
     assert red_gustos.le_gana(examen) and examen[:, 0].mean() > examen[:, 1].mean() + 0.03
     assert red.pesos[0, red_gustos.PISTAS.index("tema")] > 0.5
-    otra = red_gustos.entrenar(videos, v.hasta(3))
+    otra = red_gustos.entrenar(videos, v.hasta(d.desde))
     assert np.array_equal(red.pesos, otra.pesos)  # con lo mismo, aprende lo mismo
 
 
@@ -60,10 +97,66 @@ def test_con_poca_gente_o_sin_ventaja_no_queda_lista() -> None:
     assert not red_gustos.le_gana(np.zeros((0, 2)))
 
 
-def test_si_a_todos_les_gusta_al_azar_no_queda_lista() -> None:
-    videos, v = _mundo(150)
-    v.gusto = np.random.default_rng(3).choice([0.0, 0.5, 1.0], len(v.gusto))
-    assert not red_gustos.le_gana(red_gustos.examinar(red_gustos.entrenar(videos, v.hasta(3)), videos, v, 3))
+def test_si_a_todos_les_gusta_al_azar_no_queda_lista(db, con_lo_nuevo, monkeypatch) -> None:
+    monkeypatch.setattr(red_gustos, "EXAMINADOS", red_gustos.MINIMO)
+    d = _mundo(db, 150, semilla=3, al_azar=True)
+    fila = red_gustos.aprender(d)
+    assert fila.personas >= red_gustos.MINIMO and not fila.sirve
+
+
+def test_el_examen_compara_contra_como_ordena_de_verdad(db, con_lo_nuevo, monkeypatch) -> None:
+    """Lo que el examen llama «hoy» son los puntos que Descubrir le dio a esa persona antes de ver esos videos, con
+    producto, marca, tipo de video y tema."""
+    usuario = crear_usuario(db)[0]
+    vistos = _videos(db, ["Motos"] * 6, ["trabajar"] * 3 + ["viajar"] * 3)
+    siguen = _videos(db, ["Motos"] * 4 + ["Viajes"], ["trabajar", "viajar", "trabajar", "viajar", None])
+    for i, v in enumerate([*vistos, *siguen]):
+        premio = db.scalar(select(PremioRifa.id).where(PremioRifa.rifa_id == v.rifa_id))
+        db.merge(
+            PremioDetalle(
+                premio_id=premio,
+                producto="moto-deportiva" if i in (0, 1, 2, 6, 7) else "moto-scooter",
+                producto_origen="persona",
+                marca="yamaha" if i in (0, 1, 2, 6) else "honda",
+                marca_origen="persona",
+                huella="x",
+                actualizado_en=reloj.ahora(),
+            )
+        )
+        db.get(VideoContenido, v.id).formato = "producto-en-uso" if i in (0, 1, 2, 7) else "persona-hablando"
+    db.commit()
+    ahora = reloj.ahora()
+
+    def mira(video: Any, hace: timedelta, segundos: int) -> None:
+        monkeypatch.setattr(reloj, "ahora", lambda: ahora - hace)
+        db.add(Vista(usuario_id=usuario.id, video_id=video.id, vista_en=reloj.ahora(), segundos=segundos))
+        gustos.al_ver(db, usuario.id, video, segundos, rapida=segundos < 3)
+        db.commit()
+
+    for i, v in enumerate(vistos):
+        mira(v, timedelta(days=3, minutes=-i), 30 if i < 3 else 14)
+    monkeypatch.setattr(reloj, "ahora", lambda: ahora - timedelta(hours=5))
+    antes = {f.video_id: f.partes["gusto"] / PESOS["gusto"] for f in _ordena(db, usuario)}
+    _, con, _ = orden.cuanto_le_gusta(db, gustos.de(db, usuario), list(antes))
+    assert con == pytest.approx(list(antes.values()), abs=2e-4)  # entre los mismos, lo mismo con el parecido
+    monkeypatch.setattr(orden, "PARA_COMPARAR", 1000)  # el parecido depende de con quiénes se compara
+    antes = {f.video_id: f.partes["gusto"] / PESOS["gusto"] for f in _ordena(db, usuario)}
+    assert len({round(antes[v.id], 3) for v in siguen}) == 5  # cada pista mueve algo
+    for i, v in enumerate(siguen):
+        mira(v, timedelta(hours=4, minutes=-i), 30 if i % 2 == 0 else 0)
+    monkeypatch.setattr(reloj, "ahora", lambda: ahora)
+    d = red_gustos.leer(db)
+    [caso] = d.casos
+    suyos = d.v.video[caso.sigue]
+    assert len(suyos) == 4  # el primer tercio ya lo sabe: por eso los de antes y el caso no son idénticos
+    monkeypatch.setattr(reloj, "ahora", lambda: ahora - timedelta(hours=4, minutes=-1, seconds=1))
+    db.execute(delete(SenalGusto).where(SenalGusto.en > reloj.ahora()))
+    db.execute(delete(Vista).where(Vista.vista_en > reloj.ahora()))
+    db.execute(update(GustoPersona).values(pendiente=True))
+    db.commit()
+    db.expire_all()
+    en_ese_momento = {f.video_id: f.partes["gusto"] / PESOS["gusto"] for f in _ordena(db, usuario)}
+    assert caso.hoy[:4] == pytest.approx([en_ese_momento[v.id] for v in siguen[1:]], abs=2e-3)
 
 
 def test_lo_de_este_rato_cuenta_solo_unas_horas() -> None:
@@ -140,7 +233,14 @@ def _ordena(db: Any, usuario: Any) -> list[orden.Fila]:
 
 
 @pytest.fixture
-def escena(db: Any) -> dict[str, Any]:
+def con_lo_nuevo(db: Any) -> None:
+    """Enciende lo que se dice en los videos y los estrenos: de fábrica están apagados."""
+    db.get(Parametro, "soc_feed_temas_y_estrenos").valor = True
+    db.commit()
+
+
+@pytest.fixture
+def escena(db: Any, con_lo_nuevo: None) -> dict[str, Any]:
     """Vio tres de trabajar (motos) y pasó tres de viajar. Quedan dos de otra categoría: uno de cada tema."""
     usuario = crear_usuario(db)[0]
     gustan = _videos(db, ["Motos"] * 3, ["trabajar"] * 3)
@@ -178,16 +278,69 @@ def test_la_prueba_de_solo_pesos_no_usa_la_red(db, escena) -> None:
 
 def test_si_la_de_anoche_no_paso_el_examen_se_ordena_como_siempre(db, escena) -> None:
     _red(db, hace=timedelta(days=1))
-    assert red_gustos.para(db, escena["usuario"].id, [escena["trabajar"].id]) is not None
+    assert red_gustos.para(db, escena["usuario"].id, [escena["trabajar"].id], red_gustos.lista(db)) is not None
     _red(db, sirve=False)
-    assert red_gustos.para(db, escena["usuario"].id, [escena["trabajar"].id]) is None
+    assert red_gustos.para(db, escena["usuario"].id, [escena["trabajar"].id], red_gustos.lista(db)) is None
+
+
+def _gustan(db: Any, usuario: Any) -> dict[uuid.UUID, float]:
+    return {f.video_id: f.partes["gusto"] for f in _ordena(db, usuario)}
+
+
+def test_la_prueba_usa_lo_mismo_de_principio_a_fin(db, escena) -> None:
+    """Otra noche puede aprender otra cosa, o perder el examen: la prueba que va sigue con la que empezó."""
+    primera = _red(db, hace=timedelta(days=1))
+    _prueba(db, escena["usuario"], con_red=True)
+    prueba = prueba_orden.activa(db)
+    assert prueba.red_id == primera.id
+    antes = _gustan(db, escena["usuario"])
+    otra = _red(db)
+    otra.pesos = [-x for x in otra.pesos]
+    db.commit()
+    assert _gustan(db, escena["usuario"]) == antes
+    _red(db, sirve=False, hace=-timedelta(minutes=1))
+    assert _gustan(db, escena["usuario"]) == antes
+    prueba_orden.terminar(db, prueba, "equipo")
+    _red(db, hace=-timedelta(minutes=2))
+    db.commit()
+    assert prueba_orden.red_probada(db) is None
+    _prueba(db, escena["usuario"], con_red=True)
+    assert prueba_orden.activa(db).red_id == red_gustos.ultima(db).id != primera.id
+
+
+@pytest.mark.parametrize("parte_pb", [0, 10_000])
+def test_solo_cuenta_a_quien_le_cambia_el_orden(db, escena, parte_pb) -> None:
+    """En los dos lados: quien todavía no ha visto cinco videos ve el orden de siempre, y no entra."""
+    db.get(Parametro, "soc_prueba_orden_parte_pb").valor = parte_pb
+    _red(db)
+    prueba = prueba_orden.empezar(db, PESOS | {"red": 1}, PESOS)
+    db.commit()
+    nuevo, conocido, no_quiere = crear_usuario(db)[0], escena["usuario"], crear_usuario(db)[0]
+    videos = _videos(db, ["Motos"] * 5, [None] * 5)
+    _ve(db, nuevo, videos[:4], 1.0)
+    _ve(db, no_quiere, videos, 1.0)
+    gustos.preferencias(db, no_quiere, {"aprender": False})
+
+    def dentro() -> dict[uuid.UUID, bool]:
+        for u in (nuevo, conocido, no_quiere):
+            orden.pesos_para(db, u, entrar=True)
+        db.commit()
+        return dict(db.execute(select(PersonaPruebaOrden.usuario_id, PersonaPruebaOrden.con_otros)).all())
+
+    assert dentro() == {conocido.id: parte_pb > 0}
+    _ve(db, nuevo, videos[4:], 1.0)
+    assert dentro() == {conocido.id: parte_pb > 0, nuevo.id: parte_pb > 0}
+    assert sum(prueba_orden._cifras(db, prueba)["personas"].values()) == 2
+    gustos.preferencias(db, conocido, {"aprender": False})  # desde aquí le sale el orden de siempre
+    gustos.borrar(db, nuevo)
+    assert dentro() == {}
 
 
 def test_lo_que_borro_ya_no_cuenta(db, escena) -> None:
     _red(db)
     db.add(GustoPersona(usuario_id=escena["usuario"].id, borrado_en=reloj.ahora()))
     db.commit()
-    assert red_gustos.para(db, escena["usuario"].id, [escena["trabajar"].id]) is None
+    assert red_gustos.para(db, escena["usuario"].id, [escena["trabajar"].id], red_gustos.lista(db)) is None
 
 
 def test_lo_que_pidio_ver_menos_no_sube(db, escena) -> None:
@@ -196,24 +349,6 @@ def test_lo_que_pidio_ver_menos_no_sube(db, escena) -> None:
     _prueba(db, usuario, con_red=True)
     gustos.ajustar(db, usuario, "celulares", "menos", None)
     assert all(f.partes["gusto"] == 0 for f in _ordena(db, usuario) if f.categoria == "celulares")
-
-
-def test_los_de_estreno_salen_en_su_puesto_y_dejan_de_serlo(db) -> None:
-    usuario = crear_usuario(db)[0]
-    viejos = _videos(db, ["Motos"] * 14, [None] * 14)
-    [nuevo] = _videos(db, ["Hogar"], ["casa"], dias=0)
-    filas = {f.video_id: f for f in _ordena(db, usuario)}
-    assert [f.video_id for f in orden._de_estreno(db, list(filas.values()))] == [nuevo.id]
-    fila = filas[nuevo.id]
-    lista = orden._acomodar([f for f in filas.values()], [], 10, estrenos=[fila])
-    assert len(lista) == len(viejos) + 1 and len({f.video_id for f in lista}) == len(lista)
-    fila.base -= 100  # aunque por puntos fuera de último
-    resto = [f for f in filas.values() if f is not fila]
-    assert orden._acomodar([*resto, fila], [], 10, estrenos=[fila])[orden.PUESTO_ESTRENO] is fila
-    for _ in range(orden.ESTRENO_VISTAS):
-        db.add(Vista(usuario_id=crear_usuario(db)[0].id, video_id=nuevo.id, vista_en=reloj.ahora(), segundos=5))
-    db.commit()
-    assert orden._de_estreno(db, list(filas.values())) == []
 
 
 def test_entrena_una_vez_por_noche_y_solo_con_gente(db, monkeypatch) -> None:
@@ -239,7 +374,7 @@ def test_entrena_una_vez_por_noche_y_solo_con_gente(db, monkeypatch) -> None:
     assert db.scalar(select(func.count()).select_from(RedGustos)) == 1
 
 
-def test_un_tema_cuenta_solo_si_alcanzo_a_oirlo(db) -> None:
+def test_un_tema_cuenta_solo_si_alcanzo_a_oirlo(db, con_lo_nuevo) -> None:
     """Dos personas dejan el mismo video a medias: una antes de que hable de viajes y la otra después."""
     _red(db)
     vistos = _videos(db, ["Motos"] * 5, [None] * 5)
@@ -253,7 +388,7 @@ def test_un_tema_cuenta_solo_si_alcanzo_a_oirlo(db) -> None:
         _ve(db, usuario, vistos, 1.0)
         db.add(Vista(usuario_id=usuario.id, video_id=habla.id, vista_en=reloj.ahora(), segundos=segundo))
         db.commit()
-        notas.append(red_gustos.para(db, usuario.id, [otro.id])[0])
+        notas.append(red_gustos.para(db, usuario.id, [otro.id], red_gustos.lista(db))[0])
     assert notas[0] == pytest.approx(0) and notas[1] < -0.1
 
 
@@ -264,5 +399,5 @@ def test_no_aprende_de_quien_no_quiere(db) -> None:
     _ve(db, b, videos, 1.0)
     db.add(GustoPersona(usuario_id=b.id, aprender=False))
     db.commit()
-    ids, v = red_gustos._vistas(db)
-    assert set(ids) == {x.id for x in videos} and len(v.dia) == 2 and isinstance(ids[0], uuid.UUID)
+    ids, v, gente = red_gustos._vistas(db)
+    assert gente == [a.id] and set(ids) == {x.id for x in videos} and len(v.dia) == 2 and isinstance(ids[0], uuid.UUID)

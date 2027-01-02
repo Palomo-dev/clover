@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core import reloj
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import contenido, correcciones
 from app.modulos.social_contenido.modelos import AjusteVision, PremioDetalle, VideoContenido, VideoPremio
@@ -108,6 +109,11 @@ def test_trae_lo_que_dijo_una_persona(db) -> None:
     assert np.bincount(ej.video).max() <= correcciones.FOTOS
 
 
+def _encender(db: Any, si: bool = True) -> None:
+    db.get(Parametro, "soc_revisor_usa_correcciones").valor = si
+    db.commit()
+
+
 def _fila(sirve: bool, hace: int = 0, version: int = modelo.VERSION) -> AjusteVision:
     return AjusteVision(
         id=uuid.uuid4(),
@@ -123,7 +129,18 @@ def _fila(sirve: bool, hace: int = 0, version: int = modelo.VERSION) -> AjusteVi
     )
 
 
+def test_de_fabrica_aprende_y_se_califica_pero_no_se_usa(db) -> None:
+    db.add(_fila(True))
+    db.commit()
+    assert correcciones.listo(db) is None
+    _encender(db)
+    assert correcciones.listo(db) is not None
+    _encender(db, False)
+    assert correcciones.listo(db) is None
+
+
 def test_solo_se_usa_el_ultimo_y_si_paso_los_examenes(db) -> None:
+    _encender(db)
     assert correcciones.listo(db) is None
     db.add(_fila(True, hace=24))
     db.commit()
@@ -134,12 +151,15 @@ def test_solo_se_usa_el_ultimo_y_si_paso_los_examenes(db) -> None:
 
 
 def test_lo_aprendido_con_otro_modelo_no_sirve(db) -> None:
+    _encender(db)
     db.add(_fila(True, version=modelo.VERSION - 1))
     db.commit()
     assert correcciones.listo(db) is None
 
 
-def test_el_trabajo_mira_los_videos_con_lo_aprendido(db, monkeypatch) -> None:
+@pytest.mark.parametrize("encendido", [True, False])
+def test_el_trabajo_mira_los_videos_con_lo_aprendido_solo_si_esta_encendido(db, monkeypatch, encendido) -> None:
+    _encender(db, encendido)
     db.add(_fila(True))
     db.commit()
     _video(db, categoria="Celulares")
@@ -152,7 +172,7 @@ def test_el_trabajo_mira_los_videos_con_lo_aprendido(db, monkeypatch) -> None:
     monkeypatch.setattr(contenido, "_abrir", lambda *_: nullcontext())
     monkeypatch.setattr(contenido, "_mirar", mirar)
     contenido.reconocer_videos(db)
-    assert vistos and all(a is not None for a in vistos) and modelo._ajuste.get() is None
+    assert vistos and all((a is not None) == encendido for a in vistos) and modelo._ajuste.get() is None
 
 
 def test_aprende_una_vez_por_noche_y_solo_si_hay_algo_nuevo(db, monkeypatch) -> None:

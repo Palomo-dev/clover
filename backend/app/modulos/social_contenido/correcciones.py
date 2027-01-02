@@ -10,12 +10,14 @@ persona, y solo se usa si pasa dos exámenes:
 - **Con el examen fijo** (`modelos_ia/examen.npz`, fotos libres que nunca cambian). Ahí no puede bajar: aprender de lo
   nuevo no puede dañar lo que ya sabía.
 
-Si la última noche no los pasa, no se usa ninguno: queda la capa de siempre. No guarda fotos ni nada de personas.
+Si la última noche no los pasa, no se usa ninguno: queda la capa de siempre. Pasarlos no basta: mientras el interruptor
+`soc_revisor_usa_correcciones` esté apagado, aprende y guarda sus notas, pero no se usa. No guarda fotos ni nada de
+personas.
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from math import comb
 
@@ -25,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.core import reloj
 from app.modulos.rifas.modelos import PremioRifa, Rifa
+from app.modulos.social_contenido import comun, noche
 from app.modulos.social_contenido.modelos import (
     AjusteVision,
     EstadoReconocimiento,
@@ -215,14 +218,18 @@ def traer(db: Session) -> Ejemplos | None:
     )
 
 
+_ULTIMO = select(func.max(AjusteVision.aprendido_en))
+
+
 def aprender_de_noche(db: Session) -> int:
     """Una vez cada noche, y solo si hay algo nuevo que aprender."""
-    ahora = reloj.ahora()
-    if not 2 <= ahora.astimezone(reloj.ZONA_NEGOCIO).hour < 5:
-        return 0
-    ultima = db.scalar(select(func.max(AjusteVision.aprendido_en)))
-    if ultima is not None and ahora - ultima < timedelta(hours=20):
-        return 0
+    return noche.intentar(db, "correcciones", lambda: _toca(db), lambda: _aprender_y_guardar(db))
+
+
+def _toca(db: Session) -> bool:
+    ultima = db.scalar(_ULTIMO)
+    if ultima is not None and reloj.ahora() - ultima < timedelta(hours=20):
+        return False
     revisados = or_(VideoPremio.revisado_en > ultima, PremioDetalle.actualizado_en > ultima) if ultima else None
     consulta = (
         select(func.count())
@@ -232,23 +239,31 @@ def aprender_de_noche(db: Session) -> int:
     )
     nuevos = db.scalar(consulta if revisados is None else consulta.where(revisados)) or 0
     todos = nuevos if revisados is None else db.scalar(consulta) or 0
-    if not nuevos or todos < MINIMO_VIDEOS:
-        return 0
-    guardar(db)
-    db.execute(delete(AjusteVision).where(AjusteVision.aprendido_en < ahora - GUARDAR))
-    db.commit()
-    return 1
+    return bool(nuevos) and todos >= MINIMO_VIDEOS
 
 
-def guardar(db: Session) -> AjusteVision | None:
-    """Sin commit."""
+def _aprender_y_guardar(db: Session) -> bool:
+    ultimo, leido_en = db.scalar(_ULTIMO), reloj.ahora()
     ej = traer(db)
+    db.commit()  # la cuenta puede durar más de lo que la base deja quieta una transacción
     if ej is None:
-        return None
+        return False
+    fila = _calificado(ej, leido_en)
+    noche.turno(db, "correcciones")
+    if db.scalar(_ULTIMO) != ultimo:
+        return False  # otra copia ya guardó el de esta noche
+    db.add(fila)
+    db.execute(delete(AjusteVision).where(AjusteVision.aprendido_en < leido_en - GUARDAR))
+    db.commit()
+    return True
+
+
+def _calificado(ej: Ejemplos, leido_en: datetime) -> AjusteVision:
+    """`leido_en`: lo que se corrija mientras se calcula queda para la otra noche."""
     ajuste = aprender(ej)
     nota = examinar(ej, ajuste)
-    fila = AjusteVision(
-        aprendido_en=reloj.ahora(),
+    return AjusteVision(
+        aprendido_en=leido_en,
         version=modelo.VERSION,
         ajuste=ajuste.astype(np.float16).tobytes(),
         sirve=nota.sirve,
@@ -258,13 +273,12 @@ def guardar(db: Session) -> AjusteVision | None:
         examen_fijo_de_hoy=nota.fijo_de_hoy,
         videos=nota.videos,
     )
-    db.add(fila)
-    db.flush()
-    return fila
 
 
 def listo(db: Session) -> np.ndarray | None:
-    """El último, si pasó los exámenes y es de este modelo. Si no, None: se usa la capa de siempre."""
+    """El último, si está encendido, pasó los exámenes y es de este modelo. Si no, None: la capa de siempre."""
+    if comun.parametro(db, "soc_revisor_usa_correcciones") is not True:
+        return None
     fila = db.scalar(select(AjusteVision).order_by(AjusteVision.aprendido_en.desc()).limit(1))
     if fila is None or not fila.sirve or fila.version != modelo.VERSION:
         return None

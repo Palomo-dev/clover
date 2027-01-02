@@ -5,7 +5,7 @@ Solo este módulo escribe estas tablas. Las llaves foráneas apuntan al núcleo 
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -482,6 +482,8 @@ class PruebaOrden(Base):
     termino_en: Mapped[datetime | None]
     motivo_fin: Mapped[str | None] = mapped_column(String(20))
     resultado: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # cifras de cada lado; de nadie en particular
+    # Lo aprendido que se prueba: el mismo de principio a fin, aunque cada noche se aprenda otra vez.
+    red_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("soc_redes_gustos.id", ondelete="SET NULL"))
 
 
 class RedGustos(Base):
@@ -518,6 +520,19 @@ class AjusteVision(Base):
     examen_fijo: Mapped[float] = mapped_column(Float, nullable=False)
     examen_fijo_de_hoy: Mapped[float] = mapped_column(Float, nullable=False)
     videos: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AprendizajeNoche(Base):
+    """Cada aprendizaje de cada noche (`noche.py`): cuántas veces se intentó y, si falló, por qué."""
+
+    __tablename__ = "soc_aprendizajes_noche"
+
+    trabajo: Mapped[str] = mapped_column(String(40), primary_key=True)
+    noche: Mapped[date] = mapped_column(primary_key=True)
+    intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    intento_en: Mapped[datetime | None]
+    listo: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    falla: Mapped[str | None] = mapped_column(String(120))
 
 
 class PersonaPruebaOrden(Base):

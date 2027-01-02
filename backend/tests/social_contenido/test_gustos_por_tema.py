@@ -4,16 +4,29 @@ Y la prueba de lo aprendido de todos, desde el panel."""
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from sqlalchemy import select
 
+from app.core import reloj
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.social_contenido import gustos, prueba_orden, red_gustos
-from app.modulos.social_contenido.modelos import PruebaOrden, VideoContenido
+from app.modulos.social_contenido.modelos import GustoPersona, PruebaOrden, VideoContenido
 from tests.fabricas import cabeceras, crear_admin, crear_usuario
 from tests.social_contenido.test_prueba_orden import HOY, MOTIVO
 from tests.social_contenido.test_red_gustos import _prueba, _red, _ve, _videos
 
 TRABAJAR = {"tipo": "tema", "codigo": "trabajar", "nombre": "Para trabajar"}
 PORQUE = "Porque te gustan los premios para trabajar"
+
+
+def _encender(db: Any, si: bool = True) -> None:
+    db.get(Parametro, "soc_feed_temas_y_estrenos").valor = si
+    db.commit()
+
+
+@pytest.fixture
+def con_lo_nuevo(db: Any) -> None:
+    _encender(db)
 
 
 def _mira(cliente: Any, h: dict[str, str], videos: list[Any], segundos: int = 30) -> None:
@@ -26,7 +39,46 @@ def _gustos(cliente: Any, h: dict[str, str]) -> dict[str, Any]:
     return cliente.get("/cuenta/gustos", headers=h).json()
 
 
-def test_entre_dos_motos_sale_primero_la_que_sirve_para_lo_suyo_y_lo_explica(cliente, db) -> None:
+def _como_se_ve(cliente: Any, db: Any, h: dict[str, str], videos: list[Any]) -> list[Any]:
+    """Todo lo que la persona ve de Descubrir."""
+    db.execute(GustoPersona.__table__.update().values(pendiente=True))
+    db.commit()
+    lista = cliente.get("/descubrir", headers=h).json()
+    return [
+        [(i["codigo"], i["puntaje_partes"], i["por_que"]) for i in lista["items"]],
+        _gustos(cliente, h),
+        [cliente.get(f"/videos/{v.codigo}/por-que", headers=h).json() for v in videos],
+    ]
+
+
+def test_apagado_lo_que_se_dice_no_cambia_nada_de_lo_que_ve_la_persona(cliente, db, monkeypatch) -> None:
+    """De fábrica. El video sí guarda para qué sirve el premio, pero es como si no lo supiera."""
+    _, token = crear_usuario(db)
+    h = cabeceras(token)
+    vistos = _videos(db, ["Motos"] * 3 + ["Viajes"] * 3, ["trabajar"] * 3 + ["viajar"] * 3)
+    quedan = _videos(db, ["Motos"] * 2 + ["Viajes"] * 2, ["viajar", "trabajar"] * 2)
+    nuevos = _videos(db, ["Hogar y muebles"] * 2, ["casa"] * 2, dias=0)
+    todos = [*vistos, *quedan, *nuevos]
+    _mira(cliente, h, vistos)
+    ahora = reloj.ahora()
+    monkeypatch.setattr(reloj, "ahora", lambda: ahora)  # entre casi iguales decide la suerte, que sale de la hora
+    guardados = [db.get(VideoContenido, v.id).temas for v in todos]
+    assert all(guardados)
+    _encender(db)
+    encendido = _como_se_ve(cliente, db, h, todos)  # y deja aprendido «para trabajar»
+    _encender(db, False)
+    db.execute(GustoPersona.__table__.update().values(pendiente=False))
+    db.commit()
+    assert _gustos(cliente, h)["temas"] == []  # lo que alcanzó a aprender tampoco sale
+    apagado = _como_se_ve(cliente, db, h, todos)
+    db.execute(VideoContenido.__table__.update().values(temas={}))
+    db.commit()
+    assert apagado == _como_se_ve(cliente, db, h, todos) and apagado != encendido
+    assert apagado[1]["temas"] == [] and not any("lo que se dice" in x for x in apagado[1]["usamos"])
+    assert all(x["detalles"] == {} for x in apagado[2])
+
+
+def test_entre_dos_motos_sale_primero_la_que_sirve_para_lo_suyo_y_lo_explica(cliente, db, con_lo_nuevo) -> None:
     _, token = crear_usuario(db)
     h = cabeceras(token)
     _mira(cliente, h, _videos(db, ["Motos"] * 3, ["trabajar"] * 3))
@@ -47,7 +99,7 @@ def test_entre_dos_motos_sale_primero_la_que_sirve_para_lo_suyo_y_lo_explica(cli
     assert g["temas"] == [TRABAJAR] and any("lo que se dice en los videos" in x for x in g["usamos"])
 
 
-def test_con_dos_videos_o_sin_alcanzar_a_oirlo_no_saca_conclusiones(cliente, db) -> None:
+def test_con_dos_videos_o_sin_alcanzar_a_oirlo_no_saca_conclusiones(cliente, db, con_lo_nuevo) -> None:
     _, token = crear_usuario(db)
     h = cabeceras(token)
     _mira(cliente, h, _videos(db, ["Motos"] * 2, ["trabajar"] * 2))
@@ -61,7 +113,7 @@ def test_con_dos_videos_o_sin_alcanzar_a_oirlo_no_saca_conclusiones(cliente, db)
     assert _gustos(cliente, h)["temas"] == [TRABAJAR]
 
 
-def test_quitar_un_tema_borrar_y_apagar(cliente, db) -> None:
+def test_quitar_un_tema_borrar_y_apagar(cliente, db, con_lo_nuevo) -> None:
     _, token = crear_usuario(db)
     h = cabeceras(token)
     _mira(cliente, h, _videos(db, ["Motos"] * 3, ["trabajar"] * 3))
@@ -82,17 +134,17 @@ def test_quitar_un_tema_borrar_y_apagar(cliente, db) -> None:
     assert PORQUE not in r["razones"] and r["detalles"] == {}
 
 
-def test_lo_que_quito_tampoco_lo_usa_lo_aprendido_de_todos(db) -> None:
+def test_lo_que_quito_tampoco_lo_usa_lo_aprendido_de_todos(db, con_lo_nuevo) -> None:
     usuario = crear_usuario(db)[0]
     _red(db)
     _ve(db, usuario, _videos(db, ["Motos"] * 3, ["trabajar"] * 3), 1.0)
     _ve(db, usuario, _videos(db, ["Viajes"] * 3, ["viajar"] * 3), 0.0)
     si, no = _videos(db, ["Celulares"] * 2, ["trabajar", "viajar"])
-    a, b = red_gustos.para(db, usuario.id, [si.id, no.id])
+    a, b = red_gustos.para(db, usuario.id, [si.id, no.id], red_gustos.lista(db))
     assert a > b
     for tema in ("trabajar", "viajar"):
         gustos.quitar_detalle(db, usuario, "tema", tema)
-    a, b = red_gustos.para(db, usuario.id, [si.id, no.id])
+    a, b = red_gustos.para(db, usuario.id, [si.id, no.id], red_gustos.lista(db))
     assert a == b
 
 

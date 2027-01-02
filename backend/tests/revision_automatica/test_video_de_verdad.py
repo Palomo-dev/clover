@@ -52,6 +52,19 @@ def test_un_video_bien_hecho_queda_todo_en_verde(cliente, db, monkeypatch) -> No
     assert claves(r) == {} and r.color == Color.VERDE
 
 
+def test_si_se_ve_otro_producto_decide_una_persona_aunque_tambien_salga_el_premio(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho=SE_ENTIENDE, contrario=("moto-deportiva", 7000))
+    assert claves(r) == {"premio": "amarillo"} and r.accion == Accion.A_UNA_PERSONA
+    assert "moto deportiva" in _razon(r, "premio")["detalle"]
+
+
+def test_con_el_premio_en_verde_tambien_dice_que_mas_se_ve(cliente, db, monkeypatch) -> None:
+    *_, video = _con_video(cliente, db)
+    r = _revisado(db, video, monkeypatch, dicho=SE_ENTIENDE, otros=[("celular-iphone", 9000)])
+    assert claves(r) == {} and "También se ve: " in _razon(r, "premio")["detalle"]
+
+
 def test_si_nadie_habla_lo_dice_y_no_frena(cliente, db, monkeypatch) -> None:
     *_, video = _con_video(cliente, db)
     r = _revisado(db, video, monkeypatch)

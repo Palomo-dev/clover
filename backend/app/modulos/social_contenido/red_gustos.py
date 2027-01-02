@@ -6,9 +6,12 @@
   visto, y con una persona nueva apenas ve unos cuantos.
 - Lo que se dice en un video cuenta solo para quien alcanzó a oírlo: si se fue antes, ni le gustó ni le disgustó.
 - No guarda quién es nadie. Lo que compró, cuánto gasta o cuándo paga no entra: no aprende a hacer gastar.
-- Se examina adivinando lo que cada persona vio el último día, que no estudió. Solo queda lista (`sirve`) si le gana a
-  la forma de hoy con 99 % de seguridad y al menos `MINIMO` personas.
-- Que esté lista no la enciende: ordena solo a quien le toca una prueba que la pida (`prueba_orden.pesos`, «red»).
+- Se examina adivinando lo que cada persona vio el último día, que no estudió, contra el orden de hoy de verdad: las
+  mismas cuentas de `orden.py`, con lo que se sabía de esa persona a esa hora. Solo queda lista (`sirve`) si le gana con
+  99 % de seguridad y al menos `MINIMO` personas.
+- Que esté lista no la enciende: ordena solo a quien le toca una prueba que la pida (`prueba_orden.pesos`, «red»). Cada
+  noche se aprende otra, pero una prueba usa la misma de principio a fin (`PruebaOrden.red_id`).
+- Lo que se dice cuenta solo con `soc_feed_temas_y_estrenos` encendido. Apagado, esa pista vale cero también aquí.
 
 Medidas, y por qué no es una red más profunda, en `vision/modelos_ia/LEEME.md`.
 """
@@ -18,7 +21,7 @@ import math
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -26,11 +29,13 @@ from sqlalchemy import Float, and_, case, cast, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
+from app.modulos.acceso.modelos import Usuario
 from app.modulos.rifas import premios
 from app.modulos.rifas.modelos import PremioRifa
+from app.modulos.social_contenido import comun, gustos, noche
 from app.modulos.social_contenido.escucha import temas
 from app.modulos.social_contenido.gustos import DIAS_SENAL, MEDIA_VIDA_DIAS
-from app.modulos.social_contenido.modelos import GustoPersona, RedGustos, Video, VideoContenido, Vista
+from app.modulos.social_contenido.modelos import GustoPersona, PruebaOrden, RedGustos, Video, VideoContenido, Vista
 from app.modulos.social_contenido.vision import copias, modelo
 
 VERSION = 1
@@ -44,6 +49,7 @@ POCO = 1.5  # con menos videos parecidos que estos, todavía no se está seguro
 FRENO = 1e-3
 ENTERO, POCO_VISTO = 0.9, 0.4  # desde cuánto del video se cuenta que le gustó, y hasta cuánto que no
 MINIMO = 100
+EXAMINADOS = 500  # personas: con más, la nota casi no cambia y leer se demora un minuto más
 SEGURIDAD = 2.58  # 99 %
 VISTAS_MAXIMO = 100_000
 
@@ -170,45 +176,34 @@ def separa(nota: np.ndarray, gusto: np.ndarray) -> float | None:
     return float((d > 0).mean() + 0.5 * (d == 0).mean())
 
 
-def como_hoy(videos: Videos, vio: Videos, p: np.ndarray, gusto: np.ndarray) -> np.ndarray:
-    """Lo que hace Descubrir sin la red, de 0 a 1: los puntos de cada categoría (los de `gustos.al_ver`) y, dentro de
-    ella, cuánto se parece la imagen a lo que le gustó."""
-    puntos = np.where(gusto >= ENTERO, 3.0, np.where(gusto >= POCO_VISTO, 1.0, np.where(gusto <= 0, -1.0, 0.0))) * p[0]
-    por_categoria = np.maximum(puntos @ vio.categorias, 0)
-    g = (videos.categorias * (por_categoria / (por_categoria + 4.67))).max(axis=1, initial=0)
-    bien = puntos > 0
-    if bien.any():
-        s = videos.imagen @ (puntos[bien] @ vio.imagen[bien])
-        for c in range(videos.categorias.shape[1]):
-            aqui = videos.categorias[:, c] > 0
-            if aqui.sum() >= 2 and por_categoria[c] > 0:
-                z = np.clip((s[aqui] - s[aqui].mean()) / (2 * s[aqui].std() + 1e-6), -1, 1)
-                g[aqui] += 0.5 * np.minimum(g[aqui], 1 - g[aqui]) * z
-    return g
+def mezclar(hoy: np.ndarray, nota: np.ndarray, menos: np.ndarray) -> np.ndarray:
+    """La mitad lo de hoy, que respeta lo que la persona eligió, y la mitad la red, de 0 a 1 en la misma lista. Lo que
+    pidió ver menos (`menos`) no sube."""
+    juntos = (hoy + (nota - nota.min()) / max(float(np.ptp(nota)), 1e-6)) / 2
+    return np.where(menos, np.minimum(hoy, juntos), juntos)
 
 
-def mezclar(hoy: np.ndarray, nota: np.ndarray) -> np.ndarray:
-    """La mitad lo de hoy, que respeta lo que la persona eligió, y la mitad la red, de 0 a 1 en la misma lista."""
-    return (hoy + (nota - nota.min()) / max(float(np.ptp(nota)), 1e-6)) / 2
+@dataclass
+class Caso:
+    """Una persona del examen: lo que había visto, lo que vio después y cómo le ordenaba Descubrir a esa hora."""
+
+    antes: slice  # en `Vistas`
+    sigue: slice  # lo que hay que adivinar
+    lista: np.ndarray  # los videos entre los que se ordena: primero los de `sigue`
+    sin_parecido: np.ndarray  # «le gusta» de 0 a 1 (`orden.cuanto_le_gusta`): con esto se mezcla la red
+    hoy: np.ndarray  # con el parecido, que es como ordena hoy
+    menos: np.ndarray
 
 
-def examinar(red: Red, videos: Videos, v: Vistas, desde: float) -> np.ndarray:
-    """Una fila por persona: qué tan bien adivina la mezcla y qué tan bien la forma de hoy lo que vio desde `desde`.
-    Saben lo de antes y el primer tercio de ese rato, como en la app: la lista se vuelve a ordenar mientras baja."""
+def examinar(red: Red, videos: Videos, v: Vistas, casos: Sequence[Caso]) -> np.ndarray:
+    """Una fila por persona: qué tan bien adivina la mezcla lo que vio, y qué tan bien el orden de hoy."""
     salida = []
-    for a, b in _personas(v):
-        medio = a + int(np.searchsorted(v.dia[a:b], desde))
-        if medio - a < CONOCIDA or medio == b:
-            continue
-        medio += (b - medio) // 3
-        antes = slice(max(a, medio - HISTORIA), medio)
-        p, r = historia(v.dia[antes], v.gusto[antes], float(v.dia[medio]))
-        suyos, vio, gusto = videos.de(v.video[medio:b]), v.vio(videos, antes), v.gusto[medio:b]
-        hoy = como_hoy(suyos, vio, p, v.gusto[antes])
-        nueva, vieja = separa(mezclar(hoy, notas(red, suyos, vio, p, r)), gusto), separa(hoy, gusto)
-        if nueva is not None and vieja is not None:
-            salida.append((nueva, vieja))
-    return np.array(salida).reshape(-1, 2)
+    for c in casos:
+        p, r = historia(v.dia[c.antes], v.gusto[c.antes], float(v.dia[c.sigue.start]))
+        nueva = mezclar(c.sin_parecido, notas(red, videos.de(c.lista), v.vio(videos, c.antes), p, r), c.menos)
+        gusto = v.gusto[c.sigue]
+        salida.append((separa(nueva[: len(gusto)], gusto), separa(c.hoy[: len(gusto)], gusto)))
+    return np.array(salida, float).reshape(-1, 2)
 
 
 def le_gana(examen: np.ndarray) -> bool:
@@ -223,6 +218,7 @@ def le_gana(examen: np.ndarray) -> bool:
 
 def traer(db: Session, ids: Sequence[uuid.UUID]) -> Videos:
     """Los videos en ese orden."""
+    con_temas = comun.temas_y_estrenos(db)
     fila = {v: i for i, v in enumerate(ids)}
     imagen = np.zeros((len(ids), modelo.LARGO), np.float32)
     suyos = np.zeros((len(ids), len(temas.CODIGOS)), np.float32)
@@ -235,7 +231,7 @@ def traer(db: Session, ids: Sequence[uuid.UUID]) -> Videos:
         if vector:
             imagen[fila[video]] = copias.abrir(vector, modelo.LARGO)[0]
         for codigo, desde in de_que.items():
-            if codigo in temas.CODIGOS:
+            if con_temas and codigo in temas.CODIGOS:
                 donde = fila[video], temas.CODIGOS.index(codigo)
                 suyos[donde], empieza[donde] = 1, desde
     codigos = premios.codigos_categoria(db)
@@ -262,11 +258,15 @@ _SE_PUEDE = and_(
 )
 
 
+_ULTIMA = select(func.max(RedGustos.entrenada_en))
+
+
 def _dias(momento: object) -> float:
     return momento.timestamp() / 86400  # type: ignore[attr-defined]
 
 
-def _vistas(db: Session) -> tuple[list[uuid.UUID], Vistas]:
+def _vistas(db: Session) -> tuple[list[uuid.UUID], Vistas, list[uuid.UUID]]:
+    """Los videos, lo que se vio, y de quién es cada número: eso último solo para leer el orden de hoy."""
     ahora = reloj.ahora()
     filas = db.execute(
         select(Vista.usuario_id, Vista.video_id, Vista.vista_en, _CUANTO_VIO, Vista.segundos)
@@ -281,43 +281,64 @@ def _vistas(db: Session) -> tuple[list[uuid.UUID], Vistas]:
     donde, quien = {v: i for i, v in enumerate(ids)}, {}
     for f in filas:
         quien.setdefault(f[0], len(quien))
-    return ids, Vistas(
+    v = Vistas(
         np.array([quien[f[0]] for f in filas], np.int64),
         np.array([donde[f[1]] for f in filas], np.int64),
         np.array([_dias(f[2]) for f in filas]),
         np.array([float(f[3]) for f in filas]),
         np.array([f[4] for f in filas]),
     )
+    return ids, v, list(quien)
 
 
-def entrenar_de_noche(db: Session) -> int:
-    """Una vez cada noche. Con poca gente no hace nada."""
+@dataclass
+class Datos:
+    leido_en: datetime
+    desde: float  # el último día no se estudia: es el examen
+    videos: Videos
+    v: Vistas
+    casos: list[Caso]
+
+
+def leer(db: Session) -> Datos:
     ahora = reloj.ahora()
-    if not 2 <= ahora.astimezone(reloj.ZONA_NEGOCIO).hour < 5:
-        return 0
-    ultima = db.scalar(select(func.max(RedGustos.entrenada_en)))
-    if ultima is not None and ahora - ultima < timedelta(hours=20):
-        return 0
-    gente = db.scalar(
-        select(func.count(func.distinct(Vista.usuario_id))).where(Vista.vista_en >= ahora - timedelta(days=1))
-    )
-    if (gente or 0) < MINIMO:
-        return 0
-    aprender(db)
-    db.execute(delete(RedGustos).where(RedGustos.entrenada_en < ahora - timedelta(days=DIAS_SENAL)))
-    db.commit()
-    return 1
+    ids, v, gente = _vistas(db)
+    desde = _dias(ahora) - 1
+    return Datos(ahora, desde, traer(db, ids), v, _casos(db, ids, gente, v, desde))
 
 
-def aprender(db: Session) -> RedGustos:
-    """Sin commit."""
-    ids, v = _vistas(db)
-    videos, desde = traer(db, ids), _dias(reloj.ahora()) - 1
-    red = entrenar(videos, v.hasta(desde))
-    examen = examinar(red, videos, v, desde)
+def _casos(db: Session, ids: list[uuid.UUID], gente: list[uuid.UUID], v: Vistas, desde: float) -> list[Caso]:
+    """Saben lo de antes y el primer tercio de ese último día, como en la app: la lista se vuelve a ordenar mientras
+    baja. El orden de hoy sale de las mismas cuentas de Descubrir, entre tantos videos como los que ordena de verdad."""
+    from app.modulos.social_contenido import orden  # se necesitan los dos
+
+    salen: list[Caso] = []
+    for (a, b), quien in zip(_personas(v), gente, strict=True):
+        if len(salen) == EXAMINADOS:
+            break
+        medio = a + int(np.searchsorted(v.dia[a:b], desde))
+        if medio - a < CONOCIDA or medio == b:
+            continue
+        medio += (b - medio) // 3
+        usuario = db.get(Usuario, quien)
+        if usuario is None or separa(v.gusto[medio:b], v.gusto[medio:b]) is None:
+            continue
+        otros = np.random.default_rng(len(salen)).permutation(np.setdiff1d(np.arange(len(ids)), v.video[a:b]))
+        cuales = np.concatenate([v.video[medio:b], otros])[: max(orden.MAXIMO, b - medio)]
+        entonces = datetime.fromtimestamp(float(v.dia[medio]) * 86400, UTC) - timedelta(milliseconds=1)
+        gusto = gustos.de_entonces(db, usuario, entonces)
+        cuanto = orden.cuanto_le_gusta(db, gusto, [ids[i] for i in cuales])
+        salen.append(Caso(slice(max(a, medio - HISTORIA), medio), slice(medio, b), cuales, *cuanto))
+    return salen
+
+
+def aprender(d: Datos) -> RedGustos:
+    """Solo cuentas: nada de la base."""
+    red = entrenar(d.videos, d.v.hasta(d.desde))
+    examen = examinar(red, d.videos, d.v, d.casos)
     nota, hoy = examen.mean(axis=0).tolist() if len(examen) else (0.5, 0.5)
-    fila = RedGustos(
-        entrenada_en=reloj.ahora(),
+    return RedGustos(
+        entrenada_en=d.leido_en,
         version=VERSION,
         media=red.media.astype(np.float16).tobytes(),
         pesos=[*np.round(red.pesos, 4).ravel().tolist(), round(red.fijo, 4)],
@@ -325,11 +346,42 @@ def aprender(db: Session) -> RedGustos:
         nota=nota,
         nota_de_hoy=hoy,
         personas=len(examen),
-        vistas=len(v.dia),
+        vistas=len(d.v.dia),
     )
+
+
+def entrenar_de_noche(db: Session) -> int:
+    """Una vez cada noche. Con poca gente no hace nada."""
+    return noche.intentar(db, "red_de_gustos", lambda: _toca(db), lambda: _entrenar_y_guardar(db))
+
+
+def _toca(db: Session) -> bool:
+    ahora, ultima = reloj.ahora(), db.scalar(_ULTIMA)
+    if ultima is not None and ahora - ultima < timedelta(hours=20):
+        return False
+    gente = db.scalar(
+        select(func.count(func.distinct(Vista.usuario_id))).where(Vista.vista_en >= ahora - timedelta(days=1))
+    )
+    return (gente or 0) >= MINIMO
+
+
+def _entrenar_y_guardar(db: Session) -> bool:
+    ultima = db.scalar(_ULTIMA)
+    datos = leer(db)
+    db.commit()  # la cuenta puede durar más de lo que la base deja quieta una transacción
+    fila = aprender(datos)
+    noche.turno(db, "red_de_gustos")
+    if db.scalar(_ULTIMA) != ultima:
+        return False  # otra copia ya guardó la de esta noche
     db.add(fila)
-    db.flush()
-    return fila
+    probada = select(PruebaOrden.red_id).where(PruebaOrden.termino_en.is_(None), PruebaOrden.red_id.is_not(None))
+    db.execute(
+        delete(RedGustos).where(
+            RedGustos.entrenada_en < datos.leido_en - timedelta(days=DIAS_SENAL), RedGustos.id.not_in(probada)
+        )
+    )
+    db.commit()
+    return True
 
 
 def panel(db: Session) -> dict[str, Any]:
@@ -357,19 +409,37 @@ def panel(db: Session) -> dict[str, Any]:
     }
 
 
-def lista(db: Session) -> Red | None:
-    """La última, si pasó el examen. Si la de anoche no lo pasó, ninguna: se ordena como siempre."""
+def ultima(db: Session) -> RedGustos | None:
+    """La última, si pasó el examen. Si la de anoche no lo pasó, ninguna."""
     fila = db.scalar(select(RedGustos).order_by(RedGustos.entrenada_en.desc()).limit(1))
-    if fila is None or not fila.sirve or fila.version != VERSION:
+    return fila if fila is not None and fila.sirve else None
+
+
+def abrir(fila: RedGustos | None) -> Red | None:
+    if fila is None or fila.version != VERSION:
         return None
     pesos = np.array(fila.pesos[:-1]).reshape(len(RATOS), len(PISTAS))
     return Red(np.frombuffer(fila.media, np.float16).astype(np.float32), pesos, fila.pesos[-1])
 
 
-def para(db: Session, usuario_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> np.ndarray | None:
-    """La nota de cada video para esa persona, o None si la red no está lista o todavía no la conoce."""
-    red = lista(db) if ids else None
-    if red is None:
+def lista(db: Session) -> Red | None:
+    return abrir(ultima(db))
+
+
+def conoce(db: Session, usuario_id: uuid.UUID) -> bool:
+    """Si ya vio lo suficiente, y deja que aprendamos, para que la red le ordene."""
+    vistas = (
+        select(Vista.video_id)
+        .outerjoin(GustoPersona, GustoPersona.usuario_id == Vista.usuario_id)
+        .where(Vista.usuario_id == usuario_id, _SE_PUEDE)
+        .limit(CONOCIDA)
+    )
+    return db.scalar(select(func.count()).select_from(vistas.subquery())) == CONOCIDA
+
+
+def para(db: Session, usuario_id: uuid.UUID, ids: Sequence[uuid.UUID], red: Red | None) -> np.ndarray | None:
+    """La nota de cada video para esa persona, o None si no hay red o todavía no la conoce."""
+    if red is None or not ids:
         return None
     filas = db.execute(
         select(Vista.video_id, Vista.vista_en, _CUANTO_VIO, Vista.segundos)

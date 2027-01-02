@@ -7,12 +7,14 @@ from typing import Any
 import cv2
 import numpy as np
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 
+from app.core import reloj
+from app.core.analisis import AnalisisEnCurso
 from app.modulos.rifas.modelos import PremioRifa
 from app.modulos.social_contenido import contenido, gustos
 from app.modulos.social_contenido.escucha import voz
-from app.modulos.social_contenido.modelos import PremioDetalle, VideoContenido, VideoPremio
+from app.modulos.social_contenido.modelos import EstadoVideo, PremioDetalle, Video, VideoContenido, VideoPremio
 from app.modulos.social_contenido.vision import catalogo, cuadros, modelo, reconocer
 from app.modulos.social_contenido.vision.cuadros import Cuadro, VideoNoAbre
 from app.modulos.social_contenido.vision.cuidado import Cuidado
@@ -49,6 +51,10 @@ def _vio(monkeypatch: Any, **k: Any) -> None:
             v.marcas[uno] = Hallazgo(*k["marca"])
         v.partes = {uno: k["parte"]} if k.get("parte") else {}
         v.formato = Hallazgo(*k.get("formato", ("otro", 0)))
+        if k.get("de_cerca"):
+            v.de_cerca.add(uno)
+        if k.get("contrario"):
+            v.contrario[uno] = Hallazgo(*k["contrario"])
         v.otros = [Hallazgo(*x) for x in k.get("otros", ())]
         v.letreros = k.get("letreros", "")
         v.pantalla = k.get("pantalla", [])
@@ -456,3 +462,88 @@ def test_un_televisor_en_tecnologia_se_reconoce_se_corrige_y_se_puede_quitar(cli
     for categoria in ("computadores-y-tecnologia", "electrodomesticos"):
         assert [x["codigo"] for x in gustos._detalles(fila, categoria)] == ["televisor", "challenger"]
     assert gustos._detalles(fila, "celulares") == []
+
+
+# ---- En qué orden se miran, y los de una versión anterior --------------------------------------------------------
+
+
+def _orden(monkeypatch: Any, hora: int = 12) -> list[str]:
+    """Lo que se mira, en orden. Ningún video abre: aquí solo importa cuál sigue."""
+    ahora = reloj.ahora().astimezone(reloj.ZONA_NEGOCIO).replace(hour=hora)
+    monkeypatch.setattr(reloj, "ahora", lambda: ahora)
+    vistos: list[str] = []
+
+    def abrir(_: Any, video: Any) -> Any:
+        vistos.append(video.codigo)
+        raise VideoNoAbre("prueba")
+
+    monkeypatch.setattr(contenido, "_abrir", abrir)
+    return vistos
+
+
+def _ya_mirado(db: Any, video: Any, version: int = modelo.VERSION - 1) -> Any:
+    visto: dict[str, Any] = {"hallados": [], "leidos": [], "menor": [], "desnudo": [], "arma": []}
+    db.add(VideoContenido(video_id=video.id, estado="listo", version=version, visto=visto, formato="persona_explica"))
+    db.commit()
+    return video
+
+
+def test_lo_que_espera_a_una_persona_va_primero_y_lo_viejo_de_ultimo(db, monkeypatch) -> None:
+    viejo = _ya_mirado(db, _video(db, "Motos"))
+    nuevo = _video(db, "Motos")
+    espera = _video(db, "Motos")
+    espera.estado = EstadoVideo.EN_REVISION
+    db.commit()
+    vistos = _orden(monkeypatch, hora=3)
+    contenido.reconocer_videos(db)
+    assert vistos == [espera.codigo, nuevo.codigo, viejo.codigo]
+
+
+def test_el_que_llega_mientras_se_mira_otro_pasa_adelante_de_los_viejos(db, monkeypatch) -> None:
+    viejos = [_ya_mirado(db, _video(db, "Motos")) for _ in range(3)]
+    llega = _ya_mirado(db, _video(db, "Motos"), version=modelo.VERSION)
+    vistos = _orden(monkeypatch, hora=3)
+    abrir = contenido._abrir
+
+    def y_llega(sesion: Any, video: Any) -> Any:
+        if not vistos:
+            db.execute(delete(VideoContenido).where(VideoContenido.video_id == llega.id))
+            db.execute(update(Video).where(Video.id == llega.id).values(estado=EstadoVideo.EN_REVISION))
+            db.commit()
+        return abrir(sesion, video)
+
+    monkeypatch.setattr(contenido, "_abrir", y_llega)
+    contenido.reconocer_videos(db)
+    assert vistos[1] == llega.codigo and set(vistos) == {v.codigo for v in [*viejos, llega]}
+
+
+def test_de_dia_los_publicados_con_la_version_anterior_no_se_vuelven_a_mirar(db, monkeypatch) -> None:
+    viejo = _ya_mirado(db, _video(db, "Motos"))
+    vistos = _orden(monkeypatch)
+    assert contenido.reconocer_videos(db) == 0 and vistos == []
+    contenido.para_el_semaforo(db, viejo)  # lo que vio la otra versión sigue valiendo
+    # En revisión sí se mira ya: lo que decide es lo de hoy.
+    viejo.estado = EstadoVideo.EN_REVISION
+    db.commit()
+    with pytest.raises(AnalisisEnCurso):
+        contenido.para_el_semaforo(db, viejo)
+    contenido.reconocer_videos(db)
+    assert vistos == [viejo.codigo]
+
+
+def test_si_de_noche_no_abre_lo_que_ya_se_sabia_se_queda(db, monkeypatch) -> None:
+    viejo = _ya_mirado(db, _video(db, "Motos"))
+    vistos = _orden(monkeypatch, hora=3)
+    contenido.reconocer_videos(db)
+    contenido.reconocer_videos(db)
+    db.expire_all()
+    fila = db.get(VideoContenido, viejo.id)
+    assert vistos == [viejo.codigo] and (fila.estado, fila.formato) == ("listo", "persona_explica")
+
+
+def test_lo_que_solo_se_vio_de_cerca_se_sugiere_y_no_se_anota_solo(db, monkeypatch) -> None:
+    v = _nombrar(db, _video(db, "Motos"), "La moto de tus sueños")
+    _vio(monkeypatch, producto=("moto-deportiva", 9500), de_cerca=True)
+    contenido.reconocer_videos(db)
+    fila = db.scalar(select(PremioDetalle).where(PremioDetalle.premio_id == _premio(db, v).id))
+    assert fila.producto is None and fila.sugerido["producto"] == "moto-deportiva"

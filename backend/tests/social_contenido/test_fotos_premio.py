@@ -4,13 +4,16 @@ from typing import Any
 
 import cv2
 import numpy as np
+import pytest
 from sqlalchemy import delete, select
 
 from app.core import reloj
+from app.modulos.catalogo.modelos import Parametro
 from app.modulos.rifas.modelos import EstadoPremio, EvidenciaRifa, PremioRifa, TipoEvidencia
-from app.modulos.social_contenido import contenido
+from app.modulos.social_contenido import contenido, correcciones
 from app.modulos.social_contenido.modelos import VideoPremio
-from app.modulos.social_contenido.vision import fotos_premio, modelo
+from app.modulos.social_contenido.vision import catalogo, fotos_premio, modelo, reconocer
+from app.modulos.social_contenido.vision.cuadros import Cuadro
 from tests.fabricas import crear_rifador
 from tests.social_contenido.ayudas import rifa_en_venta, subir_archivo, video_directo
 from tests.social_contenido.test_vision_contenido import _vio
@@ -59,6 +62,83 @@ def test_la_nota_sube_con_el_parecido_y_nunca_es_total() -> None:
     assert notas == sorted(notas) and notas[0] == 0 and notas[-1] == 9800
 
 
+def test_mostrar_la_foto_un_momento_no_basta() -> None:
+    """Dos de doce fotos idénticas a la aprobada daban 98 %."""
+    dos = fotos_premio.comparar(_filas(*[0.99] * 2, *[0.6] * 10), SEGUNDOS, 30, {"a": EJE})
+    assert 0 < dos["a"][2] <= 8000
+    # Si en el resto del video sale otra cosa de su clase, tampoco basta con la tercera parte.
+    cuatro, algo = _filas(*[0.9] * 4, *[0.45] * 8), np.ones(12, bool)
+    assert fotos_premio.comparar(cuatro, SEGUNDOS, 30, {"a": EJE}, {"a": algo})["a"][2] <= 8000
+    assert fotos_premio.comparar(cuatro, SEGUNDOS, 30, {"a": EJE})["a"][2] >= 9000
+
+
+# ---- Con los números de las 2.228 fotos del examen fijo ----------------------------------------------------------
+
+
+class Ensayo:
+    """Videos de doce fotos del examen fijo. El producto sale en 3 a 8; en las demás, cosas de otras categorías."""
+
+    def __init__(self) -> None:
+        fijo = correcciones._fijo()
+        self.e, self.categoria = fijo.fotos, fijo.categoria
+        self.fotos = {c: np.flatnonzero(fijo.producto == c) for c in np.unique(fijo.producto)}
+        self.de = {c: str(fijo.categoria[x[0]]) for c, x in self.fotos.items()}
+        self.azar = np.random.default_rng(7)
+
+    def video(self, cuantas: int, otro: bool) -> tuple[reconocer.Premio, np.ndarray, np.ndarray]:
+        """El premio, sus fotos aprobadas y el video. `otro`: sale otro producto de la misma categoría."""
+        parejas = [(a, b) for a in self.fotos for b in self.fotos if (a != b) == otro and self.de[a] == self.de[b]]
+        premio, sale = parejas[self.azar.integers(len(parejas))]
+        suyas = self.fotos[premio]
+        aprobadas = self.azar.choice(suyas, min(cuantas, len(suyas) // 2), replace=False)
+        veces = self.azar.integers(3, 9)
+        desde = self.azar.integers(0, 13 - veces)
+        video = self.azar.choice(np.flatnonzero(self.categoria != self.de[premio]), 12)
+        video[desde : desde + veces] = self.azar.choice(np.setdiff1d(self.fotos[sale], aprobadas), veces)
+        codigo = catalogo.visibles()[premio].codigo
+        return reconocer.Premio("p", self.de[premio], codigo), self.e[aprobadas], self.e[video]
+
+    def mirar(self, monkeypatch: Any, premio: reconocer.Premio, aprobadas: np.ndarray, e: np.ndarray) -> Any:
+        """Lo mismo que hace el trabajo, sin letreros. Mirando de cerca siempre cree ver el premio: lo peor posible."""
+        monkeypatch.setattr(reconocer, "_letreros", lambda *_: ([], "", []))
+        monkeypatch.setattr(reconocer, "_formato", lambda *_: reconocer.Hallazgo("otro", 0))
+        monkeypatch.setattr(modelo, "convertir", lambda fotos: np.repeat(aprobadas[:1], len(fotos), axis=0))
+        cuadros = [Cuadro(float(s), np.zeros((10, 10, 3), np.uint8)) for s in SEGUNDOS]
+        visto = reconocer.mirar(cuadros, 30, [premio], e)
+        visto.fotos = contenido.parecidas(e, SEGUNDOS, 30, {"p": aprobadas}, [premio], visto.contrario)
+        # Así decidía antes de comparar con fotos y de mirar de cerca.
+        antes = reconocer._partes(modelo.productos(e), SEGUNDOS, 30, [premio]).get("p", (0, 0, 0))[2]
+        v = {"seguras": {"p": 0 if visto.contrario else visto.seguras.get("p", 0)}, "fotos": visto.fotos}
+        return antes, contenido._segura(v, "p", False, 0), contenido._segura(v, "p", True, 0)
+
+
+@pytest.fixture(scope="module")
+def ensayo() -> Ensayo:
+    return Ensayo()
+
+
+@pytest.mark.parametrize("cuantas", [1, 6])
+def test_otro_producto_de_la_categoria_no_pasa_por_parecerse(monkeypatch, ensayo, cuantas) -> None:
+    """Con la nota más alta de las dos pasaban 22 de cada 100 con una foto aprobada y 47 con seis."""
+    notas = np.array([ensayo.mirar(monkeypatch, *ensayo.video(cuantas, otro=True)) for _ in range(300)])
+    antes, apagado, encendido = (notas >= 9000).mean(axis=0)
+    assert encendido <= 0.02 and apagado <= 0.02 and antes <= 0.12
+    suyas = np.array([ensayo.mirar(monkeypatch, *ensayo.video(cuantas, otro=False)) for _ in range(300)])
+    antes, apagado, encendido = (suyas >= 9000).mean(axis=0)
+    assert encendido >= apagado >= antes - 0.02 and encendido >= 0.93
+
+
+def test_apagado_nunca_esta_mas_seguro_que_antes(monkeypatch, ensayo) -> None:
+    """Ni el parecido ni mirar de cerca dan por seguro algo que el reconocedor solo no daba."""
+    for otro in (True, False):
+        for declarado in (True, False):
+            for _ in range(60):
+                premio, aprobadas, e = ensayo.video(6, otro)
+                premio = premio if declarado else reconocer.Premio("p", premio.categoria, None)
+                antes, apagado, _ = ensayo.mirar(monkeypatch, premio, aprobadas, e)
+                assert apagado <= antes
+
+
 def _con_foto(cliente: Any, db: Any, aprobado: bool = True) -> tuple[Any, Any]:
     rifador, token = crear_rifador(db)
     rifa = rifa_en_venta(db, rifador, nombre="Guitarra de concierto", categoria="Otros")
@@ -86,17 +166,38 @@ def _ve(monkeypatch: Any, parecido: float) -> None:
     _vio(monkeypatch, e=_filas(*[parecido] * 12), segundos_e=tuple(SEGUNDOS))
 
 
+def _encender(db: Any) -> None:
+    db.get(Parametro, "soc_revisor_usa_fotos_aprobadas").valor = True
+    db.commit()
+
+
 def _parte(db: Any, video: Any) -> Any:
     db.expire_all()
     return db.scalar(select(VideoPremio).where(VideoPremio.video_id == video.id))
 
 
 def test_reconoce_un_premio_que_no_esta_en_el_catalogo(cliente, db, monkeypatch) -> None:
+    _encender(db)
     video, _ = _con_foto(cliente, db)
     _ve(monkeypatch, 0.8)
     assert contenido.reconocer_videos(db) == 1
     p = _parte(db, video)
     assert (p.desde, p.hasta, p.seguridad_pb, p.estado) == (0, 30, 9800, "reconocido")
+    assert contenido.para_el_semaforo(db, video).premios[0].seguridad_pb == 9800
+    # Apagarlo también vale para lo que ya se miró.
+    db.get(Parametro, "soc_revisor_usa_fotos_aprobadas").valor = False
+    db.commit()
+    assert contenido.para_el_semaforo(db, video).premios[0].seguridad_pb == 0
+
+
+def test_de_fabrica_el_parecido_solo_se_le_cuenta_a_quien_revisa(cliente, db, monkeypatch) -> None:
+    video, _ = _con_foto(cliente, db)
+    _ve(monkeypatch, 0.8)
+    assert contenido.reconocer_videos(db) == 1
+    p = _parte(db, video)
+    assert (p.desde, p.hasta, p.seguridad_pb, p.estado) == (0, 30, 0, "por_confirmar")
+    visto = contenido.para_el_semaforo(db, video)
+    assert visto.premios_medidos is False and visto.detalles["premio"] == "Se parece a sus fotos aprobadas."
 
 
 def test_si_el_video_muestra_otra_cosa_lo_confirma_una_persona(cliente, db, monkeypatch) -> None:

@@ -4,7 +4,8 @@ los reconocedores propios de `vision/` y `escucha/`.
 Son dos trabajos de fondo; abrir Descubrir nunca espera por ellos:
 
 - `declarar_pendientes`: lee lo que el rifador escribió en cada premio. Vuelve a leer si el texto cambia.
-- `reconocer_videos`: mira cada video una sola vez por versión del reconocedor. Primero los que esperan revisión.
+- `reconocer_videos`: mira cada video. Primero los que esperan revisión. Los publicados que se miraron con una versión
+  anterior del reconocedor siguen valiendo; se vuelven a mirar de noche, de a uno y solo si nada más espera.
 
 Lo que dijo una persona no se toca; lo declarado manda sobre lo que se ve, y lo que se ve solo se usa desde
 `soc_reconocer_minimo_pb`. Lo demás queda sugerido para que alguien lo confirme. No aprueba ni rechaza videos: lo que ve
@@ -19,7 +20,7 @@ from typing import Any, BinaryIO
 
 import numpy as np
 import structlog
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -61,6 +62,11 @@ from app.modulos.social_contenido.vision import (
 from app.trabajos import sigue
 
 log = structlog.get_logger("clover.contenido")
+# Dos interruptores apagados de fábrica deciden si lo nuevo cuenta para dar por seguro un premio: el parecido con las
+# fotos aprobadas y lo aprendido de las correcciones. Apagados, solo cuenta lo que se ve en la foto entera.
+CON_FOTOS = "soc_revisor_usa_fotos_aprobadas"
+SIRVE_DESDE = 5  # lo que vio esta versión todavía se entiende
+NOCHE = range(1, 5)  # horas de Colombia en que se vuelven a mirar los publicados
 INTENTOS = 3
 ESPERA = timedelta(hours=1)
 SUGERIR_PB = 5000  # con menos, ni siquiera vale la pena preguntarle a alguien
@@ -182,8 +188,11 @@ def _fotos_aprobadas(db: Session, rifa_id: uuid.UUID) -> dict[str, list[Archivo]
     return {i: [de[r] for r in suyas if r in de] for i, suyas in refs.items()}
 
 
-def _comparar(mirado: Mirado, duracion: int, aprobadas: dict[str, list[Archivo]]) -> None:
-    """Si el video muestra lo mismo que las fotos aprobadas, eso también dice en qué segundos sale cada premio."""
+def _comparar(
+    mirado: Mirado, duracion: int, aprobadas: dict[str, list[Archivo]], esperados: list[reconocer.Premio]
+) -> None:
+    """Si el video muestra lo mismo que las fotos aprobadas. No le gana al reconocedor: si él ve otro producto, el
+    parecido no cuenta."""
     if mirado.e is None:
         return
     numeros = {}
@@ -199,10 +208,35 @@ def _comparar(mirado: Mirado, duracion: int, aprobadas: dict[str, list[Archivo]]
             numeros[premio_id] = modelo.convertir(abiertas)
     if not numeros:
         return
-    iguales = fotos_premio.comparar(mirado.e, np.array(mirado.segundos_e), duracion, numeros)
-    for premio_id, parte in iguales.items():
-        if parte[2] > mirado.visto.partes.get(premio_id, (0, 0, 0))[2]:
-            mirado.visto.partes[premio_id] = parte
+    mirado.visto.fotos = parecidas(mirado.e, mirado.segundos_e, duracion, numeros, esperados, mirado.visto.contrario)
+
+
+def parecidas(
+    e: np.ndarray,
+    segundos: Sequence[float],
+    duracion: int,
+    aprobadas: dict[str, np.ndarray],
+    esperados: list[reconocer.Premio],
+    contrario: dict[str, reconocer.Hallazgo],
+) -> dict[str, tuple[int, int, int]]:
+    """Por premio, lo de `fotos_premio.comparar`, con seguridad cero si el reconocedor ve en el video un producto y en
+    las fotos aprobadas otro. Anota en `contrario` el que ve."""
+    categoria = {p.id: p.categoria for p in esperados}
+    ve = modelo.productos(e)
+    algo = {}
+    for i, fotos in aprobadas.items():
+        suyo, _ = reconocer.que_es(modelo.productos(fotos), categoria.get(i))
+        sale, algo[i] = reconocer.que_es(ve, categoria.get(i))
+        solo = bool(reconocer.columnas(categoria.get(i))) and list(categoria.values()).count(categoria.get(i)) == 1
+        if not solo:  # en un combo, lo que más sale puede ser otro premio: solo las fotos que se parecen a este
+            donde = fotos_premio.parecido(e, fotos) >= fotos_premio.SE_VE
+            sale = reconocer.que_es(ve[donde], categoria.get(i))[0] if donde.any() else None
+        if suyo is None or sale is None or suyo.codigo == sale.codigo:
+            continue
+        if min(suyo.seguridad_pb, sale.seguridad_pb) >= reconocer.CONTRADICE_PB:
+            contrario.setdefault(i, sale)
+    iguales = fotos_premio.comparar(e, np.array(segundos), duracion, aprobadas, algo)
+    return {i: (d, h, 0 if i in contrario else pb) for i, (d, h, pb) in iguales.items()}
 
 
 def _copiado_de(db: Session, video: Video, mirado: Mirado) -> str | None:
@@ -246,18 +280,23 @@ def _copiado_de(db: Session, video: Video, mirado: Mirado) -> str | None:
     return None
 
 
-def reconocer_videos(db: Session, maximo: int = 5) -> int:
-    """Trabajo: cada video tarda alrededor de un minuto. Van de a pocos y sin tener nada bloqueado mientras se mira."""
+def _por_mirar(db: Session, ya: set[uuid.UUID]) -> uuid.UUID | None:
+    """El siguiente: lo que espera a una persona, lo publicado que nadie ha mirado y, de noche, lo de otra versión."""
     ahora = reloj.ahora()
-    ids = db.scalars(
+    publicado = Video.estado == EstadoVideo.PUBLICADO
+    viejo = and_(VideoContenido.version >= SIRVE_DESDE, VideoContenido.version < modelo.VERSION)
+    de_noche = ahora.astimezone(reloj.ZONA_NEGOCIO).hour in NOCHE
+    return db.scalar(
         select(Video.id)
         .outerjoin(VideoContenido, VideoContenido.video_id == Video.id)
         .where(
             Video.estado.in_((EstadoVideo.EN_REVISION, EstadoVideo.PUBLICADO)),
             func.coalesce(Video.fuente["conversion"].astext, "") != PENDIENTE,  # se mira el que se va a publicar
+            Video.id.not_in(ya),
             or_(
                 VideoContenido.video_id.is_(None),
-                VideoContenido.version < modelo.VERSION,
+                VideoContenido.version < SIRVE_DESDE,
+                and_(viejo, or_(~publicado, literal(de_noche))),
                 and_(
                     VideoContenido.estado == "fallo",
                     VideoContenido.intentos < INTENTOS,
@@ -265,14 +304,19 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
                 ),
             ),
         )
-        .order_by((Video.estado == EstadoVideo.PUBLICADO), Video.publicado_en.desc(), Video.recibido_en)
-        .limit(maximo)
-    ).all()
+        .order_by(publicado, func.coalesce(viejo, False), Video.publicado_en.desc(), Video.recibido_en)
+        .limit(1)
+    )
+
+
+def reconocer_videos(db: Session, maximo: int = 5) -> int:
+    """Trabajo: cada video tarda alrededor de un minuto. Van de a pocos y sin tener nada bloqueado mientras se mira. Se
+    escoge uno a la vez: el que llega mientras tanto pasa adelante de los publicados."""
     n = 0
-    ajuste = correcciones.listo(db) if ids else None
-    for ident in ids:
-        if not sigue():
-            break
+    ya: set[uuid.UUID] = set()
+    while len(ya) < maximo and sigue() and (ident := _por_mirar(db, ya)) is not None:
+        ya.add(ident)
+        ajuste = correcciones.listo(db)
         video = db.get(Video, ident)
         if video is None:
             continue
@@ -285,7 +329,7 @@ def reconocer_videos(db: Session, maximo: int = 5) -> int:
             with _abrir(db, video) as flujo, modelo.con_ajuste(ajuste):
                 db.commit()
                 mirado = _mirar(flujo, duracion, esperados)
-            _comparar(mirado, duracion, aprobadas)
+            _comparar(mirado, duracion, aprobadas, esperados)
             copia = _copiado_de(db, video, mirado)
         except (ErrorClover, cuadros.VideoNoAbre, conversion.VideoNoSirve, OSError) as e:
             db.rollback()
@@ -336,7 +380,9 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
     fila.intentos = 1 if fila.version < modelo.VERSION else fila.intentos + 1
     fila.version, fila.analizado_en = modelo.VERSION, ahora
     if mirado is None:
-        fila.estado = "fallo"
+        # Si ya se había mirado y está publicado, lo de antes sigue valiendo.
+        if video.estado != EstadoVideo.PUBLICADO or "hallados" not in (fila.visto or {}):
+            fila.estado = "fallo"
         return
     visto, revisado, oido = mirado.visto, mirado.cuidado, mirado.oido
     palabras = oido.palabras if oido is not None and oido.habla else ()
@@ -360,6 +406,9 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
         },
         "codigos": list(mirado.codigos),
         "copia": copia,
+        "seguras": {i: 0 if i in visto.contrario else visto.seguras.get(i, x[2]) for i, x in visto.partes.items()},
+        "fotos": {i: list(x) for i, x in visto.fotos.items()},
+        "contrario": {i: h.codigo for i, h in visto.contrario.items()},
         "voz": None if oido is None else {"habla": oido.habla, "claro_pb": oido.claro_pb},
         "temas": de_que,
         "hallados": [[h.tipo, h.frase, h.segundo] for h in hallados],
@@ -378,15 +427,28 @@ def _guardar(db: Session, video_id: uuid.UUID, mirado: Mirado | None, copia: str
         seguro = visto.formato.seguridad_pb >= minimo
         fila.formato = visto.formato.codigo if seguro else None
         fila.formato_origen = Origen.RECONOCIDO if seguro else None
+    con_fotos = comun.parametro(db, CON_FOTOS) is True
     for premio_id in db.scalars(select(PremioRifa.id).where(PremioRifa.rifa_id == video.rifa_id)).all():
-        _anotar_premio(db, video, premio_id, visto, minimo)
+        _anotar_premio(db, video, premio_id, visto, minimo, _segura(fila.visto, str(premio_id), con_fotos, 0))
 
 
-def _anotar_premio(db: Session, video: Video, premio_id: uuid.UUID, visto: reconocer.Visto, minimo: int) -> None:
+def _segura(v: dict[str, Any], premio_id: str, con_fotos: bool, antes: int) -> int:
+    """Con cuánto se puede dar por seguro el premio sin que lo mire nadie. `antes`: lo que dijo una versión anterior,
+    que no lo separaba."""
+    if "seguras" not in v:
+        return antes
+    parecido = v["fotos"].get(premio_id, (0, 0, 0))[2] if con_fotos else 0
+    return max(v["seguras"].get(premio_id, 0), parecido)
+
+
+def _anotar_premio(
+    db: Session, video: Video, premio_id: uuid.UUID, visto: reconocer.Visto, minimo: int, segura: int
+) -> None:
     detalle = db.get(PremioDetalle, premio_id, with_for_update=True, populate_existing=True)
     producto, marca = visto.productos.get(str(premio_id)), visto.marcas.get(str(premio_id))
     if detalle is not None:
-        libre = detalle.producto_origen in (None, Origen.RECONOCIDO)
+        # Lo que solo se vio de cerca se sugiere, no se anota solo.
+        libre = detalle.producto_origen in (None, Origen.RECONOCIDO) and str(premio_id) not in visto.de_cerca
         if producto is not None and libre and producto.seguridad_pb >= max(minimo, detalle.producto_pb or 0):
             detalle.producto, detalle.producto_pb = producto.codigo, producto.seguridad_pb
             detalle.producto_origen, detalle.sugerido = Origen.RECONOCIDO, None
@@ -414,30 +476,40 @@ def _anotar_premio(db: Session, video: Video, premio_id: uuid.UUID, visto: recon
     if fila is None:
         fila = VideoPremio(video_id=video.id, premio_id=premio_id)
         db.add(fila)
-    desde, hasta, seguridad = visto.partes.get(str(premio_id), (None, None, 0))
-    fila.desde, fila.hasta, fila.seguridad_pb = desde, hasta, seguridad
-    fila.estado = _E.RECONOCIDO if seguridad >= minimo else _E.POR_CONFIRMAR
+    partes, fotos = (x.get(str(premio_id)) for x in (visto.partes, visto.fotos))
+    # Los segundos, de quien lo vio más claro. Cuánto se cree lo dice `_segura`.
+    donde = fotos if partes is None or (fotos is not None and fotos[2] > partes[2]) else partes
+    fila.desde, fila.hasta = donde[:2] if donde is not None else (None, None)
+    fila.seguridad_pb = segura
+    fila.estado = _E.RECONOCIDO if segura >= minimo else _E.POR_CONFIRMAR
 
 
 def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
-    """Lo que vio el reconocedor, con lo que no mide en None. `AnalisisEnCurso` si todavía no lo ha mirado."""
+    """Lo que vio el reconocedor, con lo que no mide en None. `AnalisisEnCurso` si todavía no lo ha mirado. De uno ya
+    publicado vale lo que vio la versión anterior."""
     f = db.get(VideoContenido, video.id)
-    if f is None or f.version < modelo.VERSION:
+    if f is None or f.version < (SIRVE_DESDE if video.estado == EstadoVideo.PUBLICADO else modelo.VERSION):
         raise AnalisisEnCurso(video.codigo)
     if f.estado != "listo":
         raise AnalisisNoDisponible(video.codigo)
     lista = db.scalars(select(PremioRifa.id).where(PremioRifa.rifa_id == video.rifa_id)).all()
     filas = {x.premio_id: x for x in db.scalars(select(VideoPremio).where(VideoPremio.video_id == video.id))}
+    con_fotos = comun.parametro(db, CON_FOTOS) is True
     vistos = tuple(
-        PremioVisto(str(i), x.desde, x.hasta, x.seguridad_pb)
+        # Se vuelve a calcular: apagar el interruptor vale también para lo que ya se miró.
+        PremioVisto(str(i), x.desde, x.hasta, min(x.seguridad_pb, _segura(f.visto, str(i), con_fotos, x.seguridad_pb)))
         for i in lista
         if (x := filas.get(i)) is not None and x.desde is not None and x.hasta is not None
     )
     detalles = de_premios(db, list(lista))
-    raros = [d["sugerido"]["producto_nombre"] for d in detalles.values() if d["sugerido"]]
+    raros = [catalogo.PRODUCTO[c].nombre for c in f.visto.get("contrario", {}).values() if c in catalogo.PRODUCTO]
+    raros += [d["sugerido"]["producto_nombre"] for d in detalles.values() if d["sugerido"]]
     raros += [catalogo.PRODUCTO[c].nombre for c, *_ in f.visto.get("otros", []) if c in catalogo.PRODUCTO]
     con_ojos = {p.categoria for p in catalogo.visibles()}
     v, detalles = f.visto, _detalles(db, video, f.visto)
+    minimo = comun.parametro(db, "soc_reconocer_minimo_pb")
+    if lista and all(v.get("fotos", {}).get(str(i), (0, 0, 0))[2] >= minimo for i in lista):
+        detalles["premio"] = "Se parece a sus fotos aprobadas."
     oyo = v.get("voz")
     habla = oyo is None or oyo["habla"]
     claro = oyo["claro_pb"] if oyo is not None else None
@@ -453,9 +525,9 @@ def para_el_semaforo(db: Session, video: Video) -> AnalisisVideo:
         transcripcion=(video.analisis or {}).get("transcripcion") or "",
         texto_en_pantalla=(video.analisis or {}).get("texto_en_pantalla") or "",
         se_ve=", ".join(dict.fromkeys(n[:1].lower() + n[1:] for n in raros)),
-        # Un viaje no se reconoce con los ojos, salvo que el video muestre lo mismo que sus fotos aprobadas.
+        # Lo que no está en el catálogo no se reconoce con los ojos, salvo por el parecido con sus fotos aprobadas.
         premios_medidos=all(
-            p.categoria in con_ojos or ((x := filas.get(uuid.UUID(p.id))) is not None and x.seguridad_pb > 0)
+            p.categoria in con_ojos or (con_fotos and v.get("fotos", {}).get(p.id, (0, 0, 0))[2] > 0)
             for p in _esperados(db, video.rifa_id)
         ),
     )
@@ -485,6 +557,7 @@ def _distinto(db: Session, video: Video, rifa: Rifa) -> list[str]:
         loteria=loterias.get(rifa.loteria_codigo or ""),
         loterias=tuple(loterias.values()),
         moneda=rifa.moneda,
+        descripciones=tuple(x for x in (rifa.descripcion, *(p.descripcion for p in lista)) if x),
     )
     que = cruce.cruzar(voces, [(x["inicio"], x["texto"]) for x in a.get("letreros") or []], de_la_rifa)
     return [f"Dice «{x.dice}»{'' if x.segundo is None else f' {_en([x.segundo])}'} y la rifa es «{x.es}»." for x in que]

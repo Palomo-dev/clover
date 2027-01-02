@@ -66,7 +66,8 @@ medido con videos reales; con menos de 85 % no se usa.
 ## Lo que aprende de las correcciones del panel
 
 `../../correcciones.py`. Cuando una persona confirma o corrige el producto de un video, eso enseña. Una vez por noche se calcula un ajuste pequeño
-encima de la capa, que no se toca. Solo se usa si pasa dos exámenes: los videos de rifadores con los que no aprendió, donde la mejora no puede ser
+encima de la capa, que no se toca. **Apagado de fábrica:** aprende y se califica, pero no se usa hasta encender `soc_revisor_usa_correcciones` en
+Configuración. Encendido, solo se usa si pasa dos exámenes: los videos de rifadores con los que no aprendió, donde la mejora no puede ser
 suerte (1 de cada 100), y las fotos de `examen.npz`, donde no puede bajar. Pide 60 videos de 15 rifadores o más. Si una noche no pasa, se apaga.
 
 Medido el 2027-01-01 con correcciones **simuladas**, sin videos reales:
@@ -97,7 +98,27 @@ no están en el catálogo. Medido el 2027-01-01 con 4.676 fotos libres de 163 mo
 - **No distingue el modelo:** entre dos del mismo producto (dos motos, dos iPhone) acierta cuál es 62 % de las veces. Por eso confirma que se ve el
   premio y no dice cuál modelo es. El modelo lo cruza `../../cruce.py` con lo que se dice y lo que está escrito.
 - Se probó enseñarle a separar modelos con la mitad de ellos y medir con la otra mitad: no mejoró (separa 0,845 contra 0,857). No se usa.
-- La seguridad supone que uno de cada diez videos muestra otra cosa y nunca pasa de 98 %. Falta medirlo con videos reales.
+- La seguridad nunca pasa de 98 %. Falta medirlo con videos reales.
+
+**Apagado de fábrica.** Mientras `soc_revisor_usa_fotos_aprobadas` esté apagado, el parecido solo se le cuenta a quien revisa («Se parece a sus fotos
+aprobadas.»). Encendido, ayuda a dar por seguro el premio, con cuatro frenos:
+
+- Si el reconocedor ve otro producto de la categoría (50 % o más), manda él y decide una persona.
+- El premio tiene que salir en la tercera parte de las fotos del video y en la mitad de las que muestran algún producto de su clase.
+- Cada vez que se dobla el número de fotos aprobadas se pide 0,018 más de parecido: con seis es más fácil que otra cosa se parezca a alguna.
+- Mirar de cerca, por pedazos, nunca da por seguro nada: solo sugiere.
+
+Cuántas veces otro producto de la **misma categoría** queda seguro (90 %), con las 2.228 fotos del examen fijo y 1.000 a 1.500 videos simulados:
+
+| | 1 foto aprobada | 6 fotos aprobadas | El premio de verdad |
+| --- | --- | --- | --- |
+| El reconocedor solo, como antes | 7,2 % | 7,5 % | 96 a 97 % |
+| La nota más alta de los dos (se quitó) | 21,7 % | 46,9 % | 98 a 99 % |
+| Ahora, apagado | 0,0 % | 0,0 % | 96 a 97 % |
+| Ahora, encendido | 0,0 % | 0,0 % | 97 % |
+
+Esas fotos también ajustaron la capa: con videos de celular va a salir menos bien. Es para premios con su producto declarado. Sin declararlo, encendido
+pasan 2,4 % con una foto y 0,0 % con seis.
 
 De cada momento del video se miran tres fotos seguidas y queda la más nítida (`../cuadros.py`).
 
@@ -121,22 +142,49 @@ El promedio de cada video queda guardado en 768 números. Con 3 rifas que le gus
 ## Lo que se aprende de todos juntos
 
 `../../red_gustos.py`. Cada noche aprende cuánto valen seis pistas (la categoría, la imagen y para qué sirve el premio, de siempre y de este rato) y se
-examina con lo que cada persona vio el último día. Ensayado el 2027-01-01 con 900 personas **simuladas** y 400 videos, con fotos y frases de verdad:
-de cada pareja de un video que vio entero y uno que no, cuántas veces puso primero el que vio.
+examina con lo que cada persona vio el último día, contra el orden de hoy de verdad: las mismas cuentas de `../../orden.py` (categoría, producto, marca,
+tipo de video, tema y parecido), con lo que se sabía de esa persona a esa hora. Medido el 2027-01-02 con 900 personas **simuladas** y 400 videos, con
+fotos y frases de verdad, tres veces: de cada pareja de un video que vio entero y uno que no, cuántas veces puso primero el que vio. Lo máximo
+posible es 86,8 %.
 
-| Aprendió de | La forma de hoy | Con lo aprendido | Lo máximo posible |
-| --- | --- | --- | --- |
-| 50 personas | 69 % | 73 % | 85 % |
-| 150 | 68 % | 74 % | 87 % |
-| 300 | 65 % | 71 % | 86 % |
-| 800 | 68 % | 73 % | 89 % |
+| | El orden de hoy | Aprendió de 50 personas | De 150 | De 300 | De 800 |
+| --- | --- | --- | --- | --- | --- |
+| Sin lo que se dice en los videos (de fábrica) | 66,9 % | 70,9 % | 71,1 % | 71,0 % | 71,1 % |
+| Con lo que se dice | 67,2 % | 71,5 % | 71,7 % | 71,6 % | 71,7 % |
 
-- Sin los temas de la voz queda en 69 a 72 %: casi la mitad de lo que mejora viene de ahí.
-- **Se probó una red de dos lados con capas ocultas y no sumó nada** (73,9 % con ella y sin ella); sola perdía contra la forma de hoy. Tampoco sumó
+- Mejora 4 puntos, con un margen de 2,5. Con más gente casi no sube: son seis números y con 50 personas ya se aprenden. Oír el video suma menos de
+  un punto.
+- Hasta el 2027-01-01 el examen comparaba contra una copia que no contaba producto, marca, tipo de video ni tema. Donde eso pesa, la vara quedaba
+  3 puntos más baja: 67 % en vez de 70 % con la gente de `test_red_gustos.py`. Con la de esta tabla casi no cambiaba.
+- Leer tarda un minuto y las cuentas, 10 segundos, con 58.000 vistas. Las cuentas van sin transacción abierta. Si falla, lo intenta tres veces en
+  la noche, cada media hora, y queda anotado en `soc_aprendizajes_noche`.
+- **Se probó una red de dos lados con capas ocultas y no sumó nada**, con el examen de antes; sola perdía contra la forma de hoy. Tampoco sumó
   pasar la voz a números (`sentido.numeros`). La gente simulada no tiene gustos que se contagien entre productos; la de verdad quizá sí. Hay que
   repetir la comparación cuando haya unas semanas de uso real.
-- Lo que se dice cuenta solo para quien alcanzó a oírlo: irse antes no dice nada de ese tema. Entró después de esta medida.
-- Son personas inventadas: dicen que funciona, no cuánto va a mejorar. Por eso está apagada hasta que una prueba con 5 de cada 100 lo muestre.
+- Lo que se dice cuenta solo para quien alcanzó a oírlo: irse antes no dice nada de ese tema.
+- Son personas inventadas: dicen que funciona, no cuánto va a mejorar. Por eso está apagada hasta que una prueba con 5 de cada 100 lo muestre. Esa
+  prueba usa lo aprendido al empezar hasta el final, y cuenta solo a quien ya vio cinco videos: a los demás no les cambia el orden.
+
+**Lo que se dice y los estrenos se encienden juntos** (`soc_feed_temas_y_estrenos`, apagado de fábrica). Los estrenos son uno de cada diez puestos para
+el video nuevo que menos gente ha visto. Ensayo con 60 videos nuevos entre 400, y cada persona bajando 10:
+
+| Personas en el día | Nuevos que vio alguien | Cuántas personas vieron el que menos | «Le gusta», de 35 |
+| --- | --- | --- | --- |
+| 30 | 56 de 60; encendido, 60 | 0; encendido, 1 | 14,3; encendido, 14,1 |
+| 100 | 59 de 60; encendido, 60 | 0; encendido, 9 | 17,2; encendido, 16,7 |
+| 300 | 60 de 60; encendido, 60 | 1; encendido, 27 | 16,9; encendido, 16,3 |
+
+Si entran más videos nuevos que uno de cada diez puestos de la gente que abre, alguno se puede quedar sin verse.
+
+**Si lo aprendido gana la prueba, falta cómo dárselo a todos.** No está hecho:
+
+1. Un interruptor apagado, `soc_feed_aprendido_de_todos`, que lea `orden.pesos_para`: hoy la red solo ordena dentro de una prueba.
+2. `POST /admin/descubrir/aprendido/todos`, con motivo y aprobado por otra persona. Solo si la última prueba con lo aprendido terminó con alguna medida
+   mejor y ninguna peor (`PruebaOrden.resultado`); si no, 409 `APRENDIDO_SIN_GANAR`.
+3. `POST /admin/descubrir/aprendido/todos/fin`: lo apaga una sola persona, de inmediato.
+4. Decidir qué pasa si una noche pierde el examen. Propuesta: seguir con la última que ganó y volver al orden de siempre si pierde tres seguidas.
+5. Diseño, antes de programar: la tarjeta «Lo aprendido de todos» con tres estados más (ganó y se puede dar a todos, esperando la aprobación, encendido
+   para todos con su botón de apagar) y la confirmación.
 
 ## Qué no distingue
 

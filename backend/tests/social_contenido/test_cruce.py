@@ -107,3 +107,89 @@ def test_el_dinero_sale_en_la_moneda_de_la_rifa() -> None:
     voz: list[Palabra] = []
     salida = cruzar(voz, [(4, "VALOR $45.000")], mexicana)
     assert [(x.dice, x.es) for x in salida] == [("MXN 45.000", "MXN 90.000")]
+
+
+# ---- Otra cosa de más, otra marca, dinero --------------------------------------------------------------------------
+
+COMBO = DeLaRifa(("iPhone 13 Pro", "iPhone 17 Pro Max"), (3_200_000, 7_000_000), 20_000, None, None, LOTERIAS)
+MIXTO = DeLaRifa(("Moto Yamaha MT-03 2027", "Samsung Galaxy S24"), (32_000_000, 4_000_000), 80_000, None, None)
+CON_AUDIFONOS = DeLaRifa(("iPhone 13 Pro", "Audífonos inalámbricos"), (3_200_000,), 20_000, None, None, LOTERIAS)
+CON_PLATA = DeLaRifa(("iPhone 13 Pro", "Dos millones en efectivo"), (3_200_000,), 20_000, None, None, LOTERIAS)
+
+
+@pytest.mark.parametrize(
+    ("frase", "rifa", "que"),
+    [
+        ("Rifamos este Samsung Galaxy S24", RIFA, "marca"),
+        ("Gánate un Xiaomi Redmi Note 13", RIFA, "marca"),
+        ("El premio es un iPad", RIFA, "marca"),
+        ("Rifamos esta Yamaha NMAX", MOTO, "marca"),
+        ("Rifamos esta Honda", MOTO, "marca"),
+        ("Te puedes ganar un iPhone 13 y un iPhone 17 Pro Max", RIFA, "modelo"),
+        ("Un iPhone 13 y un iPhone 17 Pro Max", RIFA, "modelo"),
+        ("Un iPhone 17 Pro Max y un iPhone 13 Pro", RIFA, "modelo"),
+        ("Te llevas el iPhone 13 Pro de 128 gigas y el iPhone 17", RIFA, "modelo"),
+        ("Te ganas un iPhone 13 y dos millones de pesos en efectivo", RIFA, "dinero"),
+        ("Te llevas el iPhone 13 más quinientos mil pesos", RIFA, "dinero"),
+        ("Gana este iPhone 13 y dinero en efectivo", RIFA, "dinero"),
+        ("La boleta a cinco mil pesos", RIFA, "precio"),
+        ("A cinco mil pesos la boleta", RIFA, "precio"),
+        ("Boletas a 5 mil", RIFA, "precio"),
+        ("3 boletas a 5 mil cada una", RIFA, "precio"),
+        ("Jugamos con la de Bogotá", RIFA, "loteria"),
+        ("Juega con las tres últimas cifras de la de Bogotá", RIFA, "loteria"),
+        ("Jugamos el veintidós de marzo", RIFA, "fecha"),
+        ("Compra ya porque jugamos el 20 de marzo", RIFA, "fecha"),
+        ("Vale 5,2 millones", RIFA, "valor"),
+        ("Vale cinco coma dos millones", RIFA, "valor"),
+    ],
+)
+def test_lo_que_no_es_de_la_rifa_se_nota(frase, rifa, que) -> None:
+    assert _dice(frase, rifa) == [que]
+
+
+@pytest.mark.parametrize(
+    ("frase", "rifa"),
+    [
+        # Cuánto vale
+        ("Vale 3,2 millones", RIFA),
+        ("Vale 3.2 millones de pesos", RIFA),
+        ("Vale tres coma dos millones", RIFA),
+        ("Vale tres millones doscientos mil", RIFA),
+        ("Cinco boletas valen cien mil", RIFA),
+        ("Tres boletas a cincuenta mil", RIFA),
+        ("La boleta a veinte mil pesos", RIFA),
+        ("La boleta 4500 ganó la vez pasada", RIFA),
+        ("Quedan 500 boletas", RIFA),
+        # La fecha en que se compra no es la del sorteo
+        ("Compra hasta el 14 de marzo", RIFA),
+        ("El sorteo está cerca: compra hasta el 14 de marzo", RIFA),
+        ("Jugamos el 15 de marzo y vendemos hasta el 14 de marzo", RIFA),
+        # La rifa sí tiene varios premios
+        ("Rifamos un iPhone 13 y un iPhone 17 Pro Max", COMBO),
+        ("Te ganas un iPhone 17 Pro Max y el iPhone 13", COMBO),
+        ("Te llevas la Yamaha MT 03 y el Samsung Galaxy S24", MIXTO),
+        ("Rifamos este iPhone 13 y unos audífonos Samsung", CON_AUDIFONOS),
+        ("Te ganas un iPhone 13 y dos millones de pesos en efectivo", CON_PLATA),
+        # Nombrar otra cosa no es ofrecerla
+        ("Este iPhone toma mejores fotos que cualquier Samsung", RIFA),
+        ("Yo tenía un Samsung y lo cambié por este iPhone 13", RIFA),
+        ("Este no es un Samsung, es un iPhone 13", RIFA),
+        ("La diferencia entre el iPhone 13 y el iPhone 12 es la cámara", RIFA),
+        ("Este iPhone 13 trae cargador Samsung", RIFA),
+        ("Este celular Apple", RIFA),
+        ("Puedes pagar en efectivo o con tarjeta", RIFA),
+        ("El premio no se cambia por dinero en efectivo", RIFA),
+        ("Gánate este iPhone 13 y paga la boleta en efectivo", RIFA),
+        ("Jugamos con la de Medellín", RIFA),
+        ("Somos de Bogotá y jugamos con la de Medellín", RIFA),
+        ("Entregamos en la ciudad de Bogotá", RIFA),
+    ],
+)
+def test_lo_honesto_no_se_molesta(frase, rifa) -> None:
+    assert _dice(frase, rifa) == []
+
+
+def test_la_marca_tambien_puede_estar_en_la_descripcion() -> None:
+    rifa = DeLaRifa(("iPhone 13 Pro",), (), None, None, None, descripciones=("Trae un reloj Samsung de regalo",))
+    assert _dice("Te ganas un reloj Samsung", rifa) == [] and _dice("Te ganas un reloj Samsung") == ["marca"]
