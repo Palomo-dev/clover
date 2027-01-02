@@ -357,6 +357,9 @@ Resources:
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
             - { Name: CLOVER_PASARELA, Value: simulada }
+            # Los correos del banco son de verdad: la copia no los lee.
+            - { Name: CLOVER_BREB_BUZON, Value: "" }
+            - { Name: CLOVER_BREB_DIRECCION, Value: "" }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }
@@ -495,6 +498,9 @@ Resources:
             - { Name: CLOVER_URL_PUBLICA, Value: !Sub "https://${Dominio}" }
             - { Name: CLOVER_URL_API, Value: !Sub "https://api.${Dominio}" }
             - { Name: CLOVER_PASARELA, Value: simulada }
+            # Los correos del banco son de verdad: la copia no los lee.
+            - { Name: CLOVER_BREB_BUZON, Value: "" }
+            - { Name: CLOVER_BREB_DIRECCION, Value: "" }
             - { Name: CLOVER_URL_RIFADORES, Value: !Sub "https://rifadores.${Dominio}" }
             - { Name: CLOVER_URL_VERIFICADOR, Value: !Sub "https://${Dominio}/verificar" }
             - { Name: CLOVER_CORS_ORIGENES, Value: !Sub "https://${Dominio},https://rifadores.${Dominio}" }

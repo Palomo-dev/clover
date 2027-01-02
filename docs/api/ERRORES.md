@@ -39,13 +39,13 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `APELACION_NO_ENCONTRADA` | No encontramos esa apelación. | social_mensajes |  |
 | `APP_DESCONOCIDA` | La app debe ser «compradores» o «rifadores». | asistente |  |
 | `APROBACION_NO_ENCONTRADA` | No encontramos esa aprobación. | aprobaciones, rifas |  |
-| `APROBACION_PENDIENTE` | Ya hay un pedido pendiente sobre esto ({ya.codigo}). Resuélvelo o retíralo antes de pedir otro. | aprobaciones |  |
+| `APROBACION_PENDIENTE` | Ya hay un pedido pendiente sobre esto ({ya.codigo}). Resuélvelo o retíralo antes de pedir otro. | aprobaciones, breb |  |
 | `APROBO_LA_RIFA` | Quien aprobó esta rifa no puede armar su sorteo. Pídeselo a otra persona del equipo. | transparencia |  |
 | `ARCHIVOS_INVALIDOS` | Sube las fotos del documento antes de leerlas. | jugadores | en, pt |
 | `ARCHIVO_DEMASIADO_GRANDE` | El archivo pesa más de {texto} MB. Sube uno más liviano. | archivos | en, pt |
 | `ARCHIVO_EN_USO` | Este archivo ya hace parte de algo que enviaste a revisión o de una entrega y no se puede borrar. | archivos | en, pt |
 | `ARCHIVO_INVALIDO` | Sube el archivo antes de guardarlo. | archivos, identidad, rifadores, social_contenido, social_mensajes | en, pt |
-| `ARCHIVO_MUY_GRANDE` | El PDF de un boleto pesa menos de 5 MB. | transparencia |  |
+| `ARCHIVO_MUY_GRANDE` | El PDF de un boleto pesa menos de 5 MB. | breb, transparencia |  |
 | `ARCHIVO_NO_ENCONTRADO` | No encontramos ese archivo. | regalos |  |
 | `ARCHIVO_NO_ES_BOLETO` | Este archivo no es un boleto de Clover o le faltan los datos de verificación. | transparencia |  |
 | `ARCHIVO_REQUERIDO` | Sube la declaración firmada. | dinero_entrega, transparencia | en, pt |
@@ -71,14 +71,24 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `BANCO_NO_COINCIDE` | Ese no es el banco. | rifadores |  |
 | `BANCO_NO_CONFIGURADO` | Los desembolsos reales todavía no están disponibles. Falta integrar el banco. | dinero_entrega |  |
 | `BANCO_REQUERIDO` | Elige el banco. | rifadores | en, pt |
+| `BANCO_SIN_FORMATO` | Todavía no sabemos leer los avisos de {PENDIENTES.get(clave, 'ese banco')}.  | breb |  |
 | `BIOMETRIA_SIN_AUTORIZAR` | Autoriza comparar tu rostro con la cédula para seguir. También puedes hacerlo con una persona. | identidad |  |
 | `BLOQUEADO_EN_CORRECCION` |  | rifas |  |
 | `BLOQUEO_NO_ENCONTRADO` | Esa cuenta no tiene un bloqueo vigente. | soporte_control |  |
 | `BLOQUES_DEMASIADOS` | Pide como máximo {_miles(MAX_BLOQUES)} bloques: usa un tamaño de bloque mayor. | boletos |  |
 | `BOLETOS_INVALIDOS` | Elige boletos de una sola rifa. | dinero_entrega |  |
+| `BOLETO_GANADOR_FRENADO` | El boleto que ganó está frenado: su pago no aparece en el extracto del banco. Aclárenlo en Finanzas, en  | sorteos |  |
 | `BOLETO_NO_ENCONTRADO` | No encontramos ese boleto. | boletos, dinero_entrega, transparencia | en, pt |
 | `BOLETO_YA_EN_DEVOLUCION` | Ese boleto ya está en la devolución {dev.codigo}. | dinero_entrega |  |
 | `BOVEDA_NO_ABRE` | Falta en CLOVER_BOVEDA_CLAVES una clave que todavía se usa. | identidad, rifadores |  |
+| `BREB_CERRADA` | Ese pago ya se cerró. Si transferiste, te devolvemos tu plata. | breb | en, pt |
+| `BREB_EN_REVISION` | Tu transferencia llegó y la estamos revisando. Espera la respuesta. | breb | en, pt |
+| `BREB_MUCHAS_ESPERANDO` | Ya tienes varias transferencias esperando. Termina una o elige otra forma de pagar. | breb | en, pt |
+| `BREB_NO_DISPONIBLE` | Ahora no se puede pagar con llave Bre-B. Elige otra forma de pagar. | breb | en, pt |
+| `BREB_OCUPADA` | Ahora hay muchas personas pagando este valor con llave. Espera unos minutos o elige otra forma de pagar. | breb | en, pt |
+| `BREB_SIN_LISTO` | Todavía no se puede prender. {' '.join(falta)} | breb |  |
+| `BREB_SIN_TIEMPO` | Ya no alcanza el tiempo para transferir. Elige otra forma de pagar. | breb | en, pt |
+| `BREB_YA_TRANSFERISTE` | Nos dijiste que ya transferiste y estamos buscando tu plata. Espera un momento antes de pagar otra vez. | breb | en, pt |
 | `BUSQUEDA_CORTA` | Escribe al menos {minimo} letras. | social_contenido, social_mensajes |  |
 | `CAMBIO_CON_DOS_FIRMAS` | Esta rifa tiene autorización: el cambio de fecha lleva el acto y la firma de otra persona. | sorteos |  |
 | `CAMBIO_ENTRE_TANTO` | El valor cambió después de este pedido. Recházalo y pide uno nuevo sobre el valor vigente. | soporte_control |  |
@@ -96,6 +106,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CASO_EN_OTRO_PASO` |  | respaldo |  |
 | `CASO_NO_ENCONTRADO` | No encontramos ese caso. | asistente, respaldo, soporte_control |  |
 | `CASO_RESUELTO` | Este caso ya se resolvió. | asistente |  |
+| `CASO_YA_ABIERTO` | Ya hay un caso abierto: {t.caso}. | breb |  |
 | `CASO_YA_RESUELTO` | Este certificado ya se revisó. | rifadores, rifas |  |
 | `CATEGORIA_INCOMPLETA` | Para agregar una categoría escribe su nombre, su grupo (código) y el nombre del grupo. | soporte_control |  |
 | `CATEGORIA_INVALIDA` | Elige una categoría de la lista. | social_mensajes |  |
@@ -168,10 +179,14 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `CORRECCION_NO_ENCONTRADA` | Este sorteo no tiene una corrección esperando aprobación. | sorteos |  |
 | `CORRECCION_NO_PERMITIDA` | La rifa ya avanzó a la entrega del premio: su resultado no se corrige desde Sorteos. | sorteos |  |
 | `CORRECCION_PENDIENTE` | El resultado de esta rifa tiene una corrección esperando la segunda aprobación. Liquida después. | sorteos |  |
+| `CORREO_DESCONECTADO` | Ese correo ya está desconectado. | breb |  |
 | `CORREO_INVALIDO` | Escribe un correo válido, por ejemplo nombre@correo.com. | acceso | en, pt |
+| `CORREO_NO_ENCONTRADO` | No encontramos ese correo. | breb |  |
 | `CORREO_NO_ENVIADO` | No pudimos enviarte el código. Inténtalo de nuevo en un momento. | acceso | en, pt |
 | `CORREO_REBOTA` | Ese correo nos devuelve los mensajes. Revísalo o usa otro. | acceso | en, pt |
 | `CORREO_SIN_BLOQUEO` | Ese correo no está bloqueado. | avisos |  |
+| `CORREO_SIN_PROBAR` | Ese correo ya no espera aprobación. | breb |  |
+| `CORREO_YA_CONECTADO` | Ese correo ya está conectado para ese banco. | breb |  |
 | `CORTE_EN_EL_FUTURO` | El {comun.fecha_txt(fecha)} todavía no llega. Elige hoy o un día anterior. | dinero_entrega |  |
 | `CORTE_SIN_LEER` | Todavía no hemos leído ningún corte de la pasarela. | documentos |  |
 | `COTIZACION_CAMBIO` | La cotización cambió después de la primera aprobación. Revísala otra vez. | respaldo |  |
@@ -202,7 +217,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DATOS_DE_TARJETA` |  | asistente |  |
 | `DATOS_EVIDENCIA_LARGOS` | Los datos del documento son demasiado largos. | rifas |  |
 | `DATOS_INCOMPLETOS` | Completa tus datos: el boleto queda a tu nombre. Usa los datos de tu documento. | asistente, boletos | en, pt |
-| `DATOS_INVALIDOS` | Revisa {campo}: debe tener entre {minimo} y {maximo} caracteres. | acceso, archivos, boletos | en, pt |
+| `DATOS_INVALIDOS` | Revisa {campo}: debe tener entre {minimo} y {maximo} caracteres. | acceso, archivos, boletos, breb | en, pt |
 | `DATOS_JUGADOR_INCOMPLETOS` | Completa tu registro antes de confirmarlo. | jugadores | en, pt |
 | `DATOS_JUGADOR_POR_ACTUALIZAR` | Han pasado 12 meses desde que confirmaste tus datos. Revísalos para seguir comprando. | jugadores | en, pt |
 | `DATOS_NOMINATIVOS` | Tu nombre no se puede cambiar porque tus boletos están a tu nombre. Si hay un error, abre un  | acceso | en, pt |
@@ -262,6 +277,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `DEVOLUCION_RETENIDA` | La devolución está retenida. | dinero_entrega |  |
 | `DEVOLUCION_SIN_RIFA` | Esta devolución no dice de qué rifa es. | documentos |  |
 | `DIA_INVALIDO` | El día de juego va de 0 (lunes) a 6 (domingo). | soporte_control |  |
+| `DIA_SIN_COMPARAR` | Ese día todavía no termina. | breb |  |
 | `DIRECCION_INVALIDA` | Escribe la dirección completa, con ciudad. | dinero_entrega | en, pt |
 | `DISPOSITIVO_NO_ENCONTRADO` | No encontramos ese dispositivo en tu cuenta. | acceso | en, pt |
 | `DOCUMENTO_DISTINTO` | Tus boletos están a nombre de otro documento. Escríbenos para cambiarlo. | jugadores | en, pt |
@@ -311,6 +327,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `EXPLICACION_REQUERIDA` | Cuenta qué pasó con al menos 10 caracteres. | regalos |  |
 | `EXPLICA_EL_EQUIVALENTE` | Explica por qué propones otro premio. | respaldo |  |
 | `EXPORTACION_MUY_GRANDE` | Son {total} registros. Acota las fechas o los filtros para exportar como mucho {MAXIMO_EXPORTACION}. | auditoria, soporte_control, transparencia |  |
+| `EXTRACTO_INVALIDO` |  | breb |  |
 | `FACTURA_A_NOMBRE_DE_OTRO` |  | rifas |  |
 | `FALLA_REQUERIDA` | Marca al menos un tipo de falla. | asistente |  |
 | `FALTAN_FUENTES` | Falta capturar la fuente {' y la '.join(faltan)}. Hacen falta las dos para confirmar. | sorteos |  |
@@ -407,6 +424,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `LISTA_MOTIVOS_DESCONOCIDA` | No existe la lista de motivos «{lista}». | catalogo |  |
 | `LISTA_NO_SELLADA` | La lista de vendidos se sella al cierre de ventas. | transparencia |  |
 | `LISTA_PRIVADA` | Solo tú ves quién te sigue. Los demás ven la cifra. | social_contenido |  |
+| `LLAVE_INVALIDA` | Esa llave no parece completa. Escribe tu celular, tu correo, tu documento o tu llave con @. | breb | en, pt |
+| `LLAVE_REQUERIDA` | Escribe a qué llave tuya te devolvemos la plata. | breb | en, pt |
 | `LOTERIA_INCOMPLETA` | Para agregar una lotería escribe su nombre, el día y la hora de juego. | soporte_control |  |
 | `LOTERIA_NO_HABILITADA` | Esa lotería no está habilitada. | catalogo | en, pt |
 | `LOTE_NO_ENCONTRADO` | No encontramos ese lote. | transparencia |  |
@@ -419,7 +438,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `MAYOR_DE_EDAD_REQUERIDO` | Para encontrar gente en Clover confirma primero que eres mayor de edad. | social_contenido, social_mensajes |  |
 | `MEDIO_DE_PAGO_INVALIDO` | Elige un medio de pago: {_enumerar(nombres).replace(' y ', ' o ')}. | boletos | en, pt |
 | `MEDIO_PAGO_INVALIDO` | Elige un medio de pago de la lista. | rifas | en, pt |
-| `MEDIO_SIN_PASARELA` | Ese medio de pago no está disponible por ahora. Elige otro. | pagos | en, pt |
+| `MEDIO_SIN_PASARELA` | Ninguna de las pasarelas conectadas cobra por Bancolombia. | breb, pagos |  |
 | `MENOR_DE_EDAD` | Para jugar en Clover debes tener {minima} años o más. | asistente, jugadores | en, pt |
 | `MENSAJE_LARGO` | Escribe hasta {largo} caracteres. | asistente |  |
 | `MENSAJE_MUY_LARGO` | El mensaje puede tener hasta {maximo} caracteres. | social_mensajes |  |
@@ -504,6 +523,8 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `OPCION_INVALIDA` | Elige sortear de nuevo o devolver a los compradores. | dinero_entrega, social_contenido |  |
 | `OPERADOR_NO_DISPONIBLE` | El modo de operador «{self.modo}» todavía no está integrado. {self._razon} | operador |  |
 | `ORDEN_INVALIDO` | Manda todos los premios del combo, cada uno una vez. | rifas |  |
+| `ORDEN_NO_ENCONTRADA` | No encontramos esa orden. | dinero_entrega |  |
+| `ORDEN_YA_CERRADA` | Esta orden ya se cerró. | dinero_entrega |  |
 | `OTRO_PREMIO_NO_CUMPLE` | {p.nombre} tampoco cumple: {fallan[0]['regla']}. Devuélvelo también. | rifas |  |
 | `OTS_NO_DISPONIBLE` | Este boleto no tiene prueba .ots: solo existe cuando el lote se sella con OpenTimestamps. | transparencia |  |
 | `PAGO_CON_CONTRACARGO` | El banco ya reclamó ese pago en un contracargo: no se devuelve por los dos lados. | dinero_entrega |  |
@@ -511,7 +532,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PAGO_DE_OTRA_PASARELA` | Este pago se hace en la página de la pasarela. | pagos | en, pt |
 | `PAGO_EN_CURSO` | Ya hay un pago en curso para esta reserva. Espera su resultado. | boletos | en, pt |
 | `PAGO_NO_ABIERTO` | La pasarela no aceptó este pago. No te cobramos nada. Prueba con otro medio. | pagos |  |
-| `PAGO_NO_ENCONTRADO` | No encontramos el pago {ref}. | dinero_entrega, documentos, pagos |  |
+| `PAGO_NO_ENCONTRADO` | No encontramos ese pago. | breb, dinero_entrega, documentos, pagos | en, pt |
 | `PAGO_NO_POR_DEVOLVER` | Ese pago no está pendiente de devolución en Pagos. | dinero_entrega |  |
 | `PAGO_NO_PROGRAMADO` | Este pago no está por salir solo. | dinero_entrega |  |
 | `PAGO_PREVIO_NO_APLICA` | Esta rifa no paga nada por adelantado. Envíala a revisión. | rifas | en, pt |
@@ -521,6 +542,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PAGO_PREVIO_YA_HECHO` | Esta rifa ya está pagada. No tienes que pagar de nuevo. | rifas | en, pt |
 | `PAGO_SIN_CODIGO` | Ese pago ya no espera un código. | pagos | en, pt |
 | `PAGO_SIN_MANEJADOR` | No hay quien aplique pagos de tipo {pago.tipo}. | pagos |  |
+| `PAGO_YA_RESUELTO` | Ese pago ya se resolvió: no espera ninguna transferencia. | breb |  |
 | `PAIS_NO_DISPONIBLE` | Por ahora Clover no está disponible en ese país. | internacional | en, pt |
 | `PAIS_NO_ENCONTRADO` | No encontramos ese país. | documentos, internacional, soporte_control |  |
 | `PAIS_SIN_REGLAS` |  | soporte_control |  |
@@ -556,6 +578,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PERSONA_NO_ENCONTRADA` | No encontramos a esa persona en el equipo. | acceso, soporte_control |  |
 | `PESOS_NO_SUMAN_100` | Los seis pesos son números enteros y suman 100. | social_contenido |  |
 | `PESTANA_INVALIDA` | Elige una pestaña de la lista. | social_mensajes, soporte_control |  |
+| `PIDIO_DEVOLUCION` | Esta persona pidió que le devuelvan la plata. Pide la devolución. | breb |  |
 | `PILOTO_NO_CONFIGURADO` | Todavía no podemos enviar códigos. Inténtalo más tarde. | acceso | en, pt |
 | `PLAZO_APELACION_VENCIDO` | El plazo para apelar ({plazo} días) ya pasó. | social_mensajes |  |
 | `PLAZO_INVALIDO` | Elige una fecha dentro de los próximos 15 días. | regalos |  |
@@ -593,6 +616,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `PRUEBA_INVALIDA` | Puntos desconocidos: {', '.join(sorted(desconocidos))}. | transparencia |  |
 | `PRUEBA_REQUERIDA` | Sube una foto, un video o el comprobante. | regalos |  |
 | `PRUEBA_SIN_REVISAR` | No hay una prueba por revisar en este regalo. | regalos |  |
+| `QR_SIN_LEER` | No pudimos leer el QR. Sube la imagen que da el banco, completa. | breb |  |
 | `RANGO_DEMASIADO_GRANDE` | Pide como máximo {_miles(MAX_RANGO)} números por consulta. | boletos |  |
 | `RANGO_INCOMPLETO` | Indica desde y hasta para bajar de nivel. | boletos |  |
 | `RANGO_INVALIDO` | La fecha inicial va antes de la final. | dinero_entrega, documentos, soporte_control |  |
@@ -637,6 +661,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `REGRESO_YA_PEDIDO` | Ya pediste volver. | juego_responsable |  |
 | `RELOJ_DESFASADO` | El reloj del servidor va {round(desfase)} segundos corrido del faro público. | adaptadores |  |
 | `RELOJ_HACIA_ATRAS` | El reloj de ensayo solo se adelanta (o vuelve a cero). | catalogo |  |
+| `REPARTO_INVALIDO` | Ese medio no se reparte. | breb |  |
 | `REPORTE_INVALIDO` | Elige un reporte de la lista. | soporte_control |  |
 | `REPORTE_NO_ENCONTRADO` | No encontramos ese reporte. | social_mensajes |  |
 | `REPORTE_NO_SE_ENTIENDE` | El reporte de la pasarela trae un movimiento que no entendemos. No se guardó nada. | dinero_entrega |  |
@@ -735,9 +760,12 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `SIN_DESTINATARIOS` | No hay a quién devolverle dinero. | dinero_entrega |  |
 | `SIN_DESTINO_PARA_CODIGO` | Confirma tu correo o tu celular para recibir el código. | acceso, respaldo | en, pt |
 | `SIN_DESTINO_SEGUNDO_FACTOR` | Tu cuenta no tiene correo ni celular para el código. Pídele a quien administra el equipo que lo agregue. | acceso |  |
+| `SIN_DEVOLUCION` | Este pago no tiene nada por devolver. | breb | en, pt |
+| `SIN_DIFERENCIA` | Esa transferencia no tiene ninguna diferencia por aclarar. | breb |  |
 | `SIN_FRENO` | Este regalo no está frenando al rifador. | regalos |  |
 | `SIN_FUENTES_PARA_LEER` | Clover todavía no tiene permiso para leer las páginas de esta lotería. Escribe tú el resultado. | sorteos |  |
 | `SIN_LECTOR` | Clover todavía no sabe leer esa página. Pide primero que la agreguemos. | soporte_control |  |
+| `SIN_LLAVE` | Primero pon la llave de Clover. | breb |  |
 | `SIN_LOTERIA` | Esta rifa no juega con una lotería: su sorteo se reprograma en Sorteos con número aleatorio. | sorteos |  |
 | `SIN_MAS_CODIGOS` | Ya no podemos enviarte más códigos para este pago. Cierra y elige otra vez cómo pagar. | pagos | en, pt |
 | `SIN_MOVIMIENTOS` | No tienes ventas ni movimientos en esas fechas. | documentos |  |
@@ -805,6 +833,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TEXTO_IGUAL` | Ese mismo texto ya está cargado. | internacional |  |
 | `TEXTO_MUY_LARGO` | El texto no puede pasar de {maximo} caracteres. | core | en, pt |
 | `TEXTO_NO_ENCONTRADO` | No encontramos ese texto. | internacional | en, pt |
+| `TIEMPO_INVALIDO` | Escoge entre {minimo} y {maximo} minutos. | breb |  |
 | `TIPO_CUENTA_REQUERIDO` | Elige si es de ahorros o corriente. | rifadores | en, pt |
 | `TIPO_DE_VIDEO_INVALIDO` | Ese tipo de video no está en la lista. | social_contenido |  |
 | `TIPO_INVALIDO` | Ese tipo de devolución no se pide a mano. | dinero_entrega, soporte_control |  |
@@ -829,8 +858,10 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `TRAMITE_INVALIDO` |  | dinero_entrega |  |
 | `TRAMITE_NO_APLICA` | La escritura y el registro son solo para un premio que es vivienda. | dinero_entrega |  |
 | `TRAMITE_NO_DISPONIBLE` |  | dinero_entrega |  |
-| `TRANSFERENCIA_NO_ENCONTRADA` | No encontramos esa transferencia. | dinero_entrega |  |
+| `TRANSFERENCIA_NO_ENCONTRADA` | No encontramos esa transferencia. | breb, dinero_entrega |  |
 | `TRANSFERENCIA_NO_HECHA` | Todavía no te hemos transferido lo de esta rifa. | documentos |  |
+| `TRANSFERENCIA_NO_SOSPECHOSA` | Solo se descartan las sospechosas: las demás traen plata. | breb |  |
+| `TRANSFERENCIA_YA_RESUELTA` | Esta transferencia ya se resolvió. | breb |  |
 | `TRANSICION_NO_PERMITIDA` | No se puede pasar … de «…» a «…». | core | en, pt |
 | `TRANSMISION_NO_ENCONTRADA` | Este sorteo no tiene transmisión. | transparencia |  |
 | `TRANSMISION_NO_EN_VIVO` | La transmisión no está al aire. | transparencia |  |
@@ -843,6 +874,7 @@ traducido; los demás llegan en español (app/core/traducciones/errores.py).
 | `USUARIO_NO_ENCONTRADO` | No encontramos ese usuario. | asistente, juego_responsable, social_mensajes, soporte_control |  |
 | `VALOR_ASEGURADO_INVALIDO` | El valor asegurado debe ser mayor que $ 0. | rifas |  |
 | `VALOR_INVALIDO` | Escribe cuánto quieres gastar como máximo. | aprobaciones, juego_responsable, respaldo, soporte_control |  |
+| `VALOR_NO_ALCANZA` | Llegaron {comun.pesos(t.valor or 0)} y la compra vale {comun.pesos(cobro.precio)}: no se puede unir.  | breb |  |
 | `VALOR_NO_COINCIDE` | El giro es por {formato_pesos(falta)}. Revisa el valor del soporte. | dinero_entrega |  |
 | `VALOR_PREMIO_INVALIDO` | El valor del premio debe ser mayor que $ 0. | rifas | en, pt |
 | `VALOR_REQUERIDO` | Escribe el valor nuevo del parámetro. | aprobaciones, soporte_control |  |

@@ -73,6 +73,8 @@ CARRILES: dict[str, tuple[str, ...]] = {
     ),
     # Le hablan por red a la pasarela, al banco y al operador: un proveedor lento no frena los plazos ni los sorteos.
     "dinero": ("dinero_entrega.enviar_ordenes", "preguntar_pagos_pendientes", "dinero_entrega.leer_cortes"),
+    # El correo del banco confirma la compra de alguien que está mirando la pantalla. Lee por red: en su propio carril.
+    "banco": ("breb.leer_correos", "breb.vencer"),
     "operador": ("insistir_al_operador",),
     # Lee las páginas de las loterías y, si está claro, confirma el resultado.
     "resultados": ("leer_resultados",),
@@ -96,6 +98,7 @@ RAPIDOS = {
     "personas",
     "avisos",
     "correos",
+    "banco",
     "pulsos",
     "vivos",
 }  # cada CLOVER_TRABAJOS_INTERVALO_RAPIDO_SEGUNDOS

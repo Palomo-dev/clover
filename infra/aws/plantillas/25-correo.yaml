@@ -17,10 +17,19 @@ Parameters:
     Default: "no"
     AllowedValues: ["si", "no"]
     Description: Poner si cuando la API ya responda en internet. Ella confirma la suscripcion sola.
+  RecibirAvisosBanco:
+    Type: String
+    Default: "no"
+    AllowedValues: ["si", "no"]
+    Description: >-
+      si - recibe en pagos@avisos.(Dominio) los correos del banco, para la llave Bre-B. Necesita clover-base. La regla no
+      recibe nada hasta activarla (LEEME, Lo que falta para usarla de verdad).
 
 Conditions:
   ConZona: !Not [!Equals [!Ref ZonaRoute53, ""]]
   Conectar: !Equals [!Ref ConectarAvisos, "si"]
+  Recibir: !Equals [!Ref RecibirAvisosBanco, "si"]
+  RecibirConZona: !And [!Condition Recibir, !Condition ConZona]
 
 Resources:
   Conjunto:
@@ -92,7 +101,104 @@ Resources:
         - { Name: !Sub "correo.${Dominio}", Type: TXT, TTL: "300", ResourceRecords: ['"v=spf1 include:amazonses.com ~all"'] }
         - { Name: !Sub "_dmarc.${Dominio}", Type: TXT, TTL: "300", ResourceRecords: ['"v=DMARC1; p=quarantine; adkim=r; aspf=r"'] }
 
+  # ---- Correos del banco (llave Bre-B) -------------------------------------------------------------------------
+  # Aparte de los archivos de Clover: traen nombres y valores, y a los 30 dias se borran de verdad, sin versiones.
+  AvisosBanco:
+    Type: AWS::S3::Bucket
+    Condition: Recibir
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "clover-avisos-banco-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: a-los-30-dias
+            Status: Enabled
+            ExpirationInDays: 30
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 2 }
+  AvisosBancoPolitica:
+    Type: AWS::S3::BucketPolicy
+    Condition: Recibir
+    Properties:
+      Bucket: !Ref AvisosBanco
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SoloCifrado
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt AvisosBanco.Arn, !Sub "${AvisosBanco.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+          - Sid: SoloEstaReglaDeja
+            Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: s3:PutObject
+            Resource: !Sub "${AvisosBanco.Arn}/entrada/*"
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref AWS::AccountId
+                "aws:SourceArn": !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/clover-recibir:receipt-rule/avisos-banco"
+          - Sid: CloverLosVe
+            Effect: Allow
+            Principal: { AWS: !ImportValue clover-rol-tarea-api }
+            Action: s3:ListBucket
+            Resource: !GetAtt AvisosBanco.Arn
+          - Sid: CloverLosLeeYLosPasa
+            Effect: Allow
+            Principal: { AWS: !ImportValue clover-rol-tarea-api }
+            Action: [s3:GetObject, s3:DeleteObject]
+            Resource: !Sub "${AvisosBanco.Arn}/entrada/*"
+          - Sid: CloverLosGuardaRevisados
+            Effect: Allow
+            Principal: { AWS: !ImportValue clover-rol-tarea-api }
+            Action: s3:PutObject
+            Resource: !Sub "${AvisosBanco.Arn}/revisados/*"
+  ReglasRecibir:
+    Type: AWS::SES::ReceiptRuleSet
+    Condition: Recibir
+    Properties: { RuleSetName: clover-recibir }
+  ReglaAvisosBanco:
+    Type: AWS::SES::ReceiptRule
+    Condition: Recibir
+    DependsOn: AvisosBancoPolitica
+    Properties:
+      RuleSetName: !Ref ReglasRecibir
+      Rule:
+        Name: avisos-banco
+        Enabled: true
+        ScanEnabled: true
+        TlsPolicy: Require
+        Recipients: [!Sub "pagos@avisos.${Dominio}"]
+        Actions:
+          - S3Action: { BucketName: !Ref AvisosBanco, ObjectKeyPrefix: entrada/ }
+  RegistroRecibir:
+    Type: AWS::Route53::RecordSet
+    Condition: RecibirConZona
+    Properties:
+      HostedZoneId: !Ref ZonaRoute53
+      Name: !Sub "avisos.${Dominio}"
+      Type: MX
+      TTL: "300"
+      ResourceRecords: [!Sub "10 inbound-smtp.${AWS::Region}.amazonaws.com"]
+
 Outputs:
+  AvisosBancoNombre:
+    Condition: Recibir
+    Value: !Ref AvisosBanco
+    Export: { Name: clover-avisos-banco }
+  RegistroMxAvisosBanco:
+    Condition: Recibir
+    Value: !Sub "avisos.${Dominio} MX 10 inbound-smtp.${AWS::Region}.amazonaws.com"
   TemaRebotes: { Value: !Ref Rebotes, Export: { Name: clover-correo-rebotes } }
   RegistroCname1: { Value: !Sub "${Identidad.DkimDNSTokenName1} CNAME ${Identidad.DkimDNSTokenValue1}" }
   RegistroCname2: { Value: !Sub "${Identidad.DkimDNSTokenName2} CNAME ${Identidad.DkimDNSTokenValue2}" }

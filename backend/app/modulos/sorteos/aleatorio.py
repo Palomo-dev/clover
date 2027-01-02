@@ -81,6 +81,7 @@ def confirmar(
             detalles={"estado": rifa.estado, "intento": intento},
         )
     boleto = boleto_vigente(db, rifa.id, numero_ganador)
+    servicio.exigir_sin_freno(boleto)
     MAQUINA_SORTEO.validar(sorteo.estado, EstadoSorteo.CONFIRMADO)
     sorteo.estado = EstadoSorteo.CONFIRMADO
     sorteo.confirmado_en = reloj.ahora()

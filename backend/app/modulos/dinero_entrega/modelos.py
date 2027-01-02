@@ -761,6 +761,7 @@ class TipoOrden(StrEnum):
 
 class EstadoOrden(StrEnum):
     POR_ENVIAR = "por_enviar"  # guardada; no se sabe si el proveedor la recibió
+    POR_TRANSFERIR = "por_transferir"  # la hace una persona desde el banco (llave Bre-B): no sale a ningún proveedor
     ENVIADA = "enviada"  # el proveedor la aceptó; falta su aviso
     CONFIRMADA = "confirmada"
     FALLIDA = "fallida"
@@ -772,6 +773,7 @@ MAQUINA_ORDEN = MaquinaEstados[EstadoOrden](
     {
         # El aviso del proveedor puede llegar antes de que alcancemos a anotar que la recibió.
         _O.POR_ENVIAR: [_O.ENVIADA, _O.CONFIRMADA, _O.FALLIDA],
+        _O.POR_TRANSFERIR: [_O.CONFIRMADA, _O.FALLIDA],
         _O.ENVIADA: [_O.CONFIRMADA, _O.FALLIDA],
         _O.CONFIRMADA: [],
         _O.FALLIDA: [],
@@ -787,7 +789,7 @@ class OrdenDinero(Base):
         check_enum("tipo", TipoOrden),
         check_enum("estado", EstadoOrden),
         CheckConstraint("valor > 0", name="valor_positivo"),
-        CheckConstraint("(desembolso_id IS NULL) <> (destinatario_id IS NULL)", name="un_destino"),
+        CheckConstraint("num_nonnulls(desembolso_id, destinatario_id, transferencia_id) = 1", name="un_destino"),
         Index("ix_de_ordenes_por_enviar", "creada_en", postgresql_where=text("estado = 'por_enviar'")),
     )
 
@@ -800,7 +802,9 @@ class OrdenDinero(Base):
     destinatario_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("de_devoluciones_destinatarios.id"), index=True
     )
-    estado: Mapped[str] = mapped_column(String(12), nullable=False, default=EstadoOrden.POR_ENVIAR)
+    # Plata que entró por la llave Bre-B y no es de ningún pago de Clover.
+    transferencia_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("breb_transferencias.id"), index=True)
+    estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoOrden.POR_ENVIAR)
     intentos: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
     proximo_intento_en: Mapped[datetime | None]
     ultimo_error: Mapped[str | None] = mapped_column(String(80))

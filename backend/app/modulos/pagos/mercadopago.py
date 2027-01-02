@@ -78,6 +78,7 @@ _MOTIVO = {
 }
 _TARJETAS = {"credit_card", "debit_card", "prepaid_card"}
 _DOCUMENTOS = {"cc": "CC", "ce": "CE"}
+_TOPES_BANCOLOMBIA = (1_000, 30_000_000)  # los del botón, en su documentación
 _NO_ACEPTO = {400, 401, 403, 404, 422}  # cualquier otro error deja en duda si lo hizo
 _ES_DE_PRUEBA: Memoria[bool] = Memoria(4)  # huella de la llave → si es de un usuario de prueba
 _MEDIOS: Memoria[list[dict[str, Any]]] = Memoria(4, segundos=3600)
@@ -113,7 +114,7 @@ def _es_del_medio(medio: dict[str, Any], primeros: str) -> bool:
 class PasarelaMercadoPago:
     nombre = "mercadopago"
     real = True
-    medios = frozenset({"tarjeta", "pse"})
+    medios = frozenset({"tarjeta", "pse", "bancolombia"})
 
     def __init__(self, transporte: Transporte | None = None) -> None:
         self._transporte = transporte or transporte_urllib
@@ -161,6 +162,8 @@ class PasarelaMercadoPago:
 
     def crear_cobro(self, cobro: Cobro) -> CobroAbierto:
         """Su página (Checkout Pro), solo con el medio que la persona eligió."""
+        if cobro.medio == "bancolombia":  # su documentación solo lo muestra pagando desde las pantallas de Clover
+            raise OrdenRechazada("Mercado Pago cobra con Bancolombia solo desde las pantallas de Clover.")
         otros = ["ticket", "bank_transfer"] if cobro.medio == "tarjeta" else ["ticket", "credit_card", "debit_card"]
         articulo = {"title": cobro.descripcion, "quantity": 1, "unit_price": cobro.monto, "currency_id": cobro.moneda}
         cuerpo: dict[str, Any] = {
@@ -189,6 +192,8 @@ class PasarelaMercadoPago:
         self._comprobar()
         if not pagador.correo or (medio == "pse" and not self._alcanza_para_pse(pagador)):
             return None
+        if medio == "bancolombia" and not obtener_settings().url_api.startswith("https://"):
+            return None  # a donde vuelve la persona desde el banco
         tarjeta = medio == "tarjeta"
         return Formulario(
             terminos_url=TERMINOS,
@@ -227,6 +232,8 @@ class PasarelaMercadoPago:
             self._comprobar()
             if cobro.medio == "tarjeta":
                 cuerpo |= self._con_tarjeta(cobro, datos)
+            elif cobro.medio == "bancolombia":
+                cuerpo |= self._con_bancolombia(cobro)
             else:
                 self._con_pse(cuerpo, cobro, datos, pagador)
         except OrdenRechazada:
@@ -290,14 +297,29 @@ class PasarelaMercadoPago:
                 "federal_unit": d.departamento,
             },
         }
-        avisos = f"{obtener_settings().url_api.rstrip('/')}/pasarela/notificaciones"
         cuerpo |= {
             "payment_method_id": "pse",
             "transaction_details": {"financial_institution": datos.banco},
             "additional_info": {"ip_address": ip},
             "callback_url": cobro.volver_a,
-            # Esta manda sobre la que se pone en su panel. `source_news`: que avise firmado, y no a la manera vieja.
-            "notification_url": f"{avisos}?source_news=webhooks",
+            "notification_url": self._avisos(),
+        }
+
+    @staticmethod
+    def _avisos() -> str:
+        """Manda sobre la que se pone en su panel. `source_news`: que avise firmado, y no a la manera vieja."""
+        return f"{obtener_settings().url_api.rstrip('/')}/pasarela/notificaciones?source_news=webhooks"
+
+    def _con_bancolombia(self, cobro: Cobro) -> dict[str, Any]:
+        """La persona aprueba en la página de Bancolombia y vuelve, como con PSE. El pago les vence a los 12 minutos."""
+        minimo, maximo = _TOPES_BANCOLOMBIA
+        if not cobro.volver_a or not minimo <= cobro.monto <= maximo:
+            raise OrdenRechazada("Mercado Pago no recibe ese valor con Bancolombia.")
+        return {
+            "payment_method_id": "boton_bancolombia",
+            "point_of_interaction": {"type": "CHECKOUT"},
+            "callback_url": cobro.volver_a,
+            "notification_url": self._avisos(),
         }
 
     def _medios(self) -> list[dict[str, Any]]:
@@ -327,7 +349,8 @@ class PasarelaMercadoPago:
         resultado = _RESULTADO.get(estado, "pendiente")
         if resultado == "aprobado" and obtener_settings().es_produccion and p.get("live_mode") is not True:
             raise ValueError("Mercado Pago no dice que ese pago sea de verdad.")
-        banco = (p.get("transaction_details") or {}).get("external_resource_url")
+        de_bancolombia = ((p.get("payment_method") or {}).get("data") or {}).get("external_resource_url")
+        banco = (p.get("transaction_details") or {}).get("external_resource_url") or de_bancolombia
         return EstadoCobro(
             resultado,
             _leer_monto(p.get("transaction_amount")),

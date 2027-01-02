@@ -3,7 +3,7 @@
 Generado por `backend/scripts/exportar_contrato.py`. El OpenAPI completo de lo implementado está en
 [openapi.json](openapi.json); con la API corriendo también en `http://127.0.0.1:8000/docs`.
 
-**692 de 692 endpoints del alcance están listos.** «listo» = existe en la API y lo
+**717 de 717 endpoints del alcance están listos.** «listo» = existe en la API y lo
 cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no existe.
 
 | Pantalla | Método | Ruta | Qué hace | Estado |
@@ -594,6 +594,31 @@ cubren pruebas; «pendiente» = está en el plan con esa ruta y todavía no exis
 | Respaldos | `POST` | `/admin/respaldos/{codigo}/tope/rechazo` | No publicar por encima del tope | listo |
 | Respaldos | `POST` | `/admin/respaldos/{codigo}/poliza` | Aceptar o rechazar la póliza de una aseguradora | listo |
 | Respaldos | `POST` | `/admin/respaldos/{codigo}/anulacion` | Pedir anular el respaldo: la rifa se cancela y se devuelve | listo |
+| C5 | `GET` | `/pagos/{referencia}/transferencia` | Cómo va la transferencia a la llave de Clover | listo |
+| C5 | `POST` | `/pagos/{referencia}/transferencia/aviso` | «Ya transferí»: se guardan los números un rato más | listo |
+| C5 | `POST` | `/pagos/{referencia}/transferencia/devolucion` | Pedir la devolución, o decir a qué llave se hace | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/resumen` | Conteos de las pestañas y lo de hoy | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/transferencias/buscar` | Lo que llegó, por pestaña | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/transferencias/{transferencia_id}` | Una transferencia: revisiones, pago y candidatos | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/transferencias/{transferencia_id}/unir` | Pedir unirla a un pago | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/transferencias/{transferencia_id}/devolver` | Pedir devolverla | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/transferencias/{transferencia_id}/descartar` | Descartar una sospechosa | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/transferencias/{transferencia_id}/caso` | Abrir un caso | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/transferencias/{transferencia_id}/encontrada` | «Ya la encontré»: aclarar una diferencia | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/por-aprobar` | Lo que espera el sí de otra persona | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/por-transferir` | Devoluciones que se hacen desde el banco | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/extracto` | La comparación, día por día | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/extracto/{dia}` | La comparación de un día | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/extracto` | Subir el extracto del banco (CSV o Excel) | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/correos` | Los correos conectados, y cuántos avisos llegaron hoy | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/correos` | Conectar un correo | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/correos/{correo_id}` | Un correo: la regla, el código de Gmail y la prueba | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/correos/{correo_id}/aprobacion` | Pedir que otra persona lo apruebe | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/correos/{correo_id}/desconectar` | Desconectar un correo, con motivo | listo |
+| Finanzas | `GET` | `/admin/finanzas/breb/ajustes` | Quién cobra cada medio, la llave y los tiempos | listo |
+| Finanzas | `PUT` | `/admin/finanzas/breb/ajustes` | Guardar los cambios. Valen para los pagos nuevos | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/llave/qr` | Leer la imagen del QR que da el banco | listo |
+| Finanzas | `POST` | `/admin/finanzas/breb/llave` | Pedir el cambio de la llave de destino | listo |
 | Prueba del regalo | `GET` | `/regalos/{codigo}/prueba` | Cómo se eligió un regalo, explicado paso a paso | listo |
 | Prueba del regalo | `GET` | `/regalos/{codigo}/lista.json` | La lista sellada: su SHA-256 es la huella publicada | listo |
 | Regalos (comprador) | `GET` | `/regalos` | Los regalos de las rifas donde tengo boleto | listo |

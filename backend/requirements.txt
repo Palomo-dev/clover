@@ -13,6 +13,8 @@ opentimestamps>=0.5,<0.6
 # Comprueba la firma del faro público del número al azar propio. Solo la usa CLOVER_TRN_GENERADOR=propio
 py_ecc>=8.0,<9
 python-multipart>=0.0.9
+# Comprueba la firma del banco en sus correos (app/modulos/breb/lector.py)
+dkimpy>=1.1,<2
 # Bóveda de las cuentas bancarias (core/cifrado.py)
 pycryptodomex>=3.20,<4
 # Documentos con la marca (app/documentos): PDF y Excel

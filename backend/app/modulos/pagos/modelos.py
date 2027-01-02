@@ -9,7 +9,18 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Identity, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Identity,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,6 +39,8 @@ class MedioPago(StrEnum):
     TARJETA = "tarjeta"
     NEQUI = "nequi"
     DAVIPLATA = "daviplata"
+    BRE_B = "bre_b"  # transferencia a la llave de Clover: la confirma el correo del banco (módulo `breb`)
+    BANCOLOMBIA = "bancolombia"  # se aprueba en la página del banco
 
 
 class EstadoPago(StrEnum):
@@ -61,6 +74,7 @@ class Pago(Base):
         check_enum("medio", MedioPago),
         check_enum("estado", EstadoPago),
         CheckConstraint("monto > 0", name="monto_positivo"),
+        CheckConstraint("aporte = 0 OR (medio = 'bre_b' AND aporte BETWEEN 1 AND 99)", name="aporte_valido"),
         Index("ix_pagos_reserva", "reserva_id"),
         Index("ix_pagos_rifa", "rifa_id"),
         # Cada pasarela numera a su manera: la misma referencia puede existir en dos.
@@ -71,7 +85,9 @@ class Pago(Base):
     referencia: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)  # PG-XXXXXXXXXX
     tipo: Mapped[str] = mapped_column(String(24), nullable=False)
     estado: Mapped[str] = mapped_column(String(16), nullable=False, default=EstadoPago.PENDIENTE)
-    monto: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    monto: Mapped[int] = mapped_column(BigInteger, nullable=False)  # lo que paga la persona
+    # Lo que pone Clover para completar el precio: con llave Bre-B se cobran de 1 a 99 pesos menos.
+    aporte: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
     medio: Mapped[str] = mapped_column(String(16), nullable=False)
     pagador_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuarios.id"), nullable=False)
     rifa_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rifas.id"))

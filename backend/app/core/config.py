@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     banco_secreto: str = ""
     # Secreto de la aplicación: firma las huellas de los códigos de un solo uso.
     secreto_app: str = SECRETO_APP_DE_EJEMPLO
+    # Llave Bre-B (app/modulos/breb): de dónde se leen los correos del banco y a qué dirección se reenvían. El buzón es
+    # «carpeta:/ruta» o «s3:balde/prefijo»; vacío, no se lee nada y ese medio no se puede prender.
+    breb_buzon: str = ""
+    breb_direccion: str = ""
     # Bóveda de las cuentas bancarias (rifadores/boveda.py): «base64[,base64]», 32 bytes al azar cada una. Puede llevar
     # nombre: «id:base64». La primera cifra y todas abren: así se rota. Si se pierde, los números no se recuperan.
     boveda_claves: SecretStr = SecretStr(CLAVE_BOVEDA_DE_EJEMPLO)

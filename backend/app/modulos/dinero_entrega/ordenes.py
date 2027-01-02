@@ -2,6 +2,8 @@
 
     ordenar_transferencia(db, d, cuenta) -> str     deja la orden guardada; devuelve su referencia
     ordenar_devolucion(db, dest) -> str             igual, para un destinatario
+    devolver_transferencia(db, id, valor) -> str    igual, para plata que llegó a la llave Bre-B sin ser de un pago
+    cerrar_por_transferir(db, referencia, bien, motivo)   la persona que la hizo en el banco dice cómo terminó
     resultado(db, referencia, bien)                 el proveedor confirmó cómo terminó
     enviar(db) -> int                               trabajo: manda las que falten
     preguntar(db) -> int                            trabajo: averigua cómo terminaron las que nadie avisó
@@ -9,6 +11,9 @@
 La orden se guarda en la misma transacción que la aprobación y sale DESPUÉS, desde un trabajo. Si algo se corta en
 cualquier punto, se repite con la MISMA referencia y el proveedor no paga dos veces. Una referencia nueva solo nace
 cuando el proveedor confirmó que la anterior falló y una persona vuelve a pedir el pago: no saber no es fallar.
+
+Lo que se pagó con la llave Bre-B no lo puede devolver ninguna pasarela: su orden nace «por transferir» y no sale de
+aquí. La hace una persona desde el banco, y quien registre ese pago la cierra con `cerrar_por_transferir`.
 """
 
 import uuid
@@ -21,7 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import reloj
-from app.core.errores import Conflicto, ErrorClover
+from app.core.errores import Conflicto, ErrorClover, NoEncontrado
 from app.core.externos import Aviso, OrdenRechazada
 from app.modulos.auditoria import servicio as auditoria
 from app.modulos.dinero_entrega.comun import iso
@@ -60,12 +65,22 @@ def ordenar_transferencia(db: Session, d: Desembolso, cuenta: CuentaBancaria) ->
 def ordenar_devolucion(db: Session, dest: DestinatarioDevolucion) -> str:
     previas = select(func.count()).select_from(OrdenDinero).where(OrdenDinero.destinatario_id == dest.id)
     referencia = f"DV-{dest.id.hex[:16].upper()}-{(db.scalar(previas) or 0) + 1}"
-    _crear(db, TipoOrden.DEVOLUCION, referencia, dest.valor, destinatario_id=dest.id)
+    pago = db.get(Pago, dest.pago_id) if dest.pago_id else None
+    a_mano = pago is not None and pago.pasarela in pasarela.DIRECTAS
+    _crear(db, TipoOrden.DEVOLUCION, referencia, dest.valor, a_mano, destinatario_id=dest.id)
     return referencia
 
 
-def _crear(db: Session, tipo: TipoOrden, referencia: str, valor: int, **de: Any) -> None:
-    db.add(OrdenDinero(tipo=tipo, referencia=referencia, valor=valor, creada_en=reloj.ahora(), **de))
+def devolver_transferencia(db: Session, transferencia_id: uuid.UUID, valor: int) -> str:
+    previas = select(func.count()).select_from(OrdenDinero).where(OrdenDinero.transferencia_id == transferencia_id)
+    referencia = f"DB-{transferencia_id.hex[:16].upper()}-{(db.scalar(previas) or 0) + 1}"
+    _crear(db, TipoOrden.DEVOLUCION, referencia, valor, True, transferencia_id=transferencia_id)
+    return referencia
+
+
+def _crear(db: Session, tipo: TipoOrden, referencia: str, valor: int, a_mano: bool = False, **de: Any) -> None:
+    estado = EstadoOrden.POR_TRANSFERIR if a_mano else EstadoOrden.POR_ENVIAR
+    db.add(OrdenDinero(tipo=tipo, referencia=referencia, valor=valor, estado=estado, creada_en=reloj.ahora(), **de))
     db.flush()
 
 
@@ -289,6 +304,26 @@ def _preguntar_devoluciones(db: Session, ahora: datetime) -> int:
 # ---- Cómo terminó -----------------------------------------------------------------------------------------------
 
 
+def cerrar_por_transferir(db: Session, referencia: str, bien: bool, motivo: str | None = None) -> None:
+    """La transferencia que hizo una persona desde el banco salió, o no se pudo hacer. Único camino para cerrar una
+    orden «por transferir». No hace commit: quien la llama guarda en la misma transacción su comprobante."""
+    from app.core import proveedores
+    from app.modulos.dinero_entrega import devoluciones
+
+    # Solo se mira: los candados los toma `aplicar_aviso` en su orden, y repetir el aviso no hace nada.
+    orden = db.scalar(select(OrdenDinero).where(OrdenDinero.referencia == referencia))
+    if orden is None:
+        raise NoEncontrado("No encontramos esa orden.", "ORDEN_NO_ENCONTRADA")
+    if orden.estado != EstadoOrden.POR_TRANSFERIR:
+        raise Conflicto("ORDEN_YA_CERRADA", "Esta orden ya se cerró.", detalles={"estado": orden.estado})
+    if orden.transferencia_id is None:
+        aviso = {"referencia": referencia, "resultado": "hecha" if bien else "fallida", "motivo": motivo}
+        devoluciones.aplicar_aviso(db, aviso)
+        return
+    proveedores.obtener("transferencias").devuelta(db, orden.transferencia_id, bien)
+    resultado(db, referencia, bien)
+
+
 def resultado(db: Session, referencia: str | None, bien: bool) -> None:
     orden = db.scalar(
         select(OrdenDinero)
@@ -296,7 +331,7 @@ def resultado(db: Session, referencia: str | None, bien: bool) -> None:
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if orden is not None and orden.estado in (EstadoOrden.POR_ENVIAR, EstadoOrden.ENVIADA):
+    if orden is not None and orden.estado not in (EstadoOrden.CONFIRMADA, EstadoOrden.FALLIDA):
         _cambiar(db, orden, EstadoOrden.CONFIRMADA if bien else EstadoOrden.FALLIDA)
 
 

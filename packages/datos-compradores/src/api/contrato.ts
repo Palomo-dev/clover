@@ -3,7 +3,7 @@
  * `npm run contrato` (herramientas/generar-contrato.mjs). Para cambiarlo, regenera el contrato del backend.
  *
  * Clover API 0.1.0 · OpenAPI 3.1.0
- * 599 esquemas · 750 operaciones (691 «listo») · 0 rutas pendientes
+ * 612 esquemas · 775 operaciones (716 «listo») · 0 rutas pendientes
  */
 
 // ---- Esquemas (components.schemas) ----
@@ -168,6 +168,16 @@ export interface Ajustes {
   no_leida?: boolean | null;
   /** Solo grupos: que salga en mi perfil, si muestro mis grupos. */
   en_perfil?: boolean | null;
+}
+
+/** Solo lo que cambia. */
+export interface AjustesPagos {
+  /** Por medio, cuántos de cada 100 a cada pasarela. `null` en un medio: vuelve a la configuración. */
+  reparto?: (Record<string, Record<string, number> | null>) | null;
+  llave_activa?: boolean | null;
+  bancolombia_activo?: boolean | null;
+  espera_minutos?: number | null;
+  gracia_minutos?: number | null;
 }
 
 export type Ancho = 320 | 800 | 1600;
@@ -378,6 +388,20 @@ export interface BloqueoCuenta {
   caso?: string | null;
 }
 
+export interface Body_leer_qr_admin_finanzas_breb_llave_qr_post {
+  /** JPG o PNG. */
+  archivo: string;
+}
+
+export interface Body_subir_extracto_admin_finanzas_breb_extracto_post {
+  /** Como lo entrega el banco. No se guarda. */
+  archivo: string;
+  /** Primer día que trae. Fecha ISO (AAAA-MM-DD). */
+  desde: string;
+  /** Último día completo que trae. Fecha ISO (AAAA-MM-DD). */
+  hasta: string;
+}
+
 export interface BoletoCompacto {
   id: string;
   numero: number;
@@ -436,6 +460,16 @@ export interface BusquedaSalida {
   parecidas: Parecidas | null;
   tu_lugar: LugarPersonaSalida;
   oculto: OcultoSalida | null;
+}
+
+export interface BusquedaTransferencias {
+  pestana?: 'recibidas' | 'por_identificar' | 'valor_distinto' | 'sospechosas';
+  /** Valor, nombre, comprobante o referencia del pago. */
+  texto?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  desde?: string | null;
+  /** Fecha ISO (AAAA-MM-DD). */
+  hasta?: string | null;
 }
 
 export interface Cambio {
@@ -1153,6 +1187,18 @@ export interface CorreccionResumen {
 
 export interface CorreoBloqueado {
   correo: string;
+}
+
+export interface CorreoNuevo {
+  correo: string;
+  proveedor: 'gmail' | 'outlook';
+  /** De quién es ese correo. */
+  dueno?: string | null;
+  /** `clave` de uno de `bancos`. */
+  banco: string;
+  destino_tipo: 'llave' | 'cuenta';
+  /** La llave, o los últimos 4 números de la cuenta. */
+  destino: string;
 }
 
 export interface CorreoPedido {
@@ -1956,6 +2002,14 @@ export interface DetalleReserva {
   pago: PagoResumido | null;
   /** Fecha y hora ISO 8601. */
   creada_en?: string | null;
+}
+
+export interface DevolucionTransferencia {
+  estado: 'falta_llave' | 'en_tramite' | 'devuelta';
+  valor: number;
+  valor_texto: string;
+  /** Tapada, como «300•••567»: a cuál se le devuelve. */
+  llave?: string | null;
 }
 
 /** A4 · «Devolver un premio»: el rifador corrige solo esos. Motivos de la lista `devolver_rifa`. */
@@ -2992,9 +3046,26 @@ export interface Llamada {
   nota?: string | null;
 }
 
+export interface LlaveDeLaPersona {
+  /** A qué llave suya se le devuelve: celular, correo, documento o la que empieza por @. */
+  llave?: string | null;
+}
+
 export interface LlaveNavegador {
   /** `applicationServerKey` para `pushManager.subscribe`. null: las webs no reciben notificaciones. */
   llave: string | null;
+}
+
+export interface LlaveNueva {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  llave: string;
+  titular: string;
+  banco: string;
+  /** Últimos 4 de la cuenta, si el banco avisa con ella. */
+  cuenta_final?: string | null;
+  /** Lo que trae el QR del banco, tal cual. */
+  qr?: string | null;
 }
 
 /** Dónde se vende la rifa. Queda fijo al publicar. */
@@ -3149,6 +3220,11 @@ export interface MotivoAprobacion {
   detalle: string;
 }
 
+export interface MotivoDePago {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+}
+
 export interface MotivoLibre {
   /** Por qué, con al menos 10 caracteres. */
   motivo: string;
@@ -3209,6 +3285,10 @@ export interface Nota {
 
 export interface NotaDeControl {
   nota: string;
+}
+
+export interface NotaDelCaso {
+  nota?: string | null;
 }
 
 export interface NotaRevision {
@@ -3601,9 +3681,11 @@ export interface PagoIniciado {
   moneda?: string;
   estado: string;
   medio: string;
-  /** Vacía si se pagó con `cobro`: se espera el resultado. */
+  /** Vacía si se pagó con `cobro` (se espera el resultado) o con la llave Bre-B (ver `transferencia`) */
   url_pasarela: string;
   resumen: ResumenCompra;
+  /** Solo con `medio: bre_b`. */
+  transferencia?: Transferencia | null;
 }
 
 export interface PagoPanel {
@@ -4769,8 +4851,10 @@ export interface ResultadoCompra {
   aviso_numeros?: string | null;
   referencia_intento?: string | null;
   referencia_texto?: string | null;
-  /** PSE: la página del banco donde se aprueba el pago. */
+  /** PSE y Bancolombia: la página del banco donde se aprueba el pago. */
   url_banco?: string | null;
+  /** Si se está pagando con la llave Bre-B. */
+  transferencia?: Transferencia | null;
   /** Daviplata: falta el código del mensaje (`POST /reservas/{id}/pagos/codigo`) */
   pide_codigo?: boolean;
   hubo_cobro?: boolean;
@@ -5957,6 +6041,41 @@ export interface TramiteSalida {
   respondido_en: string | null;
 }
 
+/**
+ * Pagar con la llave Bre-B. `estado`: esperando (falta que transfiera) · buscando (ya avisó) · valor_distinto ·
+ * vencida · dejada (pagó de otra forma o canceló) · por_devolver · devuelta · pagada.
+ */
+export interface Transferencia {
+  estado: 'esperando' | 'buscando' | 'valor_distinto' | 'vencida' | 'dejada' | 'por_devolver' | 'devuelta' | 'pagada';
+  titulo: string;
+  textos: string[];
+  llave: string;
+  /** A nombre de quién sale en el banco. */
+  titular: string;
+  /** Exacto: con otro valor no se reconoce el pago. */
+  valor: number;
+  valor_texto: string;
+  precio: number;
+  /** Lo que pone Clover: precio menos valor. */
+  aporte: number;
+  aporte_texto: string;
+  moneda?: string;
+  /** Lo que dice el QR del banco, para pintarlo. null: solo la llave. */
+  qr?: string | null;
+  /** Fecha y hora ISO 8601. */
+  vence_en: string;
+  segundos_restantes: number;
+  /** Cuándo tocó «Ya transferí» Fecha y hora ISO 8601. */
+  avisaste_en?: string | null;
+  /** Fecha y hora ISO 8601. */
+  se_busca_hasta: string;
+  recibido?: ValorRecibido | null;
+  devolucion?: DevolucionTransferencia | null;
+  puede_avisar?: boolean;
+  puede_pedir_devolucion?: boolean;
+  puede_dar_llave?: boolean;
+}
+
 /** Dónde está la persona al comprar (Coljuegos 2025 §3.3.2.1). La da el dispositivo (GPS o red). */
 export interface UbicacionCompra {
   latitud: number;
@@ -5987,6 +6106,13 @@ export interface UnaVista {
   premio_id?: string | null;
   /** Código del video. */
   codigo: string;
+}
+
+export interface UnirConPago {
+  motivo_codigo?: string | null;
+  motivo_detalle?: string | null;
+  /** El pago, `PG-…`. */
+  referencia: string;
 }
 
 export interface Unirse {
@@ -6028,6 +6154,14 @@ export interface ValidacionRegistro {
 export interface ValorLimite {
   /** Pesos enteros. */
   valor: number;
+}
+
+export interface ValorRecibido {
+  valor: number;
+  valor_texto: string;
+  /** Lo que llegó menos lo que se pidió: negativo si faltó. */
+  diferencia: number;
+  diferencia_texto: string;
 }
 
 export interface Valoracion {
@@ -14985,6 +15119,304 @@ export interface Operaciones {
     cuerpo: PedidoConMotivo;
     salida: Record<string, unknown>;
   };
+  /** Cómo va la transferencia a la llave de Clover · C5 · listo */
+  'GET /pagos/{referencia}/transferencia': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Transferencia;
+  };
+  /** «Ya transferí»: se guardan los números un rato más · C5 · listo */
+  'POST /pagos/{referencia}/transferencia/aviso': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Transferencia;
+  };
+  /** Pedir la devolución, o decir a qué llave se hace · C5 · listo */
+  'POST /pagos/{referencia}/transferencia/devolucion': {
+    ruta: {
+      referencia: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LlaveDeLaPersona;
+    salida: Transferencia;
+  };
+  /** Conteos de las pestañas y lo de hoy · Finanzas · listo */
+  'GET /admin/finanzas/breb/resumen': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Lo que llegó, por pestaña · Finanzas · listo */
+  'POST /admin/finanzas/breb/transferencias/buscar': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: BusquedaTransferencias;
+    salida: unknown;
+  };
+  /** Una transferencia: revisiones, pago y candidatos · Finanzas · listo */
+  'GET /admin/finanzas/breb/transferencias/{transferencia_id}': {
+    ruta: {
+      transferencia_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir unirla a un pago · Finanzas · listo */
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/unir': {
+    ruta: {
+      transferencia_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: UnirConPago;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir devolverla · Finanzas · listo */
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/devolver': {
+    ruta: {
+      transferencia_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MotivoDePago;
+    salida: Record<string, unknown>;
+  };
+  /** Descartar una sospechosa · Finanzas · listo */
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/descartar': {
+    ruta: {
+      transferencia_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MotivoDePago;
+    salida: Record<string, unknown>;
+  };
+  /** Abrir un caso · Finanzas · listo */
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/caso': {
+    ruta: {
+      transferencia_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: NotaDelCaso;
+    salida: Record<string, unknown>;
+  };
+  /** «Ya la encontré»: aclarar una diferencia · Finanzas · listo */
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/encontrada': {
+    ruta: {
+      transferencia_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MotivoDePago;
+    salida: Record<string, unknown>;
+  };
+  /** Lo que espera el sí de otra persona · Finanzas · listo */
+  'GET /admin/finanzas/breb/por-aprobar': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>[];
+  };
+  /** Devoluciones que se hacen desde el banco · Finanzas · listo */
+  'GET /admin/finanzas/breb/por-transferir': {
+    ruta: never;
+    consulta: {
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: unknown;
+  };
+  /** La comparación, día por día · Finanzas · listo */
+  'GET /admin/finanzas/breb/extracto': {
+    ruta: never;
+    consulta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      desde?: string | null;
+      /** Fecha ISO (AAAA-MM-DD). */
+      hasta?: string | null;
+      /** Página, desde 1. */
+      pagina?: number;
+      /** Elementos por página (máximo 100) */
+      por_pagina?: number;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: unknown;
+  };
+  /** Subir el extracto del banco (CSV o Excel) · Finanzas · listo */
+  'POST /admin/finanzas/breb/extracto': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** La comparación de un día · Finanzas · listo */
+  'GET /admin/finanzas/breb/extracto/{dia}': {
+    ruta: {
+      /** Fecha ISO (AAAA-MM-DD). */
+      dia: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Los correos conectados, y cuántos avisos llegaron hoy · Finanzas · listo */
+  'GET /admin/finanzas/breb/correos': {
+    ruta: never;
+    consulta: {
+      desconectados?: boolean;
+    };
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Conectar un correo · Finanzas · listo */
+  'POST /admin/finanzas/breb/correos': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: CorreoNuevo;
+    salida: Record<string, unknown>;
+  };
+  /** Un correo: la regla, el código de Gmail y la prueba · Finanzas · listo */
+  'GET /admin/finanzas/breb/correos/{correo_id}': {
+    ruta: {
+      correo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir que otra persona lo apruebe · Finanzas · listo */
+  'POST /admin/finanzas/breb/correos/{correo_id}/aprobacion': {
+    ruta: {
+      correo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MotivoDePago;
+    salida: Record<string, unknown>;
+  };
+  /** Desconectar un correo, con motivo · Finanzas · listo */
+  'POST /admin/finanzas/breb/correos/{correo_id}/desconectar': {
+    ruta: {
+      correo_id: string;
+    };
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: MotivoDePago;
+    salida: Record<string, unknown>;
+  };
+  /** Quién cobra cada medio, la llave y los tiempos · Finanzas · listo */
+  'GET /admin/finanzas/breb/ajustes': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Guardar los cambios. Valen para los pagos nuevos · Finanzas · listo */
+  'PUT /admin/finanzas/breb/ajustes': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: AjustesPagos;
+    salida: Record<string, unknown>;
+  };
+  /** Leer la imagen del QR que da el banco · Finanzas · listo */
+  'POST /admin/finanzas/breb/llave/qr': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: never;
+    salida: Record<string, unknown>;
+  };
+  /** Pedir el cambio de la llave de destino · Finanzas · listo */
+  'POST /admin/finanzas/breb/llave': {
+    ruta: never;
+    consulta: never;
+    encabezados: {
+      authorization?: string | null;
+    };
+    cuerpo: LlaveNueva;
+    salida: Record<string, unknown>;
+  };
   /** Cómo se eligió un regalo, explicado paso a paso · Prueba del regalo · listo */
   'GET /regalos/{codigo}/prueba': {
     ruta: {
@@ -16863,6 +17295,31 @@ export const OPERACIONES: { readonly [K in ClaveOperacion]: InfoOperacion } = {
   'POST /admin/respaldos/{codigo}/tope/rechazo': { metodo: 'POST', ruta: '/admin/respaldos/{codigo}/tope/rechazo', operacion: 'sin_tope_admin_respaldos__codigo__tope_rechazo_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/respaldos/{codigo}/poliza': { metodo: 'POST', ruta: '/admin/respaldos/{codigo}/poliza', operacion: 'revisar_admin_respaldos__codigo__poliza_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
   'POST /admin/respaldos/{codigo}/anulacion': { metodo: 'POST', ruta: '/admin/respaldos/{codigo}/anulacion', operacion: 'anular_admin_respaldos__codigo__anulacion_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /pagos/{referencia}/transferencia': { metodo: 'GET', ruta: '/pagos/{referencia}/transferencia', operacion: 'ver_transferencia_pagos__referencia__transferencia_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /pagos/{referencia}/transferencia/aviso': { metodo: 'POST', ruta: '/pagos/{referencia}/transferencia/aviso', operacion: 'ya_transferi_pagos__referencia__transferencia_aviso_post', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /pagos/{referencia}/transferencia/devolucion': { metodo: 'POST', ruta: '/pagos/{referencia}/transferencia/devolucion', operacion: 'pedir_devolucion_pagos__referencia__transferencia_devolucion_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/breb/resumen': { metodo: 'GET', ruta: '/admin/finanzas/breb/resumen', operacion: 'ver_resumen_admin_finanzas_breb_resumen_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/breb/transferencias/buscar': { metodo: 'POST', ruta: '/admin/finanzas/breb/transferencias/buscar', operacion: 'buscar_admin_finanzas_breb_transferencias_buscar_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/breb/transferencias/{transferencia_id}': { metodo: 'GET', ruta: '/admin/finanzas/breb/transferencias/{transferencia_id}', operacion: 'ver_una_admin_finanzas_breb_transferencias__transferencia_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/unir': { metodo: 'POST', ruta: '/admin/finanzas/breb/transferencias/{transferencia_id}/unir', operacion: 'unir_admin_finanzas_breb_transferencias__transferencia_id__unir_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/devolver': { metodo: 'POST', ruta: '/admin/finanzas/breb/transferencias/{transferencia_id}/devolver', operacion: 'devolver_admin_finanzas_breb_transferencias__transferencia_id__devolver_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/descartar': { metodo: 'POST', ruta: '/admin/finanzas/breb/transferencias/{transferencia_id}/descartar', operacion: 'descartar_admin_finanzas_breb_transferencias__transferencia_id__descartar_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/caso': { metodo: 'POST', ruta: '/admin/finanzas/breb/transferencias/{transferencia_id}/caso', operacion: 'abrir_caso_admin_finanzas_breb_transferencias__transferencia_id__caso_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/transferencias/{transferencia_id}/encontrada': { metodo: 'POST', ruta: '/admin/finanzas/breb/transferencias/{transferencia_id}/encontrada', operacion: 'ya_la_encontre_admin_finanzas_breb_transferencias__transferencia_id__encontrada_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/breb/por-aprobar': { metodo: 'GET', ruta: '/admin/finanzas/breb/por-aprobar', operacion: 'ver_por_aprobar_admin_finanzas_breb_por_aprobar_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/breb/por-transferir': { metodo: 'GET', ruta: '/admin/finanzas/breb/por-transferir', operacion: 'ver_por_transferir_admin_finanzas_breb_por_transferir_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/breb/extracto': { metodo: 'GET', ruta: '/admin/finanzas/breb/extracto', operacion: 'ver_noches_admin_finanzas_breb_extracto_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/breb/extracto': { metodo: 'POST', ruta: '/admin/finanzas/breb/extracto', operacion: 'subir_extracto_admin_finanzas_breb_extracto_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /admin/finanzas/breb/extracto/{dia}': { metodo: 'GET', ruta: '/admin/finanzas/breb/extracto/{dia}', operacion: 'ver_noche_admin_finanzas_breb_extracto__dia__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'GET /admin/finanzas/breb/correos': { metodo: 'GET', ruta: '/admin/finanzas/breb/correos', operacion: 'ver_correos_admin_finanzas_breb_correos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/breb/correos': { metodo: 'POST', ruta: '/admin/finanzas/breb/correos', operacion: 'conectar_correo_admin_finanzas_breb_correos_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'GET /admin/finanzas/breb/correos/{correo_id}': { metodo: 'GET', ruta: '/admin/finanzas/breb/correos/{correo_id}', operacion: 'ver_correo_admin_finanzas_breb_correos__correo_id__get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'POST /admin/finanzas/breb/correos/{correo_id}/aprobacion': { metodo: 'POST', ruta: '/admin/finanzas/breb/correos/{correo_id}/aprobacion', operacion: 'aprobar_correo_admin_finanzas_breb_correos__correo_id__aprobacion_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/correos/{correo_id}/desconectar': { metodo: 'POST', ruta: '/admin/finanzas/breb/correos/{correo_id}/desconectar', operacion: 'desconectar_correo_admin_finanzas_breb_correos__correo_id__desconectar_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'GET /admin/finanzas/breb/ajustes': { metodo: 'GET', ruta: '/admin/finanzas/breb/ajustes', operacion: 'ver_ajustes_admin_finanzas_breb_ajustes_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
+  'PUT /admin/finanzas/breb/ajustes': { metodo: 'PUT', ruta: '/admin/finanzas/breb/ajustes', operacion: 'guardar_ajustes_admin_finanzas_breb_ajustes_put', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/llave/qr': { metodo: 'POST', ruta: '/admin/finanzas/breb/llave/qr', operacion: 'leer_qr_admin_finanzas_breb_llave_qr_post', estado: 'listo', exitos: [200], cuerpoRequerido: true },
+  'POST /admin/finanzas/breb/llave': { metodo: 'POST', ruta: '/admin/finanzas/breb/llave', operacion: 'cambiar_llave_admin_finanzas_breb_llave_post', estado: 'listo', exitos: [201], cuerpoRequerido: true },
   'GET /regalos/{codigo}/prueba': { metodo: 'GET', ruta: '/regalos/{codigo}/prueba', operacion: 'ver_prueba_regalos__codigo__prueba_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /regalos/{codigo}/lista.json': { metodo: 'GET', ruta: '/regalos/{codigo}/lista.json', operacion: 'bajar_lista_regalos__codigo__lista_json_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },
   'GET /regalos': { metodo: 'GET', ruta: '/regalos', operacion: 'mis_regalos_regalos_get', estado: 'listo', exitos: [200], cuerpoRequerido: false },

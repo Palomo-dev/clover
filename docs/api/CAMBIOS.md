@@ -6,6 +6,42 @@ salvo donde se dice lo contrario; lo viejo sigue funcionando.
 Apps: **CM** compradores móvil · **CW** compradores web · **RM** rifadores móvil · **RW** rifadores web ·
 **P** panel.
 
+## 02/01/2027 · Pagar con llave Bre-B y con Bancolombia (CM, CW, P)
+
+Migración `0082`. Aditivo y apagado: mientras no se prenda en el panel, nada cambia en las apps.
+
+**Para quien compra (CM, CW)**
+
+| Qué | Cómo queda |
+| --- | --- |
+| `medios_pago` de la reserva | Puede traer `bre_b` y `bancolombia`, cada uno en su puesto. Solo salen cuando de verdad se puede pagar así en ese momento. |
+| `POST /reservas/{id}/pagos` con `{"medio": "bre_b"}`, sin `cobro` | `url_pasarela` va vacía y `transferencia` trae todo para la pantalla. Pedirlo otra vez mientras espera devuelve la misma. 409: `BREB_NO_DISPONIBLE`, `BREB_OCUPADA`, `BREB_MUCHAS_ESPERANDO`, `BREB_SIN_TIEMPO`. |
+| `transferencia` (ahí, en `GET /pagos/{ref}/transferencia` y en `GET /reservas/{id}/resultado`) | `estado`: `esperando`, `buscando` (ya tocó «Ya transferí»), `valor_distinto`, `vencida`, `dejada`, `por_devolver`, `devuelta` o `pagada`. `titulo` y `textos` ya vienen escritos. `valor` es exacto. `qr`: lo que dice el QR del banco, para pintarlo tal cual; `null`, se muestra solo la llave. Los botones, por `puede_avisar`, `puede_pedir_devolucion` y `puede_dar_llave`. |
+| `POST /pagos/{ref}/transferencia/aviso` | «Ya transferí»: guarda los números un rato más. Tocarlo otra vez no suma tiempo. |
+| `POST /pagos/{ref}/transferencia/devolucion` con `{"llave": "…"}` | Pide que le devuelvan, o dice a qué llave. 422 `LLAVE_REQUERIDA` o `LLAVE_INVALIDA`. La llave siempre vuelve tapada. |
+| Cambiar de medio con una transferencia abierta | Si no ha avisado, se deja y sigue con el otro. Si ya avisó: 409 `BREB_YA_TRANSFERISTE`; si llegó y se revisa: 409 `BREB_EN_REVISION`. |
+| `bancolombia` | Igual que PSE: `GET …/pagos/formulario?medio=bancolombia`, `POST …/pagos` con `cobro` (solo `pasarela` y `acepta`), se abre `url_pasarela` (un solo uso) y después se espera el resultado. Si se pierde, está en `url_banco`. |
+
+**Panel (P)**: todo en `/admin/finanzas/breb`. Ver pide `finanzas.ver`; lo demás, los permisos de Finanzas que ya hay.
+
+| Qué | Cómo queda |
+| --- | --- |
+| `GET /resumen` | Los números de arriba y los de cada pestaña. |
+| `POST /transferencias/buscar` | `{pestana, texto, desde, hasta}`. Es POST para que los nombres no queden en direcciones. `pestana`: `recibidas`, `por_identificar`, `valor_distinto`, `sospechosas`. |
+| `GET /transferencias/{id}` | El detalle, con `revisiones` (las seis, cada una con `pasa`) y `candidatos` (los pagos con que se puede unir). Si en un pago viene `pidio_devolucion_en`, esa persona pidió su plata: solo se puede devolver (unirla responde 409 `PIDIO_DEVOLUCION`). |
+| `POST /transferencias/{id}/unir`, `…/devolver` | Responden 201 con el pedido. Lo aprueba otra persona en las rutas de siempre: `POST /admin/aprobaciones/{id}/aprobacion` y `/rechazo`. |
+| `POST /transferencias/{id}/descartar`, `…/caso`, `…/encontrada` | Descartar una sospechosa, abrir un caso, y aclarar la que el extracto no tenía (suelta los boletos). |
+| `GET /por-aprobar`, `GET /por-transferir` | Lo que espera otra firma, y lo aprobado que hay que transferir desde el banco. |
+| `GET /extracto`, `GET /extracto/{dia}`, `POST /extracto` | Las noches comparadas, una noche, y subir el archivo (`archivo`, `desde`, `hasta`). En la lista, `valor` es lo que falta por explicar si hay diferencias; si no, lo que se confirmó. |
+| `GET` y `POST /correos`, `GET /correos/{id}`, `POST …/aprobacion`, `POST …/desconectar` | Los correos del banco. En `bancos`, `disponible: false` es uno que Clover todavía no sabe leer: se muestra sin poderse elegir. |
+| `GET` y `PUT /ajustes` | El reparto por medio, los tiempos y los dos interruptores. En `PUT` va solo lo que cambia; un medio en `null` vuelve a la configuración. |
+| `POST /llave/qr`, `POST /llave` | Lee la imagen del QR del banco y pide el cambio de llave, que aprueba otra persona. |
+| `GET /admin/finanzas/devoluciones` | Si el pago fue con llave, su orden queda `por_transferir`. |
+| Confirmar un resultado | 409 `BOLETO_GANADOR_FRENADO`: el pago de ese boleto no aparece en el extracto. Se aclara en Finanzas. |
+
+Los motivos salen del catálogo de motivos: `breb_unir`, `breb_devolver`, `breb_llave`, `breb_correo`, `breb_desconectar`,
+`breb_descartar`, `breb_encontrada` y `breb_rechazo`.
+
 ## 01/01/2027 · La grabación del en vivo, completa (CM, CW, RM, RW, P si quieren)
 
 Sin migración. Aditivo: las apps instaladas siguen abriendo `video`.

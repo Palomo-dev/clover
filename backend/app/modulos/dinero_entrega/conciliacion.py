@@ -46,7 +46,7 @@ from app.modulos.dinero_entrega.modelos import (
     TipoLineaCorte,
     TipoPartida,
 )
-from app.modulos.pagos import pasarela
+from app.modulos.pagos import aportes, pasarela
 from app.modulos.pagos.modelos import Pago, TipoPago
 from app.modulos.pagos.pasarela import MONEDA, LineaReporte, Pasarela
 from app.modulos.rifas import ciclo
@@ -453,7 +453,8 @@ def calcular(db: Session, rifa: Rifa, corte: CortePasarela | None = None) -> Con
             pago.pagador_id if pago else None,
             pago.id if pago else None,
         )
-    conc.diferencia = conc.pasarela_valor - conc.contracargos_valor - conc.clover_valor
+    aporte = aportes.por_rifa(db, [rifa.id]).get(rifa.id, 0)
+    conc.diferencia = conc.pasarela_valor + aporte - conc.contracargos_valor - conc.clover_valor
     abiertas = _abiertas(db, rifa.id)
     if conc.estado == EstadoConciliacion.CONCILIADO and abiertas:
         conc.estado = EstadoConciliacion.CON_DIFERENCIA
@@ -582,6 +583,7 @@ def sincronizar_todas(db: Session, corte: CortePasarela | None = None) -> int:
             if tipo in claves:
                 totales[por_codigo[codigo]].update(zip(claves[tipo], (cantidad, int(monto)), strict=True))
 
+    puestos = aportes.por_rifa(db, rifas)
     cambian = 0
     for id_, conc in guardadas.items():
         if id_ in una_por_una:
@@ -591,7 +593,8 @@ def sincronizar_todas(db: Session, corte: CortePasarela | None = None) -> int:
             nuevos = {k: nuevos[k] for k in ("clover_boletos", "clover_valor")}
         else:
             nuevos["corte_id"] = corte.id
-            nuevos["diferencia"] = nuevos["pasarela_valor"] - nuevos["contracargos_valor"] - nuevos["clover_valor"]
+            entro = nuevos["pasarela_valor"] + puestos.get(id_, 0)
+            nuevos["diferencia"] = entro - nuevos["contracargos_valor"] - nuevos["clover_valor"]
         if any(getattr(conc, k) != v for k, v in nuevos.items()):
             for k, v in nuevos.items():
                 setattr(conc, k, v)

@@ -12,6 +12,47 @@ ERRORES: dict[str, tuple[str, str]] = {
         "The draw with a random number is already available.",
         "O sorteio com número aleatório já está disponível.",
     ),
+    # ---- Pagar con la llave de Clover --------------------------------------------------------------------------
+    "Ahora hay muchas personas pagando este valor con llave. Espera unos minutos o elige otra forma de pagar.": (
+        "Many people are paying this amount with a key right now. Wait a few minutes or choose another way to pay.",
+        "Muitas pessoas estão pagando este valor com chave agora. Espere um pouco ou escolha outra forma de pagar.",
+    ),
+    "Ahora no se puede pagar con llave Bre-B. Elige otra forma de pagar.": (
+        "You can't pay with a Bre-B key right now. Choose another way to pay.",
+        "Agora não dá para pagar com chave Bre-B. Escolha outra forma de pagar.",
+    ),
+    "Ya tienes varias transferencias esperando. Termina una o elige otra forma de pagar.": (
+        "You already have several transfers waiting. Finish one or choose another way to pay.",
+        "Você já tem várias transferências esperando. Termine uma ou escolha outra forma de pagar.",
+    ),
+    "Ya no alcanza el tiempo para transferir. Elige otra forma de pagar.": (
+        "There isn't enough time left to transfer. Choose another way to pay.",
+        "Não dá mais tempo de transferir. Escolha outra forma de pagar.",
+    ),
+    "Ese pago ya se cerró. Si transferiste, te devolvemos tu plata.": (
+        "That payment is already closed. If you made the transfer, we'll return your money.",
+        "Esse pagamento já foi encerrado. Se você transferiu, devolvemos o seu dinheiro.",
+    ),
+    "Nos dijiste que ya transferiste y estamos buscando tu plata. Espera un momento antes de pagar otra vez.": (
+        "You told us you already made the transfer and we're looking for your money. Wait before paying again.",
+        "Você disse que já transferiu e estamos procurando o seu dinheiro. Espere um momento antes de pagar de novo.",
+    ),
+    "Tu transferencia llegó y la estamos revisando. Espera la respuesta.": (
+        "Your transfer arrived and we're reviewing it. Wait for the answer.",
+        "Sua transferência chegou e estamos conferindo. Espere a resposta.",
+    ),
+    "Esa llave no parece completa. Escribe tu celular, tu correo, tu documento o tu llave con @.": (
+        "That key doesn't look complete. Enter your phone number, your email, your ID number or your key with @.",
+        "Essa chave não parece completa. Digite seu celular, seu e-mail, seu documento ou sua chave com @.",
+    ),
+    "Este pago no tiene nada por devolver.": (
+        "This payment has nothing to return.",
+        "Este pagamento não tem nada a devolver.",
+    ),
+    "Escribe a qué llave tuya te devolvemos la plata.": (
+        "Enter which of your keys we should return the money to.",
+        "Digite para qual chave sua devolvemos o dinheiro.",
+    ),
     # ---- Pagar en las pantallas de Clover -------------------------------------------------------------------------
     "Revisa los datos de tu tarjeta.": ("Check your card details.", "Confira os dados do seu cartão."),
     "Escribe el celular de tu Nequi.": ("Enter your Nequi phone number.", "Digite o celular do seu Nequi."),

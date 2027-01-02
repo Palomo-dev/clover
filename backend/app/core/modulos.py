@@ -65,6 +65,7 @@ PLAZAS: dict[str, Plaza] = {
     "documentos": Plaza("doc_", 8018),  # sin tablas propias
     "avisos": Plaza("avisos", 8019),  # nombres del diagrama aprobado: `avisos` y `avisos_*`
     "respaldo": Plaza("res_", 8022),
+    "breb": Plaza("breb_", 8026),
     "regalos": Plaza("reg_", 8020),
     "revision_automatica": Plaza("rev_", 8021),
     "juego_responsable": Plaza("jue_", 8023),

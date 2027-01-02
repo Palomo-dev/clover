@@ -17,7 +17,7 @@ from app.modulos.auditoria import servicio as auditoria
 from app.modulos.catalogo import servicio as catalogo
 from app.modulos.pagos import servicio
 from app.modulos.pagos.modelos import EstadoPago, Pago
-from app.modulos.pagos.pasarela import de
+from app.modulos.pagos.pasarela import DIRECTAS, de
 
 MOTIVOS = {
     "sin_respuesta": "La pasarela no ha dicho qué pasó con este pago. Búscalo en su portal antes de responderle a la "
@@ -48,7 +48,11 @@ def preguntar(db: Session) -> int:
     assert ahora is not None
     candidatos = db.scalars(
         select(Pago)
-        .where(Pago.estado == EstadoPago.PENDIENTE, Pago.creado_en.between(ahora - _HASTA, ahora - base))
+        .where(
+            Pago.estado == EstadoPago.PENDIENTE,
+            Pago.creado_en.between(ahora - _HASTA, ahora - base),
+            Pago.pasarela.not_in(DIRECTAS),  # por la llave Bre-B no hay a quién preguntarle: la espera `breb`
+        )
         .order_by(Pago.creado_en.desc())
     ).all()
     tocan = [p for p in candidatos if _toca(p, ahora, base)][:_POR_VUELTA]
