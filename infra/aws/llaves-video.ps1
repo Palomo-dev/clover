@@ -1,8 +1,10 @@
 # Guarda las llaves del en vivo propio en el secreto clover/mux, sin tocar las que ya tiene. Lo corre una persona.
 #   powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1
-# Pide las tres de Cloudflare y las tres de LiveKit (no se ven al pegarlas) e inventa las otras tres. No muestra ninguna.
+# Pide las tres de Cloudflare (no se ven al pegarlas), toma las de LiveKit de backend/.env (si no estan, las pide) e inventa
+# las otras tres. No muestra ninguna.
 # Se puede repetir: Enter deja la que ya estaba.
-param([string]$Perfil = "clover", [string]$Region = "us-east-2", [string]$Secreto = "clover/mux")
+param([string]$Perfil = "clover", [string]$Region = "us-east-2", [string]$Secreto = "clover/mux",
+    [string[]]$EnvLocal = @("$PSScriptRoot\..\..\backend\.env", "$HOME\clover\backend\.env"))
 $ErrorActionPreference = "Stop"
 
 function Read-Llave([string]$campo, [string]$que, [string]$forma, [bool]$opcional = $false) {
@@ -44,16 +46,37 @@ $antes = @{}
 foreach ($c in $todo.PSObject.Properties) { $antes[$c.Name] = [string]$c.Value }
 
 $nuevas = [ordered]@{
-    r2_llave         = Read-Llave "r2_llave" "1 de 6. R2, Access Key ID" '^[0-9a-f]{32}$'
-    r2_secreto       = Read-Llave "r2_secreto" "2 de 6. R2, Secret Access Key" '^[0-9a-f]{64}$'
-    cloudflare_purga = Read-Llave "cloudflare_purga" "3 de 6. Llave de Cache Purge" '^[A-Za-z0-9_-]{40,100}$'
+    r2_llave         = Read-Llave "r2_llave" "1 de 3. R2, Access Key ID" '^[0-9a-f]{32}$'
+    r2_secreto       = Read-Llave "r2_secreto" "2 de 3. R2, Secret Access Key" '^[0-9a-f]{64}$'
+    cloudflare_purga = Read-Llave "cloudflare_purga" "3 de 3. Llave de Cache Purge" '^[A-Za-z0-9_-]{40,100}$'
 }
 # LiveKit es la sala de repuesto: o estan las tres o ninguna.
-$url = Read-Llave "livekit_url" "4 de 6. LiveKit, URL que empieza por wss://" '^wss://[a-z0-9.-]+$' $true
-if ($url) {
-    $nuevas["livekit_url"] = $url
-    $nuevas["livekit_llave"] = Read-Llave "livekit_llave" "5 de 6. LiveKit, API Key" '^[A-Za-z0-9]{8,64}$'
-    $nuevas["livekit_secreto"] = Read-Llave "livekit_secreto" "6 de 6. LiveKit, API Secret" '^[A-Za-z0-9_-]{32,128}$'
+$formas = [ordered]@{
+    livekit_url     = @("CLOVER_LIVEKIT_URL", "LiveKit, URL que empieza por wss://", '^wss://[a-z0-9.-]+/?$')
+    livekit_llave   = @("CLOVER_LIVEKIT_API_KEY", "LiveKit, API Key", '^[A-Za-z0-9]{8,64}$')
+    livekit_secreto = @("CLOVER_LIVEKIT_API_SECRET", "LiveKit, API Secret", '^[A-Za-z0-9_-]{32,128}$')
+}
+$locales = @{}
+$env1 = $EnvLocal | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($env1) {
+    foreach ($linea in [IO.File]::ReadAllLines((Resolve-Path $env1))) {
+        foreach ($n in $formas.Keys) {
+            if ($linea -match ("^" + $formas[$n][0] + "=(.*)$")) {
+                $v = $Matches[1].Trim().Trim('"', "'")
+                if ($v -cmatch $formas[$n][2]) { $locales[$n] = $v }
+            }
+        }
+    }
+}
+if ($locales.Count -eq 3) {
+    Write-Host "Las de LiveKit se toman de backend/.env."
+    foreach ($n in $formas.Keys) { $nuevas[$n] = $locales[$n] }
+} else {
+    $url = Read-Llave "livekit_url" $formas["livekit_url"][1] $formas["livekit_url"][2] $true
+    if ($url) {
+        $nuevas["livekit_url"] = $url
+        foreach ($n in @("livekit_llave", "livekit_secreto")) { $nuevas[$n] = Read-Llave $n $formas[$n][1] $formas[$n][2] }
+    }
 }
 # Las que se inventan solo se crean una vez: cambiarlas con un en vivo andando lo corta.
 foreach ($x in @(@("sala_llave", 8), @("sala_secreto", 32), @("video_llave", 32))) {

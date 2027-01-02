@@ -277,8 +277,8 @@ Cámara ─ video directo (UDP 7882 o TCP 7881) ─► sala ─► mezcla 2 ─�
    | `cloudflare_purga` | La llave para borrar de la red lo que se corta |
    | `livekit_url`, `livekit_llave`, `livekit_secreto` | Los de LiveKit, la sala de repuesto. Solo con `UsaLiveKit=si` |
 
-   Lo más fácil: `powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1`. Pide las tres de Cloudflare y
-   las de LiveKit, inventa las otras tres y las agrega sin tocar las demás. Se puede repetir: Enter deja la que ya estaba.
+   Lo más fácil: `powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1`. Pide las tres de Cloudflare,
+   toma las de LiveKit de `backend/.env`, inventa las otras tres y las agrega sin tocar las demás. Se puede repetir: Enter deja la que ya estaba.
 
    Si falta uno, lo que lo usa no arranca. No los pongas en `20-base.yaml`: al aplicarla se borrarían los valores.
 3. **Las pilas.** Mira antes los cambios con `--no-execute-changeset`: en la cuenta y en la base solo debe aparecer lo nuevo.
