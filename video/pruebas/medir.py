@@ -92,6 +92,16 @@ def compose(proyecto: str, llaves: dict[str, str], *orden: str) -> None:
     docker("compose", "-p", proyecto, "-f", str(AQUI.parent / "compose.yaml"), *orden, **llaves)
 
 
+def que_conteste(url: str, tope: float = 60) -> None:
+    """La sala no tiene revisión de salud en `compose.yaml`: recién encendida, Docker acepta la llamada y la corta."""
+    hasta = time.time() + tope
+    while time.time() < hasta:
+        with contextlib.suppress(OSError), urllib.request.urlopen(url, timeout=3):
+            return
+        time.sleep(1)
+    raise RuntimeError("La sala no encendió.")
+
+
 def dijo(contenedor: str, *mas: str) -> str:
     """Sus registros, sin claves de transmisión."""
     r = subprocess.run(["docker", "logs", "-t", *mas, contenedor], capture_output=True, check=False)  # noqa: S603, S607
@@ -689,6 +699,7 @@ def main() -> int:
         compose(PROYECTO, propias, "up", "-d", "--build", "--wait")
         if cual is sala:
             compose(REPUESTO, otras, "up", "-d", "--wait", "redis", "sala", "mezcla")
+        que_conteste(propias["CLOVER_SALA_URL_INTERNA"])
         time.sleep(6)
         with Navegador() as n:
             x = Ensayo(e, n)
