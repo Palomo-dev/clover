@@ -20,6 +20,15 @@ export function IconoMicro({ apagado = false, tamano = 24 }: { apagado?: boolean
   );
 }
 
+/** El corazón tampoco: es el mismo trazo que toca quien mira. */
+export function IconoCorazon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" focusable="false" aria-hidden="true">
+      <path d="M12 20.2C5.5 15.6 3 12.4 3 8.9 3 6.2 5 4.3 7.5 4.3c1.8 0 3.4 1 4.5 2.7 1.1-1.7 2.7-2.7 4.5-2.7C19 4.3 21 6.2 21 8.9c0 3.5-2.5 6.7-9 11.3z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function VideoPropio({ foto }: { foto: FotoTransmision }) {
   const caja = useRef<HTMLVideoElement>(null);
   useEffect(() => {

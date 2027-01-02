@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BarraPestanas as BarraPestanasSistema, BarraSitio, Avatar, MenuSitio, useIdioma, type SeccionSitio, type Traducir } from '@clover/ui-web';
+import { useVolverA } from '@/datos/camino';
 import { EnlaceDocumento } from '@/datos/documentos';
 import { useMiFoto } from '@/datos/foto-propia';
 import { useSesion } from '@/datos/proveedor';
@@ -308,14 +309,14 @@ export function CabeceraCelular({
 }) {
   const { comprador } = useSesion();
   const miFoto = useMiFoto();
-  const router = useRouter();
+  const volverA = useVolverA();
   const inicio = inicioDe(useExcluida());
   const { t } = useIdioma();
   if (titulo || atras) {
     return (
       <header className="cl-cabecera cw-cabecera cw-solo-celular">
         {atras && (
-          <button type="button" className="cl-btn-icono cl-btn-icono--relleno" aria-label={t('Atrás')} onClick={() => (typeof atras === 'string' ? router.push(atras) : atras())}>
+          <button type="button" className="cl-btn-icono cl-btn-icono--relleno" aria-label={t('Atrás')} onClick={() => (typeof atras === 'string' ? volverA(atras) : atras())}>
             <Icono nombre="atras" />
           </button>
         )}

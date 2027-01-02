@@ -120,9 +120,10 @@ export function TarjetaPremio({ rifa, ficha, children }: { rifa: RifaVivo; ficha
   );
 }
 
+/** Vuelve a la rifa que quedó debajo; si no hay, la pone en lugar de esta. Abrirla encima dejaría «atrás» dando vueltas. */
 export function VerLaRifa({ rifaId, principal }: { rifaId: string; principal: boolean }) {
   return (
-    <Boton compacto variante={principal ? "compra" : "secundario"} onPress={() => router.push(`/rifa/${encodeURIComponent(rifaId)}`)}>
+    <Boton compacto variante={principal ? "compra" : "secundario"} onPress={() => router.dismissTo(`/rifa/${encodeURIComponent(rifaId)}`)}>
       Ver la rifa
     </Boton>
   );

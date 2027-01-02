@@ -12,7 +12,7 @@ import { AvisoFlotante, Dialogo, EstadoCentrado } from '@/locales/kit';
 import { Marco } from '@/locales/marcos';
 import { Charla, HojaComentario, type AccionComentario } from './comentarios';
 import { useAhora, useMientrasEnVivo, useNivel, usePulso, useTactil, useTransmision } from './ganchos';
-import { BotonVivo, FilaAparato, FilaVivo, IconoMicro, VideoPropio } from './piezas';
+import { BotonVivo, FilaAparato, FilaVivo, IconoCorazon, IconoMicro, VideoPropio } from './piezas';
 import { Revision } from './prueba';
 import { reloj } from './textos';
 import type { EstadoCamara } from './transmision';
@@ -374,6 +374,11 @@ export function Sesion({ id, vivo, rifa, alTerminar }: { id: string; vivo: VivoD
                   <Icono nombre="ojo" tamano={16} />
                   <span className="cl-solo-lector">Te están viendo</span>
                   <span>{formatearCantidad(pulso?.conectados ?? 0)}</span>
+                </span>
+                <span className="rv-chip">
+                  <IconoCorazon />
+                  <span className="cl-solo-lector">Me gusta</span>
+                  <span>{formatearCantidad(pulso?.meGusta ?? 0)}</span>
                 </span>
                 <span className="rv-chip" role="timer" aria-label="Tiempo en vivo">
                   {reloj(llevas)}

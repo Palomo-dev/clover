@@ -4,7 +4,7 @@
  * solo al otro camino cuando la transmisión llega por dos; si no, abre el mismo otra vez. Mientras se vea bien, no se toca.
  */
 import { useEffect, useRef, useState } from 'react';
-import { caminoDeCambio, caminoParaAbrir, caminoQueSigue, esperaReintento, leTocaAvisar, PRESENCIA_MS, REPARTO_CAMBIO_MS, sesionReproductor, VigiaVideo, type ReproductorSorteo } from '@clover/datos-compradores';
+import { caminoDeCambio, caminoParaAbrir, caminoQueSigue, esperaReintento, leTocaAvisar, PRESENCIA_MS, REPARTO_CAMBIO_MS, sesionDeEsteAparato, VigiaVideo, type ReproductorSorteo } from '@clover/datos-compradores';
 import { obtenerRepositorio } from '@/datos/proveedor';
 
 /**
@@ -30,7 +30,7 @@ const enElSorteo = (rifaId: string, sesion: string): Promise<void> =>
  * `unoDe`: con mucha gente solo avisa 1 de cada tantos, y de ahí se sabe cuántos son.
  */
 export function usePresencia(rifaId: string, activo: boolean, avisa: (rifaId: string, sesion: string) => Promise<void> = enElSorteo, unoDe = 1) {
-  const [sesion] = useState(sesionReproductor);
+  const [sesion] = useState(sesionDeEsteAparato);
   const muestra = useRef(unoDe);
   useEffect(() => {
     muestra.current = unoDe;

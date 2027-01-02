@@ -178,7 +178,7 @@ describe("antes del en vivo", () => {
     expect(mockVideo.fuente).toEqual({ uri: VIDEO, contentType: "hls" });
     expect(mockVideo.jugador?.muted).toBe(false);
     await fireEvent.press(boton("Ver la rifa"));
-    expect(rutas.push).toHaveBeenCalledWith(`/rifa/${MOTO}`);
+    expect(rutas.dismissTo).toHaveBeenCalledWith(`/rifa/${MOTO}`);
   });
 
   it("si recordar falla, vuelve atrás y lo dice", async () => {

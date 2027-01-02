@@ -1,10 +1,10 @@
 'use client';
 
 /** Piezas que se repiten antes, durante y después del en vivo. */
-import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { nivelDe, pesos, type Rifa, type RifadorVivo, type RifaVivo } from '@clover/datos-compradores';
 import { Avatar, FotoPremio, Icono, InsigniaVerificado, TEXTO_NIVEL } from '@clover/ui-web';
+import { EnlaceDeVuelta } from '@/datos/camino';
 import { useControl } from '@/datos/control';
 import { useParametros } from '@/datos/parametros';
 import { usePaisApp } from '@/idiomas';
@@ -79,9 +79,9 @@ export function TarjetaPremio({ rifa, ficha, titulo, apoyo, children }: { rifa: 
 
 export function VerLaRifa({ rifaId, principal }: { rifaId: string; principal: boolean }) {
   return (
-    <Link className={`cl-btn ${principal ? 'cl-btn--compra' : 'cl-btn--secundario'}`} href={`/rifas/${encodeURIComponent(rifaId)}`}>
+    <EnlaceDeVuelta className={`cl-btn ${principal ? 'cl-btn--compra' : 'cl-btn--secundario'}`} href={`/rifas/${encodeURIComponent(rifaId)}`}>
       Ver la rifa
-    </Link>
+    </EnlaceDeVuelta>
   );
 }
 

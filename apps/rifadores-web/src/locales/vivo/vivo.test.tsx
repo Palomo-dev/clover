@@ -201,6 +201,7 @@ describe('en vivo', () => {
     await screen.findByText('Rápido y estable');
     await salirAlAire();
     expect(await screen.findByText('128')).toBeTruthy();
+    expect(screen.getByText('Me gusta').parentElement?.textContent).toBe('Me gusta3');
     expect(screen.queryByRole('button', { name: /Los papeles ya están revisados/ })).toBeNull();
 
     const abrir = async () => {
