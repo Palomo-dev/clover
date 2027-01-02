@@ -2,8 +2,9 @@
 #   powershell -ExecutionPolicy Bypass -File infra/aws/llaves-video.ps1
 # Pide las tres de Cloudflare (no se ven al pegarlas), toma las de LiveKit de backend/.env (si no estan, las pide) e inventa
 # las otras tres. No muestra ninguna.
-# Se puede repetir: Enter deja la que ya estaba.
+# Se puede repetir: Enter deja la que ya estaba. Con -Portapapeles las toma de lo que se copio y luego lo borra.
 param([string]$Perfil = "clover", [string]$Region = "us-east-2", [string]$Secreto = "clover/mux",
+    [switch]$Portapapeles,
     [string[]]$EnvLocal = @("$PSScriptRoot\..\..\backend\.env", "$HOME\clover\backend\.env"))
 $ErrorActionPreference = "Stop"
 
@@ -45,10 +46,28 @@ $todo = Get-Secreto
 $antes = @{}
 foreach ($c in $todo.PSObject.Properties) { $antes[$c.Name] = [string]$c.Value }
 
-$nuevas = [ordered]@{
-    r2_llave         = Read-Llave "r2_llave" "1 de 3. R2, Access Key ID" '^[0-9a-f]{32}$'
-    r2_secreto       = Read-Llave "r2_secreto" "2 de 3. R2, Secret Access Key" '^[0-9a-f]{64}$'
-    cloudflare_purga = Read-Llave "cloudflare_purga" "3 de 3. Llave de Cache Purge" '^[A-Za-z0-9_-]{40,100}$'
+$cloudflare = [ordered]@{
+    r2_llave         = @("1 de 3. R2, Access Key ID", '^[0-9a-f]{32}$')
+    r2_secreto       = @("2 de 3. R2, Secret Access Key", '^[0-9a-f]{64}$')
+    cloudflare_purga = @("3 de 3. Llave de Cache Purge", '^(?!cfat_)[A-Za-z0-9_-]{40,100}$')
+}
+$nuevas = [ordered]@{}
+if ($Portapapeles) {
+    while ($nuevas.Count -lt 3) {
+        $nuevas.Clear()
+        Read-Host "Copia las claves de Cloudflare, todas juntas, y pulsa Enter aqui" | Out-Null
+        # Cada clave va sola en su linea. La de borrar cache empieza por cfut_: las de 64 tambien cabrian en su forma.
+        $lineas = @((Get-Clipboard -Raw) -split "\s+" | Where-Object { $_ })
+        foreach ($n in $cloudflare.Keys) {
+            $forma = if ($n -eq "cloudflare_purga") { '^cfut_[A-Za-z0-9_-]{35,95}$' } else { $cloudflare[$n][1] }
+            $hay = @($lineas | Where-Object { $_ -cmatch $forma } | Select-Object -Unique)
+            if ($hay.Count -eq 1) { $nuevas[$n] = $hay[0]; Write-Host "  Encontrada: $n" }
+            else { Write-Host "  Falta o esta repetida: $n" -ForegroundColor Yellow }
+        }
+    }
+    Set-Clipboard -Value " "
+} else {
+    foreach ($n in $cloudflare.Keys) { $nuevas[$n] = Read-Llave $n $cloudflare[$n][0] $cloudflare[$n][1] }
 }
 # LiveKit es la sala de repuesto: o estan las tres o ninguna.
 $formas = [ordered]@{
