@@ -76,7 +76,7 @@ export function vivoDesdeApi(v: VivoApi): VivoDeRifa {
   };
 }
 
-export function crearVivoApi({ conSesion, protegida, pedir, pedirCrudo, rutaRifa, fotoDe }: ContextoApi): ServiciosVivo {
+export function crearVivoApi({ conSesion, protegida, pedirPublico, pedirCrudo, rutaRifa, fotoDe }: ContextoApi): ServiciosVivo {
   const mia = (id: string) => `${rutaRifa(id)}/en-vivo`;
   const publica = (id: string) => `/rifas/${encodeURIComponent(id)}/en-vivo`;
   const vivo = async (ruta: string, init?: RequestInit & { json?: unknown }) => vivoDesdeApi(await conSesion<VivoApi>(ruta, init));
@@ -101,7 +101,7 @@ export function crearVivoApi({ conSesion, protegida, pedir, pedirCrudo, rutaRifa
     programarVivo: (id, para) => vivo(`${mia(id)}/programado`, { method: 'PUT', json: { para } }),
     quitarVivo: (id) => vivo(mia(id), { method: 'DELETE' }),
     pulsoVivo: async (id) => {
-      const p = await pedir<PulsoApi>(`${publica(id)}/pulso`);
+      const p = await pedirPublico<PulsoApi>(`${publica(id)}/pulso`);
       const pulso: PulsoVivo = {
         enVivo: p.en_vivo,
         conectados: p.conectados ?? 0,

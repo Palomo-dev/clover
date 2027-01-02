@@ -596,6 +596,10 @@ export function sesionReproductor(): string {
   return `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`;
 }
 
+let miSesion: string | undefined;
+/** El de este aparato mientras la app siga abierta: quien sale y vuelve a entrar a la transmisión cuenta una sola vez. */
+export const sesionDeEsteAparato = (): string => (miSesion ??= sesionReproductor());
+
 /** Opciones de `sorteo`, `paginaPublicaSorteo` y `suscribirSorteo`. */
 export interface OpcionesSorteo {
   /** Un intento anterior (por defecto, el último). */

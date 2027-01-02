@@ -12,7 +12,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform, StyleSheet, View } from "react-native";
-import { caminoDeCambio, caminoParaAbrir, caminoQueSigue, destinoDelSalto, esperaReintento, leTocaAvisar, PRESENCIA_MS, REPARTO_CAMBIO_MS, SEGUIR_SALTANDO_MS, sesionReproductor, VigiaVideo, type SaltoVideo } from "@clover/datos-compradores";
+import { caminoDeCambio, caminoParaAbrir, caminoQueSigue, destinoDelSalto, esperaReintento, leTocaAvisar, PRESENCIA_MS, REPARTO_CAMBIO_MS, SEGUIR_SALTANDO_MS, sesionDeEsteAparato, VigiaVideo, type SaltoVideo } from "@clover/datos-compradores";
 import { useRepositorio } from "@/datos/repositorio";
 import { useALaVista } from "@/navegacion/aLaVista";
 import { Icono } from "../locales/Icono";
@@ -177,7 +177,7 @@ export function VideoRifa(props: PropsVideoRifa) {
 
 /** Avisa cada tanto que el reproductor sigue abierto, mientras la pantalla está a la vista. Con mucha gente, solo 1 de cada `unoDe`. */
 function usePresencia(avisar: (sesion: string) => Promise<void>, unoDe = 1) {
-  const [sesion] = useState(sesionReproductor);
+  const [sesion] = useState(sesionDeEsteAparato);
   const aLaVista = useALaVista();
   const ultima = useRef({ avisar, unoDe });
   useEffect(() => {

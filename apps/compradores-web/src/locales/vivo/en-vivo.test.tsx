@@ -315,6 +315,16 @@ describe('al aire', () => {
     expect(presencia).toHaveBeenCalledTimes(2);
   });
 
+  it('quien sale y vuelve a entrar cuenta como una sola persona', async () => {
+    poner('en_vivo');
+    const presencia = vi.spyOn(h.repo, 'presenciaEnVivo');
+    await abrir();
+    cleanup();
+    await abrir();
+    expect(presencia.mock.calls.length).toBeGreaterThan(1);
+    expect(new Set(presencia.mock.calls.map(([, sesion]) => sesion)).size).toBe(1);
+  });
+
   it('el pulso va cada 2 segundos, se detiene con la pestaña oculta y vuelve apenas se abre', async () => {
     poner('en_vivo');
     await abrir();

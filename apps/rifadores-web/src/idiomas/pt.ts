@@ -391,6 +391,7 @@ export const PT: Catalogo = {
   Cancelar: 'Cancelar',
   'Estás en vivo': 'Você está ao vivo',
   'Te están viendo': 'Assistindo você',
+  'Me gusta': 'Curtidas',
   'Tiempo en vivo': 'Tempo ao vivo',
   '¿Terminar el en vivo?': 'Encerrar o ao vivo?',
   'Tus compradores dejan de verte y no puedes volver a abrir este mismo.': 'Seus compradores deixam de ver você e não dá para reabrir este mesmo.',

@@ -414,6 +414,25 @@ export function crearClienteCrudo({ url: u, baseUrl, token, sesionEnCookie, idio
   };
 }
 
+/**
+ * Lo que es igual para todos y se pide seguido (el pulso de un en vivo): sin sesión, sin idioma y sin encabezados
+ * propios. Con el de la sesión (`X-Clover-App`) el navegador pregunta antes si puede (CORS), y el pulso contesta 405.
+ */
+export function crearClientePublico({ url: u, baseUrl, fetch: f }: OpcionesApi): <T>(ruta: string) => Promise<T> {
+  const url = direccionDe({ url: u, baseUrl });
+  const hacer = conEspera(f ?? ((entrada, init) => fetch(entrada, init)));
+  return async function pedirPublico<T>(ruta: string): Promise<T> {
+    let r: Response;
+    try {
+      r = await hacer(`${url}${ruta}`, { method: 'GET', credentials: 'omit' });
+    } catch {
+      throw new ErrorRepositorio('red', SIN_RED);
+    }
+    if (!r.ok) throw new ErrorRepositorio(r.status === 404 ? 'no-encontrado' : 'red', 'Algo salió mal. Inténtalo de nuevo.');
+    return deTexto<T>(await leerTexto(r));
+  };
+}
+
 // ---------------------------------------------------------------- Traducciones
 
 /** `01/12/2026` → `2026-12-01`. */
@@ -1473,7 +1492,7 @@ export function crearRepositorioApi(opciones: OpcionesApi): RepositorioRifadores
   const noDisponible = (mensaje: string) => () => Promise.reject(new ErrorRepositorio('no-disponible', mensaje));
 
   return {
-    ...crearServiciosApi({ conSesion, protegida, pedir, pedirCrudo, todas, subir, rutaRifa, fotoDe: (ruta) => fotoCompleta(urlApi, ruta), olvidar: memoria.olvidar }, verificacionDesdeApi),
+    ...crearServiciosApi({ conSesion, protegida, pedir, pedirPublico: crearClientePublico(opciones), pedirCrudo, todas, subir, rutaRifa, fotoDe: (ruta) => fotoCompleta(urlApi, ruta), olvidar: memoria.olvidar }, verificacionDesdeApi),
     origen: 'api',
     olvidar: () => {
       memoria.olvidar();
